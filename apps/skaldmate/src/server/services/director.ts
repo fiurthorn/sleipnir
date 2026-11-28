@@ -81,12 +81,19 @@ export function resolveTextModel(requestedModelId?: string) {
       if (typeof init?.body === "string") {
         try {
           const parsed = JSON.parse(init.body) as Record<string, unknown>;
-          parsed.venice_parameters = {
-            ...(typeof parsed.venice_parameters === "object" && parsed.venice_parameters !== null
-              ? parsed.venice_parameters as Record<string, unknown>
-              : {}),
-            include_venice_system_prompt: false,
-          };
+          const hasTools = Array.isArray(parsed.tools) && parsed.tools.length > 0;
+          if (hasTools) {
+            if (!parsed.tool_choice) {
+              parsed.tool_choice = "auto";
+            }
+          } else {
+            parsed.venice_parameters = {
+              ...(typeof parsed.venice_parameters === "object" && parsed.venice_parameters !== null
+                ? parsed.venice_parameters as Record<string, unknown>
+                : {}),
+              include_venice_system_prompt: false,
+            };
+          }
           return fetch(input, { ...init, body: JSON.stringify(parsed) });
         } catch {
           // Fallback auf unveränderten Body
@@ -223,19 +230,24 @@ function resolveLocationChain(locationId: string, allLocations: Location[]): Loc
   return chain;
 }
 
-function getDirectlyConnectedLocations(currentLocation: Location, allLocations: Location[]): Location[] {
+function getDirectlyConnectedLocations(
+  currentLocation: Location,
+  allLocations: Location[],
+): { location: Location; isPortal: boolean }[] {
   const parentId = currentLocation.parentId || "";
+  const portalSet = new Set(currentLocation.connectedLocationIds || []);
   const seen = new Set<string>([currentLocation.id]);
-  const connected: Location[] = [];
+  const connected: { location: Location; isPortal: boolean }[] = [];
 
   for (const loc of allLocations) {
     if (seen.has(loc.id)) continue;
     const isParent = Boolean(parentId) && loc.id === parentId;
     const isChild = loc.parentId === currentLocation.id;
     const isSibling = (loc.parentId || "") === parentId;
-    if (isParent || isChild || isSibling) {
+    const isPortal = portalSet.has(loc.id);
+    if (isParent || isChild || isSibling || isPortal) {
       seen.add(loc.id);
-      connected.push(loc);
+      connected.push({ location: loc, isPortal: isPortal && !isParent && !isChild && !isSibling });
     }
   }
   return connected;
@@ -262,7 +274,7 @@ function buildContextHeader(
       .join(" | ");
 
     const connectedLocs = getDirectlyConnectedLocations(currentLocation, allLocations)
-      .map((l) => `[${l.id}] ${l.name}`)
+      .map(({ location: l, isPortal }) => `[${l.id}] ${l.name}${isPortal ? " (Portal)" : ""}`)
       .join(", ");
 
     parts.push(
@@ -370,7 +382,7 @@ async function runGameMasterDirector(
     ? "6. Füge `narrationBefore` oder `narrationAfter` NUR dann hinzu, wenn sich an der Umgebung, Handlung oder Situation etwas Wesentliches ändert (sonst leer lassen)."
     : "6. Streue ab und zu (etwa alle 2-4 Züge oder bei Stimmungswechseln) eine kurze Stimme aus dem Off (Atmosphäre, Umgebungsdetail, kleine Beobachtung) in `narrationBefore` oder `narrationAfter` ein – nicht in jeder Runde, aber so, dass die Szene lebendig bleibt.";
 
-  const allowExtras = gm?.allowExtras !== false;
+  const allowExtras = session.allowExtras ?? (gm?.allowExtras !== false);
   const extrasRule = allowExtras
     ? "5. Falls situativ ein spontaner Statist/Gast (z. B. Kellnerin, Passant) etwas sagen sollte, nutze optional `extras` (max. 2)."
     : "5. WICHTIG: Es dürfen KEINE spontanen Statisten oder neuen Nebenfiguren erzeugt werden – lasse `extras` immer leer ([]).";
@@ -390,9 +402,16 @@ async function runGameMasterDirector(
     "9. Nutze `gmNotesUpdate` (kompakt), um dir verdeckte Hinweise, offene Plot-Fäden oder geplante Konsequenzen für spätere Züge zu merken.",
   ].join("\n");
 
+  const returnLocId = session.variables["portal_return_location_id"] || "";
+  const returnLocName = session.variables["portal_return_location_name"] || returnLocId;
+  const returnStoneHint = returnLocId
+    ? `RÜCKREISE-PORTAL: Der Spieler trägt einen Rückreisestein im Inventar, der zurück nach [${returnLocId}] ${returnLocName} führt. Wenn der Spieler den Rückreisestein benutzt/aktiviert, setze nextLocationId="${returnLocId}".`
+    : "";
+
   const prompt = expandMacros(
     [
       contextBlock,
+      returnStoneHint,
       session.gmNotes.trim() ? `GEHEIMER SPIELLEITER-MERKZETTEL (NUR FÜR DICH, CHARAKTERE KENNEN DIESEN NICHT):\n${session.gmNotes.trim()}` : "",
       historyBlock,
       userText ? `NEUE AKTION DES SPIELERS: ${userText}` : "Der Spieler lässt die Szene ohne eigene Aktion weiterlaufen.",
@@ -592,7 +611,9 @@ export async function runStoryTurn(options: {
   );
 
   // Apply inventory & GM notes updates before character replies so characters see updated inventory
+  const isReturnStone = (item: string) => /^rückreisestein\b/i.test(item.trim());
   let contextDirty = false;
+  let removedReturnStone = false;
   if (Array.isArray(plan.inventoryAdd) || Array.isArray(plan.inventoryRemove)) {
     const nextInv = [...(session.inventory ?? [])];
     for (const rawAdd of plan.inventoryAdd ?? []) {
@@ -605,7 +626,8 @@ export async function runStoryTurn(options: {
     for (const rawRem of plan.inventoryRemove ?? []) {
       const remLower = rawRem.trim().toLowerCase();
       if (!remLower) continue;
-      const idx = nextInv.findIndex((x) => x.toLowerCase() === remLower);
+      if (isReturnStone(remLower)) removedReturnStone = true;
+      const idx = nextInv.findIndex((x) => x.toLowerCase() === remLower || (isReturnStone(remLower) && isReturnStone(x)));
       if (idx !== -1) {
         nextInv.splice(idx, 1);
         contextDirty = true;
@@ -617,8 +639,37 @@ export async function runStoryTurn(options: {
     session.gmNotes = plan.gmNotesUpdate.trim();
   }
 
+  // If the GM removed the Return Stone without explicitly setting nextLocationId, return automatically
+  const portalReturnId = session.variables["portal_return_location_id"];
+  if (removedReturnStone && portalReturnId && !plan.nextLocationId) {
+    plan.nextLocationId = portalReturnId;
+  }
+
   // Apply location transition if Game Master decided the party moved, or re-cache if invalidated
   if (plan.nextLocationId && plan.nextLocationId !== session.locationId) {
+    const prevLocation = currentLocation;
+    const nextLocation = allLocations.find((l) => l.id === plan.nextLocationId) ?? null;
+
+    if (portalReturnId && plan.nextLocationId === portalReturnId) {
+      // Consuming the Return Stone removes it from inventory and clears the return marker
+      const cleaned = (session.inventory ?? []).filter((item) => !isReturnStone(item));
+      if (cleaned.length !== (session.inventory ?? []).length) {
+        session.inventory = cleaned;
+      }
+      delete session.variables["portal_return_location_id"];
+      delete session.variables["portal_return_location_name"];
+    } else if (
+      prevLocation &&
+      nextLocation &&
+      getDirectlyConnectedLocations(prevLocation, allLocations).some((entry) => entry.location.id === nextLocation.id && entry.isPortal)
+    ) {
+      // Travelling through a portal grants a one-use Return Stone back to the origin
+      session.variables["portal_return_location_id"] = prevLocation.id;
+      session.variables["portal_return_location_name"] = prevLocation.name;
+      const withoutOldStone = (session.inventory ?? []).filter((item) => !isReturnStone(item));
+      session.inventory = [...withoutOldStone, `Rückreisestein (→ ${prevLocation.name})`];
+    }
+
     session.locationId = plan.nextLocationId;
     locationChain = resolveLocationChain(session.locationId, allLocations);
     currentLocation = locationChain[locationChain.length - 1] ?? null;

@@ -329,7 +329,8 @@ export async function getCharacter(id: string): Promise<Character | null> {
 }
 
 export async function saveCharacter(
-  input: Omit<Character, "updatedAt" | "greeting" | "exampleDialogue" | "relationships" | "portraitPrompt" | "voiceGender"> & {
+  input: Omit<Character, "updatedAt" | "tags" | "greeting" | "exampleDialogue" | "relationships" | "portraitPrompt" | "voiceGender"> & {
+    tags?: string[];
     greeting?: string;
     exampleDialogue?: string;
     relationships?: string;
@@ -339,8 +340,10 @@ export async function saveCharacter(
   },
 ): Promise<Character> {
   await initSkaldStorage();
+  const normalizedTags = Array.isArray(input.tags) ? Array.from(new Set(input.tags.map((t) => t.trim()).filter(Boolean))) : [];
   const data = characterSchema.parse({
     ...input,
+    tags: normalizedTags,
     id: sanitizeId(input.id) || slugifyName(input.name, "char"),
     updatedAt: input.updatedAt ?? new Date().toISOString(),
   });
@@ -368,14 +371,20 @@ export async function getLocation(id: string): Promise<Location | null> {
 }
 
 export async function saveLocation(
-  input: Omit<Location, "updatedAt" | "openingMessage" | "defaultSceneState" | "imagePrompt" | "mapPrompt" | "residentIds"> & {
-    residentIds?: string[];
-    openingMessage?: string;
-    defaultSceneState?: string;
-    imagePrompt?: string;
-    mapPrompt?: string;
-    updatedAt?: string;
-  },
+  input:
+    & Omit<
+      Location,
+      "updatedAt" | "openingMessage" | "defaultSceneState" | "imagePrompt" | "mapPrompt" | "residentIds" | "connectedLocationIds"
+    >
+    & {
+      residentIds?: string[];
+      connectedLocationIds?: string[];
+      openingMessage?: string;
+      defaultSceneState?: string;
+      imagePrompt?: string;
+      mapPrompt?: string;
+      updatedAt?: string;
+    },
 ): Promise<Location> {
   await initSkaldStorage();
   const id = sanitizeId(input.id) || slugifyName(input.name, "loc");
@@ -385,6 +394,9 @@ export async function saveLocation(
     id,
     parentId: parentId && parentId !== id ? parentId : undefined,
     residentIds: Array.isArray(input.residentIds) ? input.residentIds : [],
+    connectedLocationIds: Array.isArray(input.connectedLocationIds)
+      ? Array.from(new Set(input.connectedLocationIds.filter((cid) => cid && cid !== id)))
+      : [],
     updatedAt: input.updatedAt ?? new Date().toISOString(),
   });
   return writeYamlEntity(getDirs().locationsDir, data);

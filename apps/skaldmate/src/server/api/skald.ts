@@ -146,6 +146,7 @@ const characterBody = z.object({
   id: z.string().optional(),
   name: z.string().min(1),
   role: z.string().default(""),
+  tags: z.array(z.string()).optional().default([]),
   appearance: z.string().default(""),
   personality: z.string().default(""),
   goals: z.string().default(""),
@@ -211,6 +212,7 @@ const locationBody = z.object({
   name: z.string().min(1),
   parentId: z.string().optional(),
   residentIds: z.array(z.string()).default([]),
+  connectedLocationIds: z.array(z.string()).default([]),
   description: z.string().default(""),
   atmosphere: z.string().default(""),
   details: z.string().default(""),
@@ -378,6 +380,7 @@ const sceneBody = z.object({
   gameMasterId: z.string().min(1).default("chronist"),
   modelId: z.string().optional(),
   imageModelId: z.string().optional(),
+  allowExtras: z.boolean().nullable().optional(),
   openingMessage: z.string().default(""),
   sceneState: z.string().default(""),
   gmNotes: z.string().default(""),
@@ -389,6 +392,7 @@ skaldApi.post("/scenes", async (c) => {
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
   const item = await saveScene({
     ...parsed.data,
+    allowExtras: parsed.data.allowExtras ?? undefined,
     id: parsed.data.id || slugifyName(parsed.data.title, "scene"),
   });
   return c.json({ item });
@@ -419,6 +423,7 @@ skaldApi.post("/scenes/:id/start", async (c) => {
     gameMasterId: scene.gameMasterId,
     modelId: scene.modelId,
     imageModelId: scene.imageModelId,
+    allowExtras: scene.allowExtras,
     sceneState: scene.sceneState || loc?.defaultSceneState || "",
     inventory: [],
     variables,
@@ -443,6 +448,7 @@ const createSessionBody = z.object({
   gameMasterId: z.string().min(1).default("chronist"),
   modelId: z.string().optional(),
   imageModelId: z.string().optional(),
+  allowExtras: z.boolean().nullable().optional(),
   sceneState: z.string().default(""),
   inventory: z.array(z.string()).default([]),
   gmNotes: z.string().default(""),
@@ -474,6 +480,7 @@ skaldApi.post("/sessions", async (c) => {
   const expandedTitle = expandMacros(sessionData.title.trim(), { userName: persona?.name, vars: variables }) || sessionData.title.trim();
   const created = await saveSession({
     ...sessionData,
+    allowExtras: sessionData.allowExtras ?? undefined,
     title: expandedTitle,
     sceneState: sessionData.sceneState || loc?.defaultSceneState || "",
     variables,
@@ -708,6 +715,7 @@ const patchSessionBody = z.object({
   gameMasterId: z.string().trim().min(1).optional(),
   modelId: z.string().optional(),
   imageModelId: z.string().optional(),
+  allowExtras: z.boolean().nullable().optional(),
   sceneState: z.string().optional(),
   compressedSummary: z.string().optional(),
 });
@@ -744,6 +752,7 @@ skaldApi.patch("/sessions/:id", async (c) => {
     gameMasterId: body.gameMasterId ?? existing.gameMasterId,
     modelId: body.modelId !== undefined ? body.modelId || undefined : existing.modelId,
     imageModelId: body.imageModelId !== undefined ? body.imageModelId || undefined : existing.imageModelId,
+    allowExtras: body.allowExtras === undefined ? existing.allowExtras : (body.allowExtras ?? undefined),
     sceneState: nextSceneState,
     resolvedContext: contextChanged ? "" : existing.resolvedContext,
     compressedSummary: body.compressedSummary ?? existing.compressedSummary,
@@ -905,8 +914,9 @@ skaldApi.post("/workshop", async (c) => {
     ].filter(Boolean).join(" | ");
 
     const systemPrompt = [
-      "Du bist der kontextsensitive Werkstatt-Assistent in Skaldmate.",
-      "Du hast direkten Zugriff auf die Skaldmate-MCP-Tools (skaldmate_list_*, skaldmate_get_*, skaldmate_save_*, skaldmate_delete_*), um bestehende Charaktere, Spielleiter, Personas, Orte, Szenen und aktive Sessions auszulesen und auf Wunsch direkt neu anzulegen oder zu aktualisieren.",
+      "Du bist der kontextsensitive Werkstatt-Assistent (Agent-Engine) in Skaldmate.",
+      "Du hast direkten Zugriff auf die Skaldmate-MCP-Tools (skaldmate_list_*, skaldmate_get_*, skaldmate_save_*, skaldmate_update_session, skaldmate_delete_*), um bestehende Charaktere, Spielleiter, Personas, Orte, Szenen-Vorlagen und aktive Sessions/Chats auszulesen und auf Wunsch direkt neu anzulegen oder zu aktualisieren. (Für laufende Chats nutze skaldmate_update_session, für Szenen-Vorlagen skaldmate_save_scene.)",
+      "WICHTIG (Tool-Nutzung): Wenn du Informationen nachschlagen oder etwas anlegen/ändern/löschen sollst, MUSST du zwingend die bereitgestellten Tools als echten Funktionsaufruf (tool_calls) ausführen – beschreibe Aktionen niemals nur als Text oder JSON-Block. Behaupte NIEMALS, du hättest etwas gespeichert, geändert oder gelöscht, wenn du nicht tatsächlich das passende skaldmate_save_*, skaldmate_update_session oder skaldmate_delete_*-Tool in diesem Zug aufgerufen hast.",
       `Aktueller UI-Kontext: ${contextHint}`,
       "Wenn der Nutzer sich auf den aktuellen Chat, vorhandene Figuren/Orte/Szenen bezieht, lies diese zuerst per Tool nach statt zu raten. Wenn du etwas anlegst oder änderst, bestätige kurz die erzeugte ID und wichtigsten Felder. Unterstützte Makros in Skaldmate: {{random:...}}, {{roll:2d20}}, {{rand:1-10}}, {{time}}, {{var:=wert}}, {{$var}}. Antworte präzise auf Deutsch.",
     ].join("\n\n");
@@ -919,7 +929,7 @@ skaldApi.post("/workshop", async (c) => {
         system: systemPrompt,
         messages: parsed.data.messages,
         tools,
-        stopWhen: stepCountIs(8),
+        stopWhen: stepCountIs(12),
       });
     } catch (toolErr) {
       const msg = toolErr instanceof Error ? toolErr.message : String(toolErr);
@@ -943,9 +953,15 @@ skaldApi.post("/workshop", async (c) => {
     );
     const mutated = toolsUsed.some((name) => SKALD_MUTATING_TOOL_NAMES.has(name));
     const replyText = result.text.trim() || (toolsUsed.length > 0 ? "Werkstatt-Aktion ausgeführt." : "Keine Antwort erhalten.");
+    const hallucinatedSave = toolsUsed.length === 0 &&
+      /(?:habe|wurde|ist)\s+(?:ich\s+)?(?:jetzt\s+|nun\s+)?(?:entsprechend\s+)?(?:gespeichert|aktualisiert|geändert|angepasst|angelegt|gelöscht)/i
+        .test(replyText);
+    const hallucinationNote = hallucinatedSave
+      ? "\n\n_(⚠️ Hinweis: In diesem Zug wurde kein Werkstatt-Tool aufgerufen — nichts wurde gespeichert. Tipp: Werkstatt einmal „Leeren“, falls noch alte Text-Antworten im Verlauf stehen.)_"
+      : "";
 
     return c.json({
-      reply: `${replyText}${toolsFallbackNote}`,
+      reply: `${replyText}${toolsFallbackNote}${hallucinationNote}`,
       toolsUsed,
       mutated,
     });

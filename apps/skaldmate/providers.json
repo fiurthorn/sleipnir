@@ -17,6 +17,14 @@
         {
           "id": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
           "name": "Venice (uncensored) Mistral 24B"
+        },
+        {
+          "id": "deepseek/deepseek-v4-flash",
+          "name": "DeepSeek V4 Flash (Tools + RP)"
+        },
+        {
+          "id": "x-ai/grok-4.20",
+          "name": "Grok 4.20 (Tools + Unfiltered)"
         }
       ],
       "imageModels": [

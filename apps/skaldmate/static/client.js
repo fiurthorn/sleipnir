@@ -21,6 +21,18 @@ function loadWorkshopMessages() {
   }
 }
 
+function allowExtrasToMode(val) {
+  if (val === true) return "true";
+  if (val === false) return "false";
+  return "";
+}
+
+function modeToAllowExtras(mode) {
+  if (mode === "true") return true;
+  if (mode === "false") return false;
+  return null;
+}
+
 document.addEventListener("alpine:init", () => {
   Alpine.data("skaldmate", () => ({
     mobileMenuOpen: false,
@@ -39,7 +51,12 @@ document.addEventListener("alpine:init", () => {
     activeSession: null,
 
     showNotesPanel: false,
+    headerHidden: false,
+    lastThreadScrollTop: 0,
+    headerToggleAt: 0,
     showHelpModal: false,
+    showSettingsModal: false,
+    chatFontSize: localStorage.getItem("skaldmate_chat_font_size_v1") || "normal",
     showCloneModal: false,
     cloneLoading: false,
     cloneForm: { title: "", includeHistory: true },
@@ -51,6 +68,7 @@ document.addEventListener("alpine:init", () => {
     sessionTitleDraft: "",
     sessionModelIdDraft: "",
     sessionImageModelIdDraft: "",
+    sessionAllowExtrasDraft: "",
     sessionPromptPreview: "",
     sessionPromptLoading: false,
     editingMessageId: "",
@@ -86,6 +104,7 @@ document.addEventListener("alpine:init", () => {
       gameMasterId: "chronist",
       modelId: "",
       imageModelId: "",
+      allowExtrasMode: "",
       openingMessage: "",
     },
 
@@ -93,6 +112,7 @@ document.addEventListener("alpine:init", () => {
       id: "",
       name: "",
       role: "",
+      tags: [],
       appearance: "",
       personality: "",
       goals: "",
@@ -105,12 +125,15 @@ document.addEventListener("alpine:init", () => {
       modelId: "",
       portraitFile: "",
     },
+    selectedCharTag: "",
+    charTagInput: "",
     personaForm: { id: "", name: "", role: "", appearance: "", traits: "", background: "", voiceGender: "", portraitFile: "", isDefault: false },
     locationForm: {
       id: "",
       name: "",
       parentId: "",
       residentIds: [],
+      connectedLocationIds: [],
       description: "",
       atmosphere: "",
       details: "",
@@ -131,6 +154,7 @@ document.addEventListener("alpine:init", () => {
       gameMasterId: "chronist",
       modelId: "",
       imageModelId: "",
+      allowExtrasMode: "",
       openingMessage: "",
       sceneState: "",
       gmNotes: "",
@@ -145,6 +169,7 @@ document.addEventListener("alpine:init", () => {
         this.sessionTitleDraft = this.activeSession.title || "";
         this.sessionModelIdDraft = this.activeSession.modelId || "";
         this.sessionImageModelIdDraft = this.activeSession.imageModelId || "";
+        this.sessionAllowExtrasDraft = allowExtrasToMode(this.activeSession.allowExtras);
         this.sceneStateDraft = this.activeSession.sceneState || "";
         this.gmNotesDraft = this.activeSession.gmNotes || "";
         this.compressedSummaryDraft = this.activeSession.compressedSummary || "";
@@ -353,6 +378,70 @@ document.addEventListener("alpine:init", () => {
       return result;
     },
 
+    get availableCharacterTags() {
+      const counts = new Map();
+      for (const c of this.characters) {
+        if (!Array.isArray(c.tags)) continue;
+        for (const raw of c.tags) {
+          const tag = String(raw || "").trim();
+          if (!tag) continue;
+          counts.set(tag, (counts.get(tag) || 0) + 1);
+        }
+      }
+      return Array.from(counts.entries())
+        .map(([tag, count]) => ({ tag, count }))
+        .sort((a, b) => a.tag.localeCompare(b.tag));
+    },
+
+    get filteredCharacters() {
+      if (!this.selectedCharTag) return this.characters;
+      return this.characters.filter((c) => Array.isArray(c.tags) && c.tags.includes(this.selectedCharTag));
+    },
+
+    get suggestedCharTags() {
+      const current = new Set(Array.isArray(this.charForm.tags) ? this.charForm.tags : []);
+      return this.availableCharacterTags.filter((item) => !current.has(item.tag));
+    },
+
+    isNsfwCharTag(tag) {
+      return String(tag || "").trim().toLowerCase() === "nsfw";
+    },
+
+    toggleCharTagFilter(tag) {
+      this.selectedCharTag = this.selectedCharTag === tag ? "" : tag;
+    },
+
+    clearCharTagFilter() {
+      this.selectedCharTag = "";
+    },
+
+    addCharTag(rawTag) {
+      const parts = String(rawTag || "").split(",").map((s) => s.trim()).filter(Boolean);
+      if (parts.length === 0) return;
+      const current = Array.isArray(this.charForm.tags) ? [...this.charForm.tags] : [];
+      for (const tag of parts) {
+        if (!current.includes(tag)) current.push(tag);
+      }
+      this.charForm.tags = current;
+    },
+
+    addCharTagFromInput() {
+      this.addCharTag(this.charTagInput);
+      this.charTagInput = "";
+    },
+
+    handleCharTagKeydown(event) {
+      if (event.key === "Enter" || event.key === ",") {
+        event.preventDefault();
+        this.addCharTagFromInput();
+      }
+    },
+
+    removeCharTag(tag) {
+      const current = Array.isArray(this.charForm.tags) ? this.charForm.tags : [];
+      this.charForm.tags = current.filter((t) => t !== tag);
+    },
+
     openNewSession() {
       this.viewMode = "new-session";
       this.mobileMenuOpen = false;
@@ -361,6 +450,24 @@ document.addEventListener("alpine:init", () => {
     goHome() {
       this.viewMode = "home";
       this.mobileMenuOpen = false;
+    },
+
+    async reloadApp() {
+      try {
+        if ("caches" in globalThis) {
+          const keys = await globalThis.caches.keys();
+          await Promise.all(keys.map((k) => globalThis.caches.delete(k)));
+        }
+        await Promise.all([
+          fetch("./static/client.js", { cache: "reload" }).catch(() => {}),
+          fetch("./static/styles.css", { cache: "reload" }).catch(() => {}),
+        ]);
+      } catch {
+        // ignore
+      }
+      const url = new URL(globalThis.location.href);
+      url.searchParams.set("_reload", String(Date.now()));
+      globalThis.location.replace(url.toString());
     },
 
     closeChat() {
@@ -389,18 +496,27 @@ document.addEventListener("alpine:init", () => {
       if (this.creatingSession) return;
       this.creatingSession = true;
       try {
+        const { allowExtrasMode, ...sessionPayload } = this.newSessionForm;
         const res = await fetch("./api/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(this.newSessionForm),
+          body: JSON.stringify({
+            ...sessionPayload,
+            allowExtras: modeToAllowExtras(allowExtrasMode),
+          }),
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          alert(errData.error || "Aktion fehlgeschlagen.");
+          return;
+        }
         const data = await res.json();
         this.sessions = [data.item, ...this.sessions];
         this.activeSession = data.item;
         this.sessionTitleDraft = data.item.title || "";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
+        this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
         this.sceneStateDraft = data.item.sceneState || "";
         this.gmNotesDraft = data.item.gmNotes || "";
         this.compressedSummaryDraft = data.item.compressedSummary || "";
@@ -421,6 +537,7 @@ document.addEventListener("alpine:init", () => {
       this.sessionTitleDraft = found.title || "";
       this.sessionModelIdDraft = found.modelId || "";
       this.sessionImageModelIdDraft = found.imageModelId || "";
+      this.sessionAllowExtrasDraft = allowExtrasToMode(found.allowExtras);
       this.sessionPromptPreview = "";
       this.sceneStateDraft = found.sceneState || "";
       this.gmNotesDraft = found.gmNotes || "";
@@ -456,13 +573,18 @@ document.addEventListener("alpine:init", () => {
             includeHistory: Boolean(this.cloneForm.includeHistory),
           }),
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          alert(errData.error || "Aktion fehlgeschlagen.");
+          return;
+        }
         const data = await res.json();
         this.sessions = [data.item, ...this.sessions];
         this.activeSession = data.item;
         this.sessionTitleDraft = data.item.title || "";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
+        this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
         this.sceneStateDraft = data.item.sceneState || "";
         this.gmNotesDraft = data.item.gmNotes || "";
         this.compressedSummaryDraft = data.item.compressedSummary || "";
@@ -486,18 +608,84 @@ document.addEventListener("alpine:init", () => {
       this.viewMode = this.activeSession ? "chat" : "new-session";
     },
 
+    get chatFontSizeClass() {
+      switch (this.chatFontSize) {
+        case "small":
+          return "text-xs leading-relaxed";
+        case "large":
+          return "text-base sm:text-[15px] leading-relaxed";
+        case "xlarge":
+          return "text-lg sm:text-base leading-relaxed";
+        default:
+          return "text-[15px] sm:text-sm leading-relaxed";
+      }
+    },
+
+    openSettingsModal() {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.showSettingsModal = true;
+    },
+
+    closeSettingsModal() {
+      this.showSettingsModal = false;
+    },
+
+    setChatFontSize(size) {
+      this.chatFontSize = size;
+      try {
+        localStorage.setItem("skaldmate_chat_font_size_v1", size);
+      } catch {
+        // ignore storage errors
+      }
+    },
+
+    getChatScrollContainer() {
+      return document.getElementById("skald-thread");
+    },
+
+    onThreadScroll(event) {
+      if (this.viewMode !== "chat" || this.showNotesPanel) {
+        this.headerHidden = false;
+        return;
+      }
+      const el = event?.target;
+      if (!el) return;
+      const st = el.scrollTop;
+      const now = Date.now();
+      const delta = st - this.lastThreadScrollTop;
+      this.lastThreadScrollTop = st;
+      if (now - this.headerToggleAt < 240) return;
+      if (st <= 24) {
+        if (this.headerHidden) {
+          this.headerHidden = false;
+          this.headerToggleAt = now;
+        }
+        return;
+      }
+      if (delta > 12 && !this.headerHidden) {
+        this.headerHidden = true;
+        this.headerToggleAt = now;
+      } else if (delta < -8 && this.headerHidden) {
+        this.headerHidden = false;
+        this.headerToggleAt = now;
+      }
+    },
+
     scrollToBottom() {
       this.$nextTick(() => {
         requestAnimationFrame(() => {
-          const el = document.getElementById("skald-thread");
-          if (el) el.scrollTop = el.scrollHeight;
+          const el = this.getChatScrollContainer();
+          if (el) {
+            el.scrollTop = el.scrollHeight;
+            this.lastThreadScrollTop = el.scrollTop;
+          }
         });
       });
     },
 
     scrollToMessageStart(messageId) {
       this.$nextTick(() => {
-        const container = document.getElementById("skald-thread");
+        const container = this.getChatScrollContainer();
         if (!container) return;
         const target = messageId
           ? container.querySelector(`[data-msg-id="${CSS.escape(messageId)}"]`)
@@ -548,22 +736,39 @@ document.addEventListener("alpine:init", () => {
       return `animation-delay: ${delay}ms`;
     },
 
-    autoResizeChatInput(event) {
-      const el = event?.target || document.getElementById("skald-chat-input");
+    resizeTextarea(el) {
       if (!el) return;
       el.style.height = "auto";
       el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
     },
 
-    handleChatKeydown(event) {
-      if (event.key !== "Enter" || event.shiftKey) return;
+    shouldSubmitOnEnter(event) {
+      if (event.key !== "Enter" || event.shiftKey) return false;
       const isMobileTouch = typeof window !== "undefined" && (
         (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) ||
         (navigator.maxTouchPoints > 0 && window.innerWidth < 768)
       );
-      if (isMobileTouch && !event.ctrlKey && !event.metaKey) return;
+      return !(isMobileTouch && !event.ctrlKey && !event.metaKey);
+    },
+
+    autoResizeChatInput(event) {
+      this.resizeTextarea(event?.target || document.getElementById("skald-chat-input"));
+    },
+
+    handleChatKeydown(event) {
+      if (!this.shouldSubmitOnEnter(event)) return;
       event.preventDefault();
       this.sendTurn();
+    },
+
+    autoResizeWorkshopInput(event) {
+      this.resizeTextarea(event?.target || document.getElementById("skald-workshop-input"));
+    },
+
+    handleWorkshopKeydown(event) {
+      if (!this.shouldSubmitOnEnter(event)) return;
+      event.preventDefault();
+      this.sendWorkshop();
     },
 
     startEditMessage(msg) {
@@ -852,6 +1057,9 @@ document.addEventListener("alpine:init", () => {
     },
 
     toggleNotesPanel() {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
       this.showNotesPanel = !this.showNotesPanel;
       if (this.showNotesPanel) {
         this.loadSessionPromptPreview();
@@ -908,7 +1116,7 @@ document.addEventListener("alpine:init", () => {
 
     onThreadTouchStart(event) {
       if (!this.activeSession || this.pullSyncing) return;
-      const el = document.getElementById("skald-thread");
+      const el = this.getChatScrollContainer();
       if (!el) return;
       const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 4;
       if (!atBottom) return;
@@ -920,7 +1128,7 @@ document.addEventListener("alpine:init", () => {
 
     onThreadTouchMove(event) {
       if (!this.pullStartY || this.pullSyncing) return;
-      const el = document.getElementById("skald-thread");
+      const el = this.getChatScrollContainer();
       if (!el) return;
       const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 8;
       if (!atBottom && this.pullDistance === 0) {
@@ -986,6 +1194,8 @@ document.addEventListener("alpine:init", () => {
       this.workshopMessages = [...this.workshopMessages, { role: "user", content: text }];
       this.persistWorkshopMessages();
       this.workshopInput = "";
+      const wsInputEl = document.getElementById("skald-workshop-input");
+      if (wsInputEl) wsInputEl.style.height = "auto";
       this.workshopLoading = true;
       try {
         const payloadMessages = this.workshopMessages.map((m) => ({
@@ -1020,7 +1230,21 @@ document.addEventListener("alpine:init", () => {
         }];
         this.persistWorkshopMessages();
         if (data.mutated) {
-          await this.loadBootstrap();
+          const prevSessionId = this.activeSession?.id;
+          await this.loadAll();
+          if (prevSessionId) {
+            const refreshed = this.sessions.find((s) => s.id === prevSessionId);
+            if (refreshed) {
+              this.activeSession = refreshed;
+              this.sessionTitleDraft = refreshed.title || "";
+              this.sessionModelIdDraft = refreshed.modelId || "";
+              this.sessionImageModelIdDraft = refreshed.imageModelId || "";
+              this.sessionAllowExtrasDraft = allowExtrasToMode(refreshed.allowExtras);
+              this.sceneStateDraft = refreshed.sceneState || "";
+              this.gmNotesDraft = refreshed.gmNotes || "";
+              this.compressedSummaryDraft = refreshed.compressedSummary || "";
+            }
+          }
         }
         this.$nextTick(() => {
           const el = document.getElementById("skald-workshop-thread");
@@ -1040,6 +1264,7 @@ document.addEventListener("alpine:init", () => {
           title: this.sessionTitleDraft,
           modelId: this.sessionModelIdDraft || "",
           imageModelId: this.sessionImageModelIdDraft || "",
+          allowExtras: modeToAllowExtras(this.sessionAllowExtrasDraft),
           sceneState: this.sceneStateDraft,
           gmNotes: this.gmNotesDraft,
           compressedSummary: this.compressedSummaryDraft,
@@ -1051,6 +1276,7 @@ document.addEventListener("alpine:init", () => {
         this.sessionTitleDraft = data.item.title || "";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
+        this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
         this.sessions = this.sessions.map((s) => s.id === data.item.id ? data.item : s);
         this.loadSessionPromptPreview();
         this.notify("Szenenzustand & Notizen gespeichert.");
@@ -1122,6 +1348,7 @@ document.addEventListener("alpine:init", () => {
         id: "",
         name: "",
         role: "",
+        tags: [],
         appearance: "",
         personality: "",
         goals: "",
@@ -1134,6 +1361,7 @@ document.addEventListener("alpine:init", () => {
         modelId: "",
         portraitFile: "",
       };
+      this.charTagInput = "";
       this.editorType = "character";
       this.viewMode = "editor";
       this.mobileMenuOpen = false;
@@ -1144,6 +1372,7 @@ document.addEventListener("alpine:init", () => {
       if (!c) return;
       this.charForm = {
         ...c,
+        tags: Array.isArray(c.tags) ? [...c.tags] : [],
         exampleDialogue: c.exampleDialogue || "",
         relationships: c.relationships || "",
         portraitPrompt: c.portraitPrompt || "",
@@ -1151,25 +1380,35 @@ document.addEventListener("alpine:init", () => {
         modelId: c.modelId || "",
         portraitFile: c.portraitFile || "",
       };
+      this.charTagInput = "";
       this.editorType = "character";
       this.viewMode = "editor";
       this.mobileMenuOpen = false;
     },
     async saveCharacterForm(event) {
       event?.preventDefault?.();
+      if (this.charTagInput.trim()) {
+        this.addCharTagFromInput();
+      }
       const res = await fetch("./api/characters", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...this.charForm,
+          tags: Array.isArray(this.charForm.tags) ? this.charForm.tags : [],
           modelId: this.charForm.modelId || undefined,
           portraitFile: this.charForm.portraitFile || undefined,
         }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        alert(errData.error || "Charakter konnte nicht gespeichert werden.");
+        return;
+      }
       const data = await res.json();
       this.charForm = {
         ...data.item,
+        tags: Array.isArray(data.item.tags) ? [...data.item.tags] : [],
         exampleDialogue: data.item.exampleDialogue || "",
         relationships: data.item.relationships || "",
         portraitPrompt: data.item.portraitPrompt || "",
@@ -1324,6 +1563,7 @@ document.addEventListener("alpine:init", () => {
         name: "",
         parentId: "",
         residentIds: [],
+        connectedLocationIds: [],
         description: "",
         atmosphere: "",
         details: "",
@@ -1346,6 +1586,7 @@ document.addEventListener("alpine:init", () => {
         ...l,
         parentId: l.parentId || "",
         residentIds: Array.isArray(l.residentIds) ? [...l.residentIds] : [],
+        connectedLocationIds: Array.isArray(l.connectedLocationIds) ? [...l.connectedLocationIds] : [],
         openingMessage: l.openingMessage || "",
         defaultSceneState: l.defaultSceneState || "",
         imagePrompt: l.imagePrompt || "",
@@ -1370,6 +1611,19 @@ document.addEventListener("alpine:init", () => {
         this.locationForm.residentIds = [...current, id];
       }
     },
+    isLocationPortalSelected(locId) {
+      return Array.isArray(this.locationForm.connectedLocationIds) && this.locationForm.connectedLocationIds.includes(locId);
+    },
+    toggleLocationPortal(event) {
+      const id = event?.currentTarget?.dataset?.id;
+      if (!id) return;
+      const current = Array.isArray(this.locationForm.connectedLocationIds) ? this.locationForm.connectedLocationIds : [];
+      if (current.includes(id)) {
+        this.locationForm.connectedLocationIds = current.filter((x) => x !== id);
+      } else {
+        this.locationForm.connectedLocationIds = [...current, id];
+      }
+    },
     async saveLocationForm(event) {
       event?.preventDefault?.();
       const res = await fetch("./api/locations", {
@@ -1379,6 +1633,7 @@ document.addEventListener("alpine:init", () => {
           ...this.locationForm,
           parentId: this.locationForm.parentId || undefined,
           residentIds: this.locationForm.residentIds || [],
+          connectedLocationIds: this.locationForm.connectedLocationIds || [],
           imageFile: this.locationForm.imageFile || undefined,
           mapFile: this.locationForm.mapFile || undefined,
         }),
@@ -1389,6 +1644,7 @@ document.addEventListener("alpine:init", () => {
           ...data.item,
           parentId: data.item.parentId || "",
           residentIds: Array.isArray(data.item.residentIds) ? [...data.item.residentIds] : [],
+          connectedLocationIds: Array.isArray(data.item.connectedLocationIds) ? [...data.item.connectedLocationIds] : [],
           openingMessage: data.item.openingMessage || "",
           defaultSceneState: data.item.defaultSceneState || "",
           imagePrompt: data.item.imagePrompt || "",
@@ -1560,6 +1816,7 @@ document.addEventListener("alpine:init", () => {
         gameMasterId: this.gameMasters[0]?.id || "chronist",
         modelId: this.textModels[0]?.id || "",
         imageModelId: this.imageModels[0]?.id || "",
+        allowExtrasMode: "",
         openingMessage: "",
         sceneState: "",
         gmNotes: "",
@@ -1578,6 +1835,7 @@ document.addEventListener("alpine:init", () => {
         characterIds: Array.isArray(sc.characterIds) ? [...sc.characterIds] : [],
         modelId: sc.modelId || "",
         imageModelId: sc.imageModelId || "",
+        allowExtrasMode: allowExtrasToMode(sc.allowExtras),
         openingMessage: sc.openingMessage || "",
         sceneState: sc.sceneState || "",
         gmNotes: sc.gmNotes || "",
@@ -1601,14 +1859,16 @@ document.addEventListener("alpine:init", () => {
     },
     async saveSceneForm(event) {
       event?.preventDefault?.();
+      const { allowExtrasMode, ...scenePayload } = this.sceneForm;
       const res = await fetch("./api/scenes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...this.sceneForm,
+          ...scenePayload,
           personaId: this.sceneForm.personaId || undefined,
           modelId: this.sceneForm.modelId || undefined,
           imageModelId: this.sceneForm.imageModelId || undefined,
+          allowExtras: modeToAllowExtras(allowExtrasMode),
         }),
       });
       if (res.ok) {
@@ -1619,6 +1879,7 @@ document.addEventListener("alpine:init", () => {
           characterIds: Array.isArray(data.item.characterIds) ? [...data.item.characterIds] : [],
           modelId: data.item.modelId || "",
           imageModelId: data.item.imageModelId || "",
+          allowExtrasMode: allowExtrasToMode(data.item.allowExtras),
           openingMessage: data.item.openingMessage || "",
           sceneState: data.item.sceneState || "",
           gmNotes: data.item.gmNotes || "",
@@ -1646,13 +1907,18 @@ document.addEventListener("alpine:init", () => {
         const res = await fetch(`./api/scenes/${encodeURIComponent(id)}/start`, {
           method: "POST",
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          alert(errData.error || "Aktion fehlgeschlagen.");
+          return;
+        }
         const data = await res.json();
         this.sessions = [data.item, ...this.sessions];
         this.activeSession = data.item;
         this.sessionTitleDraft = data.item.title || "";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
+        this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
         this.sceneStateDraft = data.item.sceneState || "";
         this.gmNotesDraft = data.item.gmNotes || "";
         this.compressedSummaryDraft = data.item.compressedSummary || "";
@@ -1679,18 +1945,24 @@ document.addEventListener("alpine:init", () => {
             gameMasterId: this.sceneForm.gameMasterId || "chronist",
             modelId: this.sceneForm.modelId || undefined,
             imageModelId: this.sceneForm.imageModelId || undefined,
+            allowExtras: modeToAllowExtras(this.sceneForm.allowExtrasMode),
             sceneState: this.sceneForm.sceneState || "",
             gmNotes: this.sceneForm.gmNotes || "",
             openingMessage: this.sceneForm.openingMessage || undefined,
           }),
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          alert(errData.error || "Aktion fehlgeschlagen.");
+          return;
+        }
         const data = await res.json();
         this.sessions = [data.item, ...this.sessions];
         this.activeSession = data.item;
         this.sessionTitleDraft = data.item.title || "";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
+        this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
         this.sceneStateDraft = data.item.sceneState || "";
         this.gmNotesDraft = data.item.gmNotes || "";
         this.compressedSummaryDraft = data.item.compressedSummary || "";
@@ -1717,6 +1989,7 @@ document.addEventListener("alpine:init", () => {
           gameMasterId: this.newSessionForm.gameMasterId || "chronist",
           modelId: this.newSessionForm.modelId || undefined,
           imageModelId: this.newSessionForm.imageModelId || undefined,
+          allowExtras: modeToAllowExtras(this.newSessionForm.allowExtrasMode),
           openingMessage: this.newSessionForm.openingMessage || "",
         }),
       });
@@ -1766,6 +2039,7 @@ document.addEventListener("alpine:init", () => {
           gameMasterId: this.activeSession.gameMasterId || "chronist",
           modelId: this.activeSession.modelId || undefined,
           imageModelId: this.activeSession.imageModelId || undefined,
+          allowExtras: modeToAllowExtras(this.sessionAllowExtrasDraft),
           sceneState: this.sceneStateDraft || this.activeSession.sceneState || "",
           gmNotes: this.gmNotesDraft || this.activeSession.gmNotes || "",
         }),

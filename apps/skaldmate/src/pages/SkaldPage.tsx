@@ -199,7 +199,37 @@ export const SkaldPage = () => {
               <button type="button" class="btn btn-outline btn-xs w-full" x-on:click="newCharacterForm">
                 + Neuer Charakter
               </button>
-              <template x-for="c in characters" x-bind:key="c.id">
+              <div
+                x-show="availableCharacterTags.length > 0"
+                class="flex flex-col gap-1.5 pb-1.5 border-b border-base-content/10"
+                style="display: none;"
+              >
+                <div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider opacity-60 px-0.5">
+                  <span>🏷️ Tags</span>
+                  <button
+                    type="button"
+                    x-show="selectedCharTag"
+                    x-on:click="clearCharTagFilter()"
+                    class="text-primary hover:underline font-mono normal-case cursor-pointer"
+                  >
+                    Filter zurücksetzen
+                  </button>
+                </div>
+                <div class="flex flex-wrap gap-1 max-h-24 overflow-y-auto pr-1">
+                  <template x-for="tagItem in availableCharacterTags" x-bind:key="tagItem.tag">
+                    <button
+                      type="button"
+                      x-on:click="toggleCharTagFilter(tagItem.tag)"
+                      class="badge badge-sm md:badge-xs cursor-pointer gap-1 transition"
+                      x-bind:class="selectedCharTag === tagItem.tag ? (isNsfwCharTag(tagItem.tag) ? 'badge-error text-error-content' : 'badge-primary') : (isNsfwCharTag(tagItem.tag) ? 'badge-error badge-outline' : 'badge-ghost border-base-content/15 hover:border-primary/50')"
+                    >
+                      <span x-text="tagItem.tag" />
+                      <span class="opacity-60 font-mono text-[9px]" x-text="tagItem.count" />
+                    </button>
+                  </template>
+                </div>
+              </div>
+              <template x-for="c in filteredCharacters" x-bind:key="c.id">
                 <div
                   class="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg hover:bg-base-300 cursor-pointer text-sm"
                   x-bind:data-id="c.id"
@@ -309,8 +339,11 @@ export const SkaldPage = () => {
 
         {/* MAIN AREA */}
         <main class="flex-1 min-h-0 flex flex-col overflow-hidden bg-base-100">
-          {/* Top Bar */}
-          <header class="navbar shrink-0 bg-base-100 border-b border-base-content/10 px-2.5 sm:px-4 py-1.5 sm:py-2 min-h-12 flex flex-nowrap items-center justify-between gap-2">
+          {/* Top Bar (auto-hides on scroll down in chat, reappears on scroll up) */}
+          <header
+            x-bind:class="viewMode === 'chat' && !showNotesPanel && headerHidden ? 'max-h-0 min-h-0 py-0 border-b-0 opacity-0 pointer-events-none overflow-hidden' : 'min-h-12 max-h-24 py-1.5 sm:py-2 border-b opacity-100'"
+            class="navbar shrink-0 bg-base-100 border-base-content/10 px-2.5 sm:px-4 flex flex-nowrap items-center justify-between gap-2 transition-all duration-200"
+          >
             <div class="flex items-center gap-2 min-w-0 flex-1">
               <button
                 type="button"
@@ -356,6 +389,15 @@ export const SkaldPage = () => {
                   </button>
                   <button
                     type="button"
+                    class="btn btn-xs"
+                    x-bind:class="showNotesPanel ? 'btn-primary' : 'btn-outline'"
+                    x-on:click="toggleNotesPanel"
+                    title="Zustand, Parameter &amp; initialen Prompt anzeigen/ausblenden"
+                  >
+                    ⚙️ Zustand
+                  </button>
+                  <button
+                    type="button"
                     class="btn btn-xs btn-ghost"
                     x-on:click="closeChat"
                     title="Chat schließen und zum Startbildschirm zurückkehren"
@@ -380,6 +422,22 @@ export const SkaldPage = () => {
                 title="Kurzanleitung & Makrosyntax"
               >
                 ? Hilfe
+              </button>
+              <button
+                type="button"
+                class="btn btn-xs btn-ghost"
+                x-on:click="openSettingsModal"
+                title="Einstellungen (z. B. Chat-Schriftgröße)"
+              >
+                🛠 Einstellungen
+              </button>
+              <button
+                type="button"
+                class="btn btn-xs btn-ghost"
+                x-on:click="reloadApp"
+                title="Seite komplett neu laden (Cache leeren)"
+              >
+                ↻ Reload
               </button>
             </div>
 
@@ -415,6 +473,11 @@ export const SkaldPage = () => {
                     </button>
                   </li>
                   <li x-show="viewMode === 'chat' && activeSession" style="display: none;">
+                    <button type="button" x-on:click="toggleNotesPanel">
+                      <span x-text="showNotesPanel ? '⚙️ Zustand ausblenden' : '⚙️ Zustand &amp; Prompt'" />
+                    </button>
+                  </li>
+                  <li x-show="viewMode === 'chat' && activeSession" style="display: none;">
                     <button type="button" x-on:click="closeChat">
                       <span>✕ Chat schließen</span>
                     </button>
@@ -432,6 +495,16 @@ export const SkaldPage = () => {
                   <li>
                     <button type="button" x-on:click="openHelpModal">
                       <span>❓ Kurzanleitung &amp; Makros</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" x-on:click="openSettingsModal">
+                      <span>🛠 Einstellungen</span>
+                    </button>
+                  </li>
+                  <li>
+                    <button type="button" x-on:click="reloadApp">
+                      <span>↻ Seite neu laden (Cache)</span>
                     </button>
                   </li>
                 </ul>
@@ -607,6 +680,53 @@ export const SkaldPage = () => {
                           x-model="charForm.role"
                         />
                       </label>
+                    </div>
+                    <div class="flex flex-col gap-1.5 w-full">
+                      <span class="label-text text-xs">🏷️ Tags</span>
+                      <div class="flex flex-wrap items-center gap-1.5" x-show="(charForm.tags || []).length > 0" style="display: none;">
+                        <template x-for="tag in (charForm.tags || [])" x-bind:key="tag">
+                          <span
+                            class="badge badge-sm gap-1"
+                            x-bind:class="isNsfwCharTag(tag) ? 'badge-error text-error-content' : 'badge-primary badge-outline'"
+                          >
+                            <span x-text="tag" />
+                            <button
+                              type="button"
+                              class="hover:opacity-70 cursor-pointer font-bold"
+                              title="Tag entfernen"
+                              x-on:click="removeCharTag(tag)"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        </template>
+                      </div>
+                      <div class="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Tag eingeben (z. B. fantasy, nsfw, naga)..."
+                          class="input input-sm input-bordered flex-1"
+                          x-model="charTagInput"
+                          x-on:keydown="handleCharTagKeydown"
+                        />
+                        <button type="button" class="btn btn-sm btn-outline" x-on:click="addCharTagFromInput">+</button>
+                      </div>
+                      <div
+                        class="flex flex-wrap items-center gap-1 pt-0.5"
+                        x-show="suggestedCharTags.length > 0"
+                        style="display: none;"
+                      >
+                        <span class="text-[11px] opacity-60 mr-1">Vorschläge:</span>
+                        <template x-for="tagItem in suggestedCharTags" x-bind:key="tagItem.tag">
+                          <button
+                            type="button"
+                            class="badge badge-xs cursor-pointer transition"
+                            x-bind:class="isNsfwCharTag(tagItem.tag) ? 'badge-error badge-outline' : 'badge-ghost border-base-content/20 hover:border-primary'"
+                            x-on:click="addCharTag(tagItem.tag)"
+                            x-text="'+ ' + tagItem.tag"
+                          />
+                        </template>
+                      </div>
                     </div>
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Aussehen</span>
@@ -919,6 +1039,22 @@ export const SkaldPage = () => {
                         </span>
                       </div>
                     </div>
+                    <div>
+                      <span class="label-text text-xs block mb-1.5">🌀 Portale / Verbundene Orte (z. B. Weltenübergang)</span>
+                      <div class="flex flex-wrap gap-1.5">
+                        <template x-for="l in locationTree" x-bind:key="l.id">
+                          <button
+                            x-show="l.id !== locationForm.id"
+                            type="button"
+                            class="btn btn-xs"
+                            x-bind:class="isLocationPortalSelected(l.id) ? 'btn-secondary' : 'btn-outline'"
+                            x-bind:data-id="l.id"
+                            x-on:click="toggleLocationPortal"
+                            x-text="(l.depth > 0 ? '↳ ' : '📍 ') + l.name"
+                          />
+                        </template>
+                      </div>
+                    </div>
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Beschreibung des Ortes</span>
                       <textarea
@@ -1113,13 +1249,21 @@ export const SkaldPage = () => {
                         </template>
                       </div>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <label class="flex flex-col gap-1 w-full">
                         <span class="label-text text-xs mb-1">Spielleiter</span>
                         <select class="select select-sm select-bordered w-full" x-model="sceneForm.gameMasterId">
                           <template x-for="g in gameMasters" x-bind:key="g.id">
                             <option x-bind:value="g.id" x-text="g.name" />
                           </template>
+                        </select>
+                      </label>
+                      <label class="flex flex-col gap-1 w-full">
+                        <span class="label-text text-xs mb-1">Spontane Nebenfiguren</span>
+                        <select class="select select-sm select-bordered w-full" x-model="sceneForm.allowExtrasMode">
+                          <option value="">Wie Spielleiter</option>
+                          <option value="true">Ja</option>
+                          <option value="false">Nein</option>
                         </select>
                       </label>
                       <label class="flex flex-col gap-1 w-full">
@@ -1249,13 +1393,22 @@ export const SkaldPage = () => {
                   </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <label class="flex flex-col gap-1 w-full">
                     <span class="label-text text-xs mb-1">Spielleiter</span>
                     <select class="select select-sm select-bordered w-full" x-model="newSessionForm.gameMasterId">
                       <template x-for="g in gameMasters" x-bind:key="g.id">
                         <option x-bind:value="g.id" x-text="g.name" />
                       </template>
+                    </select>
+                  </label>
+
+                  <label class="flex flex-col gap-1 w-full">
+                    <span class="label-text text-xs mb-1">Spontane Nebenfiguren</span>
+                    <select class="select select-sm select-bordered w-full" x-model="newSessionForm.allowExtrasMode">
+                      <option value="">Wie Spielleiter</option>
+                      <option value="true">Ja</option>
+                      <option value="false">Nein</option>
                     </select>
                   </label>
 
@@ -1305,93 +1458,12 @@ export const SkaldPage = () => {
           </section>
 
           {/* VIEW C: ACTIVE GROUP CHAT */}
-          <section x-show="viewMode === 'chat'" class="relative flex-1 min-h-0 flex flex-col overflow-hidden" style="display: none;">
-            {/* Active Cast Bar (location switch + party + location residents) */}
-            <div class="shrink-0 px-3 sm:px-4 py-2 bg-base-200/60 border-b border-base-content/10 flex flex-nowrap overflow-x-auto sm:flex-wrap items-center gap-2 text-xs">
-              <select
-                class="select select-sm sm:select-xs select-bordered bg-base-100 font-semibold shrink-0"
-                x-bind:value="activeSession ? activeSession.locationId : ''"
-                x-on:change="changeSessionLocation"
-                title="Aktuellen Ort wechseln"
-              >
-                <template x-for="l in locationTree" x-bind:key="l.id">
-                  <option x-bind:value="l.id" x-text="(l.depth > 0 ? '↳ ' : '📍 ') + l.name" />
-                </template>
-              </select>
-              <button
-                x-show="activeLocation && activeLocation.mapFile"
-                type="button"
-                class="btn btn-sm sm:btn-xs btn-ghost px-2 sm:px-1.5 shrink-0"
-                x-on:click="openLocationMediaModal('map')"
-                title="Ortskarte / Grundriss anzeigen"
-                style="display: none;"
-              >
-                🗺
-              </button>
-              <button
-                x-show="activeLocation && activeLocation.imageFile"
-                type="button"
-                class="btn btn-sm sm:btn-xs btn-ghost px-2 sm:px-1.5 shrink-0"
-                x-on:click="openLocationMediaModal('image')"
-                title="Ortsbild anzeigen"
-                style="display: none;"
-              >
-                🖼
-              </button>
-              <span class="opacity-60 shrink-0">Gruppe:</span>
-              <template x-for="c in activeCast" x-bind:key="c.id">
-                <button
-                  type="button"
-                  class="badge badge-md sm:badge-sm badge-outline hover:badge-primary cursor-pointer gap-1.5 py-3 sm:py-2.5 shrink-0"
-                  x-bind:data-id="c.id"
-                  x-on:click="nudgeCharacter"
-                  title="Begleiter – klicken zum Antworten"
-                >
-                  <img
-                    x-show="c.portraitFile"
-                    x-bind:src="'./api/assets/' + c.portraitFile"
-                    class="w-4 h-4 rounded object-cover"
-                    style="display: none;"
-                  />
-                  <span x-text="c.name" />
-                </button>
-              </template>
-              <template x-if="activeResidents.length > 0">
-                <span class="opacity-60 ml-1 shrink-0">Vor Ort:</span>
-              </template>
-              <template x-for="r in activeResidents" x-bind:key="r.id">
-                <button
-                  type="button"
-                  class="badge badge-md sm:badge-sm badge-secondary badge-outline hover:badge-secondary cursor-pointer gap-1.5 py-3 sm:py-2.5 shrink-0"
-                  x-bind:data-id="r.id"
-                  x-on:click="nudgeCharacter"
-                  title="Charakter vor Ort – klicken zum Antworten"
-                >
-                  <img
-                    x-show="r.portraitFile"
-                    x-bind:src="'./api/assets/' + r.portraitFile"
-                    class="w-4 h-4 rounded object-cover"
-                    style="display: none;"
-                  />
-                  <span x-text="'📍 ' + r.name" />
-                </button>
-              </template>
-            </div>
-
-            {/* Collapsible Zustand & Initial Prompt Bar */}
-            <button
-              type="button"
-              class="shrink-0 w-full px-3 sm:px-4 py-2.5 sm:py-1.5 bg-base-200/40 hover:bg-base-200/80 border-b border-base-content/10 flex items-center justify-between text-sm sm:text-xs transition cursor-pointer"
-              x-on:click="toggleNotesPanel"
-            >
-              <span class="font-semibold flex items-center gap-2 sm:gap-1.5">
-                <span class="font-mono w-3 text-center" x-text="showNotesPanel ? '⌄' : '›'" />
-                <span>Zustand &amp; Parameter</span>
-              </span>
-              <span class="text-xs sm:text-[11px] opacity-60 truncate max-w-[55%]" x-text="activeSession ? activeSession.title : ''" />
-            </button>
-
-            {/* Optional Scene State, Inventory, GM Notes & Compressed Summary Drawer */}
+          <section
+            x-show="viewMode === 'chat'"
+            class="relative flex-1 min-h-0 flex flex-col overflow-hidden"
+            style="display: none;"
+          >
+            {/* Optional Scene State, Cast/Location Bar, Inventory, GM Notes & Compressed Summary Drawer */}
             <div
               x-show="showNotesPanel"
               class="flex-1 min-h-0 sm:flex-none sm:shrink-0 block p-4 pb-10 sm:px-4 sm:py-3 bg-base-200 border-b border-base-content/10 space-y-3.5 sm:space-y-3 sm:max-h-[65vh] overflow-y-auto"
@@ -1405,9 +1477,88 @@ export const SkaldPage = () => {
                   <button type="button" class="btn btn-sm sm:btn-xs btn-outline" x-on:click="openCloneModal">📋 Klonen</button>
                   <button type="button" class="btn btn-sm sm:btn-xs btn-error btn-outline" x-on:click="deleteActiveSession">🗑 Löschen</button>
                   <button type="button" class="btn btn-sm sm:btn-xs btn-primary" x-on:click="saveSceneState">Speichern</button>
+                  <button
+                    type="button"
+                    class="btn btn-sm sm:btn-xs btn-ghost btn-square"
+                    x-on:click="toggleNotesPanel"
+                    title="Zustand &amp; Parameter schließen"
+                  >
+                    ✕
+                  </button>
                 </div>
               </div>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-2">
+              {/* Ort, Karte/Bild & anwesende Charaktere */}
+              <div class="p-2.5 rounded-lg bg-base-100/70 border border-base-content/10 flex flex-wrap items-center gap-2 text-xs">
+                <select
+                  class="select select-sm sm:select-xs select-bordered bg-base-100 font-semibold shrink-0"
+                  x-bind:value="activeSession ? activeSession.locationId : ''"
+                  x-on:change="changeSessionLocation"
+                  title="Aktuellen Ort wechseln"
+                >
+                  <template x-for="l in locationTree" x-bind:key="l.id">
+                    <option x-bind:value="l.id" x-text="(l.depth > 0 ? '↳ ' : '📍 ') + l.name" />
+                  </template>
+                </select>
+                <button
+                  x-show="activeLocation && activeLocation.mapFile"
+                  type="button"
+                  class="btn btn-sm sm:btn-xs btn-ghost px-2 sm:px-1.5 shrink-0"
+                  x-on:click="openLocationMediaModal('map')"
+                  title="Ortskarte / Grundriss anzeigen"
+                  style="display: none;"
+                >
+                  🗺
+                </button>
+                <button
+                  x-show="activeLocation && activeLocation.imageFile"
+                  type="button"
+                  class="btn btn-sm sm:btn-xs btn-ghost px-2 sm:px-1.5 shrink-0"
+                  x-on:click="openLocationMediaModal('image')"
+                  title="Ortsbild anzeigen"
+                  style="display: none;"
+                >
+                  🖼
+                </button>
+                <span class="opacity-60 shrink-0">Gruppe:</span>
+                <template x-for="c in activeCast" x-bind:key="c.id">
+                  <button
+                    type="button"
+                    class="badge badge-md sm:badge-sm badge-outline hover:badge-primary cursor-pointer gap-1.5 py-3 sm:py-2.5 shrink-0"
+                    x-bind:data-id="c.id"
+                    x-on:click="nudgeCharacter"
+                    title="Begleiter – klicken zum Antworten"
+                  >
+                    <img
+                      x-show="c.portraitFile"
+                      x-bind:src="'./api/assets/' + c.portraitFile"
+                      class="w-4 h-4 rounded object-cover"
+                      style="display: none;"
+                    />
+                    <span x-text="c.name" />
+                  </button>
+                </template>
+                <template x-if="activeResidents.length > 0">
+                  <span class="opacity-60 ml-1 shrink-0">Vor Ort:</span>
+                </template>
+                <template x-for="r in activeResidents" x-bind:key="r.id">
+                  <button
+                    type="button"
+                    class="badge badge-md sm:badge-sm badge-secondary badge-outline hover:badge-secondary cursor-pointer gap-1.5 py-3 sm:py-2.5 shrink-0"
+                    x-bind:data-id="r.id"
+                    x-on:click="nudgeCharacter"
+                    title="Charakter vor Ort – klicken zum Antworten"
+                  >
+                    <img
+                      x-show="r.portraitFile"
+                      x-bind:src="'./api/assets/' + r.portraitFile"
+                      class="w-4 h-4 rounded object-cover"
+                      style="display: none;"
+                    />
+                    <span x-text="'📍 ' + r.name" />
+                  </button>
+                </template>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-2">
                 <label class="flex flex-col gap-1 w-full">
                   <span class="text-xs sm:text-[11px] font-semibold opacity-70">Chat-Name</span>
                   <input
@@ -1416,6 +1567,14 @@ export const SkaldPage = () => {
                     placeholder="Name dieses Chats..."
                     x-model="sessionTitleDraft"
                   />
+                </label>
+                <label class="flex flex-col gap-1 w-full">
+                  <span class="text-xs sm:text-[11px] font-semibold opacity-70">Spontane Nebenfiguren</span>
+                  <select class="select select-sm sm:select-xs select-bordered w-full text-sm sm:text-xs" x-model="sessionAllowExtrasDraft">
+                    <option value="">Wie Spielleiter</option>
+                    <option value="true">Ja</option>
+                    <option value="false">Nein</option>
+                  </select>
                 </label>
                 <label class="flex flex-col gap-1 w-full">
                   <span class="text-xs sm:text-[11px] font-semibold opacity-70">Text-Modell</span>
@@ -1551,6 +1710,7 @@ export const SkaldPage = () => {
               id="skald-thread"
               x-bind:class="showNotesPanel ? 'hidden sm:block' : ''"
               class="flex-1 min-h-0 overflow-y-auto px-2.5 py-3 sm:p-4 md:p-6 space-y-4 sm:space-y-5 max-w-4xl w-full mx-auto"
+              x-on:scroll="onThreadScroll"
               x-on:touchstart="onThreadTouchStart"
               x-on:touchmove="onThreadTouchMove"
               x-on:touchend="onThreadTouchEnd"
@@ -1605,7 +1765,8 @@ export const SkaldPage = () => {
                       </div>
                       <template x-if="editingMessageId !== msg.id">
                         <div
-                          class="chat-bubble chat-bubble-primary text-[15px] sm:text-sm leading-relaxed max-w-[90%] sm:max-w-[80%]"
+                          class="chat-bubble chat-bubble-primary max-w-[90%] sm:max-w-[80%]"
+                          x-bind:class="chatFontSizeClass"
                           x-html="formatChatText(msg.content)"
                         />
                       </template>
@@ -1627,7 +1788,10 @@ export const SkaldPage = () => {
 
                   {/* Narrator / Game Master */}
                   <template x-if="msg.kind === 'narrator'">
-                    <div class="my-2 px-3 sm:px-4 py-2.5 rounded-xl bg-base-200/80 border border-base-content/10 text-[15px] sm:text-sm leading-relaxed italic text-base-content/85">
+                    <div
+                      class="my-2 px-3 sm:px-4 py-2.5 rounded-xl bg-base-200/80 border border-base-content/10 italic text-base-content/85"
+                      x-bind:class="chatFontSizeClass"
+                    >
                       <div class="flex items-center justify-between gap-2 mb-1 not-italic">
                         <span class="font-semibold text-primary text-xs sm:text-sm" x-text="msg.speakerName + ':'" />
                         <span class="inline-flex items-center gap-1 opacity-75 sm:opacity-35 sm:group-hover:opacity-100 transition-opacity">
@@ -1721,7 +1885,8 @@ export const SkaldPage = () => {
                       </div>
                       <template x-if="editingMessageId !== msg.id">
                         <div
-                          class="chat-bubble text-[15px] sm:text-sm leading-relaxed max-w-[90%] sm:max-w-[80%]"
+                          class="chat-bubble max-w-[90%] sm:max-w-[80%]"
+                          x-bind:class="chatFontSizeClass"
                           x-html="formatChatText(msg.content)"
                         />
                       </template>
@@ -1875,15 +2040,18 @@ export const SkaldPage = () => {
             </div>
           </div>
 
-          <form x-on:submit="sendWorkshop" class="p-3 border-t border-base-content/10 flex gap-2">
-            <input
-              type="text"
-              class="input input-bordered input-sm flex-1"
+          <form x-on:submit="sendWorkshop" class="p-3 border-t border-base-content/10 flex items-end gap-2">
+            <textarea
+              id="skald-workshop-input"
+              rows={2}
+              class="textarea textarea-bordered flex-1 text-base sm:text-sm leading-snug min-h-[3.25rem] max-h-40 resize-none py-2 px-3"
               placeholder="Idee, Charakterzug, Ort..."
               x-model="workshopInput"
+              x-on:input="autoResizeWorkshopInput"
+              x-on:keydown="handleWorkshopKeydown"
               x-bind:disabled="workshopLoading"
             />
-            <button type="submit" class="btn btn-primary btn-sm" x-bind:disabled="workshopLoading">Senden</button>
+            <button type="submit" class="btn btn-primary btn-sm self-end" x-bind:disabled="workshopLoading">Senden</button>
           </form>
         </aside>
 
@@ -2033,6 +2201,71 @@ export const SkaldPage = () => {
                 x-text="activeLocation ? (locationMediaTab === 'map' ? (activeLocation.mapPrompt || activeLocation.description) : activeLocation.description) : ''"
                 style="display: none;"
               />
+            </div>
+          </div>
+        </div>
+
+        {/* SETTINGS MODAL */}
+        <div
+          x-show="showSettingsModal"
+          x-on:click="if ($event.target === $event.currentTarget) closeSettingsModal()"
+          class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+          style="display: none;"
+        >
+          <div class="card bg-base-200 border border-base-content/15 max-w-md w-full shadow-2xl">
+            <div class="card-body gap-4">
+              <div class="flex justify-between items-center border-b border-base-content/10 pb-2">
+                <h3 class="font-bold text-base">🛠 Einstellungen</h3>
+                <button type="button" class="btn btn-xs btn-ghost" x-on:click="closeSettingsModal">✕</button>
+              </div>
+
+              <div class="flex flex-col gap-2">
+                <span class="label-text text-xs font-semibold">Chat-Schriftgröße</span>
+                <div class="grid grid-cols-4 gap-1.5">
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    x-bind:class="chatFontSize === 'small' ? 'btn-primary' : 'btn-outline'"
+                    x-on:click="setChatFontSize('small')"
+                  >
+                    Klein
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    x-bind:class="chatFontSize === 'normal' ? 'btn-primary' : 'btn-outline'"
+                    x-on:click="setChatFontSize('normal')"
+                  >
+                    Normal
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    x-bind:class="chatFontSize === 'large' ? 'btn-primary' : 'btn-outline'"
+                    x-on:click="setChatFontSize('large')"
+                  >
+                    Groß
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    x-bind:class="chatFontSize === 'xlarge' ? 'btn-primary' : 'btn-outline'"
+                    x-on:click="setChatFontSize('xlarge')"
+                  >
+                    Sehr groß
+                  </button>
+                </div>
+                <div class="p-3 rounded-lg bg-base-100 border border-base-content/10 mt-1">
+                  <p class="opacity-60 text-[10px] mb-1">Vorschau:</p>
+                  <p x-bind:class="chatFontSizeClass">
+                    Der Regen prasselt leise gegen die Scheibe, während ihr die nächsten Schritte besprecht.
+                  </p>
+                </div>
+              </div>
+
+              <div class="card-actions justify-end pt-1">
+                <button type="button" class="btn btn-xs btn-primary" x-on:click="closeSettingsModal">Fertig</button>
+              </div>
             </div>
           </div>
         </div>
