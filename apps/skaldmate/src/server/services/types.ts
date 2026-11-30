@@ -28,6 +28,7 @@ export const characterSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   role: z.string().default(""),
+  clan: z.string().default(""),
   tags: z.array(z.string()).default([]),
   appearance: z.string().default(""),
   personality: z.string().default(""),
@@ -93,12 +94,20 @@ export const sessionMessageSchema = z.object({
 
 export type SessionMessage = z.infer<typeof sessionMessageSchema>;
 
+export const sessionCharacterSchema = characterSchema.extend({
+  locationId: z.string().optional(),
+});
+
+export type SessionCharacter = z.infer<typeof sessionCharacterSchema>;
+
 export const sessionSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1),
   locationId: z.string().min(1),
   personaId: z.string().optional(),
   characterIds: z.array(z.string()).default([]),
+  sessionCharacters: z.array(sessionCharacterSchema).default([]),
+  sessionLocations: z.array(locationSchema).default([]),
   gameMasterId: z.string().min(1),
   modelId: z.string().optional(),
   imageModelId: z.string().optional(),

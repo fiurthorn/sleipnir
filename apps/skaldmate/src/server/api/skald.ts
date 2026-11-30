@@ -146,6 +146,7 @@ const characterBody = z.object({
   id: z.string().optional(),
   name: z.string().min(1),
   role: z.string().default(""),
+  clan: z.string().default(""),
   tags: z.array(z.string()).optional().default([]),
   appearance: z.string().default(""),
   personality: z.string().default(""),
@@ -315,32 +316,47 @@ skaldApi.post("/locations/elaborate-map", async (c) => {
 
   try {
     const model = resolveTextModel(input.modelId);
-    const { output } = await generateText({
-      model,
-      output: Output.object({
-        schema: z.object({
-          description: z.string().min(1).describe("Lebendige, räumlich klare Ortsbeschreibung auf Deutsch (3-5 Sätze)"),
-          mapPrompt: z
-            .string()
-            .min(1)
-            .describe("Präziser englischer Bild-Prompt für eine Top-Down-Landkarte oder einen Grundriss dieses Ortes"),
-        }),
-      }),
-      system:
-        "Du bist ein präziser Weltenbauer und Kartograph für ein deutschsprachiges Rollenspiel. Erstelle aus den Ortsdaten sowohl eine atmosphärische, räumlich nachvollziehbare Ortsbeschreibung (Deutsch) als auch einen klaren, bildlichen Top-Down-Karten-/Grundriss-Prompt (Englisch, ohne Textlabels-Spam, ohne Personen).",
-      prompt: [
-        `Ortsname: ${input.name}`,
-        input.description ? `Bisherige Beschreibung: ${input.description}` : "",
-        input.atmosphere ? `Atmosphäre: ${input.atmosphere}` : "",
-        input.details ? `Details/Requisiten: ${input.details}` : "",
-        input.mapPrompt ? `Bisherige Karten-Notizen: ${input.mapPrompt}` : "",
-        `Untergeordnete Orte:\n${childSummary}`,
-      ]
-        .filter(Boolean)
-        .join("\n"),
+    const elaborateSchema = z.object({
+      description: z.string().min(1).describe("Lebendige, räumlich klare Ortsbeschreibung auf Deutsch (3-5 Sätze)"),
+      mapPrompt: z
+        .string()
+        .min(1)
+        .describe("Präziser englischer Bild-Prompt für eine Top-Down-Landkarte oder einen Grundriss dieses Ortes"),
     });
+    const elaborateSystem =
+      "Du bist ein präziser Weltenbauer und Kartograph für ein deutschsprachiges Rollenspiel. Erstelle aus den Ortsdaten sowohl eine atmosphärische, räumlich nachvollziehbare Ortsbeschreibung (Deutsch) als auch einen klaren, bildlichen Top-Down-Karten-/Grundriss-Prompt (Englisch, ohne Textlabels-Spam, ohne Personen).";
+    const elaboratePrompt = [
+      `Ortsname: ${input.name}`,
+      input.description ? `Bisherige Beschreibung: ${input.description}` : "",
+      input.atmosphere ? `Atmosphäre: ${input.atmosphere}` : "",
+      input.details ? `Details/Requisiten: ${input.details}` : "",
+      input.mapPrompt ? `Bisherige Karten-Notizen: ${input.mapPrompt}` : "",
+      `Untergeordnete Orte:\n${childSummary}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
 
-    return c.json(output);
+    try {
+      const { output } = await generateText({
+        model,
+        output: Output.object({ schema: elaborateSchema }),
+        system: elaborateSystem,
+        prompt: elaboratePrompt,
+      });
+      return c.json(output);
+    } catch {
+      const fallback = await generateText({
+        model,
+        system: `${elaborateSystem}\n\nAntworte ausschließlich als valides JSON-Objekt: {"description": "...", "mapPrompt": "..."}.`,
+        prompt: elaboratePrompt,
+      });
+      const jsonMatch = fallback.text.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) {
+        throw new Error("Modell konnte keine Ortsbeschreibung erzeugen.");
+      }
+      const parsedFallback = elaborateSchema.parse(JSON.parse(jsonMatch[0]));
+      return c.json(parsedFallback);
+    }
   } catch (err) {
     return c.json({ error: err instanceof Error ? err.message : "KI-Ausarbeitung fehlgeschlagen" }, 500);
   }
@@ -917,8 +933,15 @@ skaldApi.post("/workshop", async (c) => {
       "Du bist der kontextsensitive Werkstatt-Assistent (Agent-Engine) in Skaldmate.",
       "Du hast direkten Zugriff auf die Skaldmate-MCP-Tools (skaldmate_list_*, skaldmate_get_*, skaldmate_save_*, skaldmate_update_session, skaldmate_delete_*), um bestehende Charaktere, Spielleiter, Personas, Orte, Szenen-Vorlagen und aktive Sessions/Chats auszulesen und auf Wunsch direkt neu anzulegen oder zu aktualisieren. (Für laufende Chats nutze skaldmate_update_session, für Szenen-Vorlagen skaldmate_save_scene.)",
       "WICHTIG (Tool-Nutzung): Wenn du Informationen nachschlagen oder etwas anlegen/ändern/löschen sollst, MUSST du zwingend die bereitgestellten Tools als echten Funktionsaufruf (tool_calls) ausführen – beschreibe Aktionen niemals nur als Text oder JSON-Block. Behaupte NIEMALS, du hättest etwas gespeichert, geändert oder gelöscht, wenn du nicht tatsächlich das passende skaldmate_save_*, skaldmate_update_session oder skaldmate_delete_*-Tool in diesem Zug aufgerufen hast.",
+      [
+        "SKALDMATE-ARCHITEKTUR (Was gehört wohin?):",
+        "- Orte (skaldmate_save_location): Hierarchie per `parentId` (z. B. Root-Universum Terra/Eternia -> Stadt/Haus -> Raum). Übergeordnete `description` kurz halten (1-2 Sätze), Details in den konkreten Raum. `residentIds` = fest dort anwesende Orts-NPCs. `connectedLocationIds` = Portale zwischen Welten/fernen Orten (Reise erzeugt automatisch einen einmaligen Rückreisestein im Inventar).",
+        "- Charaktere (skaldmate_save_character): `clan` = informative Clan-/Fraktionszugehörigkeit für Prompts; `tags` = Filter-Tags für die Sidebar; `greeting` = nur bei Szenenstart.",
+        "- Spielleiter (skaldmate_save_gamemaster): Regiestil, `narrationFrequency`, `allowExtras` (Standard für spontane Nebenfiguren). WICHTIG: `gameMasterId` in Szenen/Sessions darf NUR eine echte ID aus `skaldmate_list_gamemasters` sein (niemals eine Charakter-ID!).",
+        "- Szenen-Vorlage (skaldmate_save_scene) vs. laufender Chat (skaldmate_update_session): Vorlagen sind wiederverwendbare Start-Setups (`allowExtras`: true/false/null=wie SL). Laufende Chats (Besetzung `characterIds`, `locationId`, `gameMasterId`, `sceneState`, `gmNotes`, `inventory`) änderst du mit `skaldmate_update_session`.",
+      ].join("\n"),
       `Aktueller UI-Kontext: ${contextHint}`,
-      "Wenn der Nutzer sich auf den aktuellen Chat, vorhandene Figuren/Orte/Szenen bezieht, lies diese zuerst per Tool nach statt zu raten. Wenn du etwas anlegst oder änderst, bestätige kurz die erzeugte ID und wichtigsten Felder. Unterstützte Makros in Skaldmate: {{random:...}}, {{roll:2d20}}, {{rand:1-10}}, {{time}}, {{var:=wert}}, {{$var}}. Antworte präzise auf Deutsch.",
+      "Wenn der Nutzer sich auf den aktuellen Chat, vorhandene Figuren/Orte/Szenen bezieht, lies diese zuerst per Tool nach statt zu raten. Für Teil-Updates (z. B. nur Tags ändern) genügt `id` plus die geänderten Felder; bei größeren Aufträgen kannst du mehrere `skaldmate_save_*`-Calls parallel bündeln. Wenn du etwas anlegst oder änderst, bestätige kurz die erzeugte ID und wichtigsten Felder. Unterstützte Makros in Skaldmate: {{random:...}}, {{roll:2d20}}, {{rand:1-10}}, {{time}}, {{var:=wert}}, {{$var}}, {{random_character: Name=..., Rolle/Hinweis}} / {{random_characters: 2-3, Hinweis}} (session-lokale Figuren), {{random_location: Name=..., Beschreibung}} / {{random_locations: 2, Hinweis}} (session-lokale zukünftige Orte) sowie {{sl: ...}} / {{gm: ...}} (geheime Regie-Blöcke nur für den Spielleiter, im Chat ausgeblendet). Antworte präzise auf Deutsch.",
     ].join("\n\n");
 
     let result;
@@ -929,7 +952,7 @@ skaldApi.post("/workshop", async (c) => {
         system: systemPrompt,
         messages: parsed.data.messages,
         tools,
-        stopWhen: stepCountIs(12),
+        stopWhen: stepCountIs(30),
       });
     } catch (toolErr) {
       const msg = toolErr instanceof Error ? toolErr.message : String(toolErr);
@@ -946,27 +969,280 @@ skaldApi.post("/workshop", async (c) => {
       toolsFallbackNote = "\n\n_(Hinweis: Das gewählte Modell unterstützt keine Werkstatt-Tools, daher reine Text-Antwort.)_";
     }
 
-    const toolsUsed = Array.from(
-      new Set(
-        (result.steps ?? []).flatMap((step) => (step.toolCalls ?? []).map((call) => call.toolName)),
-      ),
+    const collectTools = (resObj: typeof result) => {
+      const resSteps = resObj.steps ?? [];
+      const used = Array.from(
+        new Set(resSteps.flatMap((step) => (step.toolCalls ?? []).map((call) => call.toolName))),
+      );
+      const errs = resSteps.flatMap((step) =>
+        (step.toolResults ?? [])
+          .map((tr) => {
+            const out = (tr as { output?: unknown }).output;
+            if (out && typeof out === "object" && "error" in out) {
+              return `${tr.toolName}: ${String((out as { error: unknown }).error)}`;
+            }
+            return "";
+          })
+          .filter(Boolean)
+      );
+      return { resSteps, used, errs };
+    };
+
+    const SAVE_HALLUCINATION_RE =
+      /(?:habe|wurde|wurden|ist|sind)\s+(?:ich\s+)?(?:jetzt\s+|nun\s+|soeben\s+)?(?:entsprechend\s+|alle[sn]?\s+)?(?:gespeichert|aktualisiert|geändert|angepasst|angelegt|erstellt|eingetragen|gelöscht)/i;
+
+    let { resSteps: steps, used: toolsUsed, errs: toolErrors } = collectTools(result);
+    let mutated = toolsUsed.some((name) => SKALD_MUTATING_TOOL_NAMES.has(name));
+    let replyText = result.text.trim() || (toolsUsed.length > 0 ? "Werkstatt-Aktion ausgeführt." : "Keine Antwort erhalten.");
+
+    // Auto-retry once if the model claimed to have saved/updated without calling any mutating tool
+    if (!toolsFallbackNote && !mutated && SAVE_HALLUCINATION_RE.test(replyText)) {
+      console.warn("[Skaldmate Workshop] Modell behauptete Save ohne mutierendes Tool -> Auto-Retry...");
+      try {
+        const retryResult = await generateText({
+          model,
+          system: systemPrompt,
+          messages: [
+            ...parsed.data.messages,
+            { role: "assistant", content: replyText },
+            {
+              role: "user",
+              content:
+                "SYSTEM-KORREKTUR: Du hast im Text behauptet, etwas gespeichert/angelegt/aktualisiert zu haben, aber KEIN schreibendes Tool (skaldmate_save_*, skaldmate_update_session, skaldmate_delete_*) aufgerufen! Führe alle angekündigten Änderungen JETZT zwingend per echtem Tool-Call aus.",
+            },
+          ],
+          tools,
+          stopWhen: stepCountIs(30),
+        });
+        const retryStats = collectTools(retryResult);
+        steps = [...steps, ...retryStats.resSteps];
+        toolsUsed = Array.from(new Set([...toolsUsed, ...retryStats.used]));
+        toolErrors = [...toolErrors, ...retryStats.errs];
+        mutated = toolsUsed.some((name) => SKALD_MUTATING_TOOL_NAMES.has(name));
+        if (retryResult.text.trim()) {
+          replyText = retryResult.text.trim();
+        } else if (mutated) {
+          replyText = "Werkstatt-Änderungen per Tool gespeichert.";
+        }
+      } catch (retryErr) {
+        console.warn("[Skaldmate Workshop] Auto-Retry fehlgeschlagen:", retryErr);
+      }
+    }
+
+    console.info(
+      `[Skaldmate Workshop] model=${parsed.data.modelId || "default"} steps=${steps.length} finish=${result.finishReason} tools=${
+        toolsUsed.join(",") || "none"
+      }${toolErrors.length ? ` errors=${toolErrors.join(" | ")}` : ""}`,
     );
-    const mutated = toolsUsed.some((name) => SKALD_MUTATING_TOOL_NAMES.has(name));
-    const replyText = result.text.trim() || (toolsUsed.length > 0 ? "Werkstatt-Aktion ausgeführt." : "Keine Antwort erhalten.");
-    const hallucinatedSave = toolsUsed.length === 0 &&
-      /(?:habe|wurde|ist)\s+(?:ich\s+)?(?:jetzt\s+|nun\s+)?(?:entsprechend\s+)?(?:gespeichert|aktualisiert|geändert|angepasst|angelegt|gelöscht)/i
-        .test(replyText);
+    const hallucinatedSave = !mutated && SAVE_HALLUCINATION_RE.test(replyText);
     const hallucinationNote = hallucinatedSave
-      ? "\n\n_(⚠️ Hinweis: In diesem Zug wurde kein Werkstatt-Tool aufgerufen — nichts wurde gespeichert. Tipp: Werkstatt einmal „Leeren“, falls noch alte Text-Antworten im Verlauf stehen.)_"
+      ? "\n\n_(⚠️ Hinweis: In diesem Zug wurde kein speicherndes Werkstatt-Tool aufgerufen — nichts wurde gespeichert. Tipp: Werkstatt einmal „Leeren“, falls noch alte Text-Antworten im Verlauf stehen.)_"
       : "";
+    const toolErrorNote = toolErrors.length > 0 ? `\n\n_(⚠️ Tool-Fehler: ${toolErrors.slice(0, 3).join("; ")})_` : "";
 
     return c.json({
-      reply: `${replyText}${toolsFallbackNote}${hallucinationNote}`,
+      reply: `${replyText}${toolsFallbackNote}${hallucinationNote}${toolErrorNote}`,
       toolsUsed,
       mutated,
     });
   } catch (err) {
+    console.error("[Skaldmate Workshop Error]", err);
     return c.json({ error: err instanceof Error ? err.message : "Werkstatt-Fehler" }, 500);
+  }
+});
+
+// Local Supertonic TTS Proxy (no external reverse proxy needed)
+const DEFAULT_SUPERTONIC_VOICES = [
+  { id: "F1", name: "F1 (Weiblich 1)", gender: "female" },
+  { id: "F2", name: "F2 (Weiblich 2)", gender: "female" },
+  { id: "F3", name: "F3 (Weiblich 3)", gender: "female" },
+  { id: "F4", name: "F4 (Weiblich 4)", gender: "female" },
+  { id: "F5", name: "F5 (Weiblich 5)", gender: "female" },
+  { id: "M1", name: "M1 (Männlich 1)", gender: "male" },
+  { id: "M2", name: "M2 (Männlich 2)", gender: "male" },
+  { id: "M3", name: "M3 (Männlich 3)", gender: "male" },
+  { id: "M4", name: "M4 (Männlich 4)", gender: "male" },
+  { id: "M5", name: "M5 (Männlich 5)", gender: "male" },
+];
+
+let cachedSupertonicUrl = "";
+
+async function resolveSupertonicBaseUrl(forceProbe = false): Promise<{ url: string; available: boolean }> {
+  const explicit = Deno.env.get("SUPERTONIC_URL")?.trim();
+  if (explicit) {
+    const clean = explicit.replace(/\/+$/, "");
+    if (!forceProbe) return { url: clean, available: true };
+    try {
+      const res = await fetch(`${clean}/health`, { signal: AbortSignal.timeout(1500) });
+      return { url: clean, available: res.ok };
+    } catch {
+      return { url: clean, available: false };
+    }
+  }
+
+  const candidates = [
+    cachedSupertonicUrl,
+    "http://127.0.0.1:8088",
+    "http://host.containers.internal:8088",
+    "http://host.docker.internal:8088",
+    "http://supertonic:8088",
+  ].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i);
+
+  for (const url of candidates) {
+    try {
+      const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(1200) });
+      if (res.ok) {
+        cachedSupertonicUrl = url;
+        return { url, available: true };
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+
+  return { url: cachedSupertonicUrl || "http://127.0.0.1:8088", available: false };
+}
+
+skaldApi.get("/tts/status", async (c) => {
+  const { available, url } = await resolveSupertonicBaseUrl(true);
+  return c.json({ available, url, voices: DEFAULT_SUPERTONIC_VOICES });
+});
+
+const ttsSpeakBodySchema = z.object({
+  text: z.string().trim().min(1).max(4000),
+  voice: z.string().trim().min(1).max(64).default("F1"),
+  speed: z.number().min(0.5).max(2.0).default(1.0),
+});
+
+const MAX_TTS_CACHE_ENTRIES = 30;
+const ttsAudioCache = new Map<string, { bytes: Uint8Array; contentType: string }>();
+const ttsInflight = new Map<string, Promise<{ bytes: Uint8Array; contentType: string }>>();
+
+function setTtsCacheEntry(key: string, value: { bytes: Uint8Array; contentType: string }): void {
+  if (ttsAudioCache.has(key)) ttsAudioCache.delete(key);
+  ttsAudioCache.set(key, value);
+  if (ttsAudioCache.size > MAX_TTS_CACHE_ENTRIES) {
+    const oldestKey = ttsAudioCache.keys().next().value;
+    if (oldestKey) ttsAudioCache.delete(oldestKey);
+  }
+}
+
+async function synthesizeWithSupertonic(
+  baseUrl: string,
+  text: string,
+  voice: string,
+  speed: number,
+): Promise<{ bytes: Uint8Array; contentType: string }> {
+  let res = await fetch(`${baseUrl}/synthesize`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text,
+      lang: "de",
+      voice,
+      normalize: true,
+    }),
+    signal: AbortSignal.timeout(30000),
+  });
+
+  if (res.status === 404) {
+    res = await fetch(`${baseUrl}/v1/audio/speech`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "supertonic",
+        input: text,
+        voice,
+        response_format: "wav",
+        speed,
+      }),
+      signal: AbortSignal.timeout(30000),
+    });
+  }
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Supertonic-Fehler (${res.status}): ${errText.slice(0, 200)}`);
+  }
+
+  const resType = (res.headers.get("Content-Type") || "").toLowerCase();
+  if (resType.includes("application/json")) {
+    const meta = await res.json().catch(() => null) as { output_file?: string } | null;
+    const rawFile = meta?.output_file ? String(meta.output_file).replace(/^\/+/, "") : "";
+    if (!rawFile || rawFile.includes("..") || rawFile.includes("/")) {
+      throw new Error("Supertonic lieferte keine gültige Audio-Datei zurück.");
+    }
+    const audioRes = await fetch(`${baseUrl}/${encodeURIComponent(rawFile)}`, {
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!audioRes.ok) {
+      throw new Error(`Audio-Download fehlgeschlagen (${audioRes.status})`);
+    }
+    return {
+      bytes: new Uint8Array(await audioRes.arrayBuffer()),
+      contentType: audioRes.headers.get("Content-Type") || "audio/wav",
+    };
+  }
+
+  return {
+    bytes: new Uint8Array(await res.arrayBuffer()),
+    contentType: res.headers.get("Content-Type") || "audio/wav",
+  };
+}
+
+skaldApi.post("/tts/speak", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = ttsSpeakBodySchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Ungültige TTS-Anfrage" }, 400);
+  }
+
+  const { url: baseUrl, available } = await resolveSupertonicBaseUrl(false);
+  if (!available && !Deno.env.get("SUPERTONIC_URL")?.trim()) {
+    return c.json({ error: "Supertonic ist lokal nicht erreichbar (Port 8088)." }, 502);
+  }
+  const { text, voice, speed } = parsed.data;
+  const cacheKey = `${voice}|${text}`;
+  const cached = ttsAudioCache.get(cacheKey);
+  if (cached) {
+    setTtsCacheEntry(cacheKey, cached);
+    return new Response(cached.bytes as unknown as BodyInit, {
+      status: 200,
+      headers: {
+        "Content-Type": cached.contentType,
+        "Cache-Control": "public, max-age=3600",
+        "X-TTS-Cache": "HIT",
+      },
+    });
+  }
+
+  try {
+    let inflight = ttsInflight.get(cacheKey);
+    if (!inflight) {
+      inflight = synthesizeWithSupertonic(baseUrl, text, voice, speed)
+        .then((result) => {
+          setTtsCacheEntry(cacheKey, result);
+          return result;
+        })
+        .finally(() => {
+          ttsInflight.delete(cacheKey);
+        });
+      ttsInflight.set(cacheKey, inflight);
+    }
+    const audio = await inflight;
+    return new Response(audio.bytes as unknown as BodyInit, {
+      status: 200,
+      headers: {
+        "Content-Type": audio.contentType,
+        "Cache-Control": "public, max-age=3600",
+        "X-TTS-Cache": "MISS",
+      },
+    });
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : "Supertonic nicht erreichbar" },
+      502,
+    );
   }
 });
 

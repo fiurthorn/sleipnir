@@ -57,6 +57,21 @@ document.addEventListener("alpine:init", () => {
     showHelpModal: false,
     showSettingsModal: false,
     chatFontSize: localStorage.getItem("skaldmate_chat_font_size_v1") || "normal",
+    ttsVoiceFemale: localStorage.getItem("skaldmate_tts_voice_female_v1") || "",
+    ttsVoiceMale: localStorage.getItem("skaldmate_tts_voice_male_v1") || "",
+    ttsRate: Number(localStorage.getItem("skaldmate_tts_rate_v1") || "1") || 1,
+    ttsEngine: localStorage.getItem("skaldmate_tts_engine_v1") || "browser",
+    ttsSupertonicAvailable: false,
+    ttsSupertonicVoices: [],
+    ttsSupertonicFemale: localStorage.getItem("skaldmate_tts_st_female_v1") || "F1",
+    ttsSupertonicMale: localStorage.getItem("skaldmate_tts_st_male_v1") || "M1",
+    ttsPrefetch: localStorage.getItem("skaldmate_tts_prefetch_v1") !== "false",
+    ttsAudioCtx: null,
+    ttsAudioSource: null,
+    ttsBufferCache: new Map(),
+    ttsBufferInflight: new Map(),
+    ttsPrefetchQueueRunning: false,
+    availableVoices: [],
     showCloneModal: false,
     cloneLoading: false,
     cloneForm: { title: "", includeHistory: true },
@@ -112,6 +127,7 @@ document.addEventListener("alpine:init", () => {
       id: "",
       name: "",
       role: "",
+      clan: "",
       tags: [],
       appearance: "",
       personality: "",
@@ -160,9 +176,28 @@ document.addEventListener("alpine:init", () => {
       gmNotes: "",
     },
     sceneStartLoading: false,
+    copiedId: "",
+
+    async copyEntityId(id) {
+      if (!id) return;
+      try {
+        await navigator.clipboard.writeText(id);
+        this.copiedId = id;
+        setTimeout(() => {
+          if (this.copiedId === id) this.copiedId = "";
+        }, 1800);
+      } catch {
+        this.error = `Konnte ID nicht kopieren: ${id}`;
+      }
+    },
 
     async init() {
       this.setupSidebarTabDrag();
+      this.refreshTtsVoices();
+      this.refreshSupertonicStatus();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.addEventListener("voiceschanged", () => this.refreshTtsVoices());
+      }
       await this.loadAll();
       if (this.sessions.length > 0) {
         this.activeSession = this.sessions[0];
@@ -286,9 +321,18 @@ document.addEventListener("alpine:init", () => {
       });
     },
 
+    get allSessionLocations() {
+      const sessionLocs = (this.activeSession && Array.isArray(this.activeSession.sessionLocations))
+        ? this.activeSession.sessionLocations
+        : [];
+      if (sessionLocs.length === 0) return this.locations;
+      const seen = new Set(this.locations.map((l) => l.id));
+      return [...this.locations, ...sessionLocs.filter((l) => !seen.has(l.id))];
+    },
+
     get activeLocationName() {
       if (!this.activeSession) return "";
-      const loc = this.locations.find((l) => l.id === this.activeSession.locationId);
+      const loc = this.allSessionLocations.find((l) => l.id === this.activeSession.locationId);
       return loc ? loc.name : this.activeSession.locationId;
     },
     get headerTitle() {
@@ -310,7 +354,7 @@ document.addEventListener("alpine:init", () => {
 
     get activeLocation() {
       if (!this.activeSession) return null;
-      return this.locations.find((l) => l.id === this.activeSession.locationId) || null;
+      return this.allSessionLocations.find((l) => l.id === this.activeSession.locationId) || null;
     },
 
     get activePersonaName() {
@@ -345,21 +389,27 @@ document.addEventListener("alpine:init", () => {
     get activeCast() {
       if (!this.activeSession) return [];
       const ids = this.activeSession.characterIds || [];
-      return this.characters.filter((c) => ids.includes(c.id));
+      const globalCast = this.characters.filter((c) => ids.includes(c.id));
+      const sessionCast = (this.activeSession.sessionCharacters || []).filter((c) => !c.locationId);
+      return [...globalCast, ...sessionCast];
     },
 
     get activeResidents() {
       if (!this.activeSession) return [];
-      const loc = this.locations.find((l) => l.id === this.activeSession.locationId);
-      if (!loc || !Array.isArray(loc.residentIds)) return [];
+      const locId = this.activeSession.locationId;
+      const loc = this.allSessionLocations.find((l) => l.id === locId);
       const partyIds = new Set(this.activeSession.characterIds || []);
-      return this.characters.filter((c) => loc.residentIds.includes(c.id) && !partyIds.has(c.id));
+      const globalResidents = loc && Array.isArray(loc.residentIds)
+        ? this.characters.filter((c) => loc.residentIds.includes(c.id) && !partyIds.has(c.id))
+        : [];
+      const sessionResidents = (this.activeSession.sessionCharacters || []).filter((c) => c.locationId === locId);
+      return [...globalResidents, ...sessionResidents];
     },
 
-    get locationTree() {
+    buildLocationTree(list) {
       const byParent = new Map();
-      const ids = new Set(this.locations.map((l) => l.id));
-      for (const l of this.locations) {
+      const ids = new Set(list.map((l) => l.id));
+      for (const l of list) {
         const key = l.parentId && ids.has(l.parentId) ? l.parentId : "";
         if (!byParent.has(key)) byParent.set(key, []);
         byParent.get(key).push(l);
@@ -376,6 +426,14 @@ document.addEventListener("alpine:init", () => {
       };
       walk("", 0);
       return result;
+    },
+
+    get locationTree() {
+      return this.buildLocationTree(this.locations);
+    },
+
+    get sessionLocationTree() {
+      return this.buildLocationTree(this.allSessionLocations);
     },
 
     get availableCharacterTags() {
@@ -623,11 +681,98 @@ document.addEventListener("alpine:init", () => {
 
     openSettingsModal() {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      this.refreshTtsVoices();
+      this.refreshSupertonicStatus().then(() => {
+        if (this.ttsEngine === "supertonic" && this.ttsSupertonicAvailable && this.ttsPrefetch) {
+          this.prefetchSampleVoices();
+        }
+      });
       this.showSettingsModal = true;
+    },
+
+    setTtsPrefetch(enabled) {
+      this.ttsPrefetch = Boolean(enabled);
+      try {
+        localStorage.setItem("skaldmate_tts_prefetch_v1", String(this.ttsPrefetch));
+      } catch {
+        // ignore storage errors
+      }
+    },
+
+    async refreshSupertonicStatus() {
+      try {
+        const res = await fetch("./api/tts/status");
+        if (!res.ok) return;
+        const data = await res.json();
+        this.ttsSupertonicAvailable = Boolean(data.available);
+        this.ttsSupertonicVoices = Array.isArray(data.voices) ? data.voices : [];
+      } catch {
+        this.ttsSupertonicAvailable = false;
+      }
+    },
+
+    setTtsEngine(engine) {
+      this.ttsEngine = engine === "supertonic" ? "supertonic" : "browser";
+      try {
+        localStorage.setItem("skaldmate_tts_engine_v1", this.ttsEngine);
+      } catch {
+        // ignore storage errors
+      }
+    },
+
+    setSupertonicVoice(gender, voiceId) {
+      const val = String(voiceId || (gender === "female" ? "F1" : "M1"));
+      const key = gender === "female" ? "skaldmate_tts_st_female_v1" : "skaldmate_tts_st_male_v1";
+      if (gender === "female") this.ttsSupertonicFemale = val;
+      else this.ttsSupertonicMale = val;
+      try {
+        localStorage.setItem(key, val);
+      } catch {
+        // ignore storage errors
+      }
     },
 
     closeSettingsModal() {
       this.showSettingsModal = false;
+    },
+
+    refreshTtsVoices() {
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      const list = window.speechSynthesis.getVoices() || [];
+      this.availableVoices = [...list]
+        .sort((a, b) => {
+          const aDe = a.lang?.toLowerCase().startsWith("de") ? 0 : 1;
+          const bDe = b.lang?.toLowerCase().startsWith("de") ? 0 : 1;
+          if (aDe !== bDe) return aDe - bDe;
+          return (a.name || "").localeCompare(b.name || "");
+        })
+        .map((v) => ({
+          uri: v.voiceURI || v.name,
+          name: v.name,
+          lang: v.lang || "",
+        }));
+    },
+
+    setTtsVoice(gender, voiceUri) {
+      const val = String(voiceUri || "");
+      const key = gender === "female" ? "skaldmate_tts_voice_female_v1" : "skaldmate_tts_voice_male_v1";
+      if (gender === "female") this.ttsVoiceFemale = val;
+      else this.ttsVoiceMale = val;
+      try {
+        localStorage.setItem(key, val);
+      } catch {
+        // ignore storage errors
+      }
+    },
+
+    setTtsRate(rate) {
+      const clamped = Math.max(0.75, Math.min(1.4, Number(rate) || 1));
+      this.ttsRate = clamped;
+      try {
+        localStorage.setItem("skaldmate_tts_rate_v1", String(clamped));
+      } catch {
+        // ignore storage errors
+      }
     },
 
     setChatFontSize(size) {
@@ -724,6 +869,7 @@ document.addEventListener("alpine:init", () => {
         this.freshMessageDelays = {};
         this.freshMessageTimer = null;
       }, 1500);
+      this.prefetchSupertonicMessages(addedMessages);
     },
 
     isFreshMessage(messageId) {
@@ -788,14 +934,25 @@ document.addEventListener("alpine:init", () => {
         return gm?.voiceGender || "";
       }
       if (msg.kind === "character") {
-        const char = this.characters.find((c) => c.id === msg.speakerId);
+        const allChars = [
+          ...this.characters,
+          ...((this.activeSession && Array.isArray(this.activeSession.sessionCharacters)) ? this.activeSession.sessionCharacters : []),
+        ];
+        const char = allChars.find((c) => c.id === msg.speakerId);
         return char?.voiceGender || "";
       }
       return "";
     },
 
     pickGermanVoice(voices, gender) {
-      const deVoices = (voices || []).filter((v) => v.lang && v.lang.toLowerCase().startsWith("de"));
+      const all = voices || [];
+      const preferredUri = gender === "female" ? this.ttsVoiceFemale : gender === "male" ? this.ttsVoiceMale : "";
+      if (preferredUri) {
+        const manual = all.find((v) => (v.voiceURI || v.name) === preferredUri || v.name === preferredUri);
+        if (manual) return { voice: manual, matchedGender: true };
+      }
+
+      const deVoices = all.filter((v) => v.lang && v.lang.toLowerCase().startsWith("de"));
       if (deVoices.length === 0) return { voice: null, matchedGender: false };
       if (gender === "female") {
         const match = deVoices.find((v) =>
@@ -822,6 +979,16 @@ document.addEventListener("alpine:init", () => {
       if (this.speechNextTimer) {
         clearTimeout(this.speechNextTimer);
         this.speechNextTimer = null;
+      }
+      if (this.ttsAudioSource) {
+        try {
+          this.ttsAudioSource.onended = null;
+          this.ttsAudioSource.stop();
+          this.ttsAudioSource.disconnect();
+        } catch {
+          // ignore
+        }
+        this.ttsAudioSource = null;
       }
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -855,24 +1022,258 @@ document.addEventListener("alpine:init", () => {
       this.speakMessage(msg);
     },
 
+    unlockTtsAudioContext() {
+      if (typeof window === "undefined") return null;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!this.ttsAudioCtx) {
+        this.ttsAudioCtx = new AudioCtx();
+      }
+      if (this.ttsAudioCtx.state === "suspended") {
+        this.ttsAudioCtx.resume().catch(() => {});
+      }
+      return this.ttsAudioCtx;
+    },
+
+    resolveSupertonicVoiceSlot(msg, gender) {
+      const prefix = gender === "female" ? "F" : "M";
+      const configured = gender === "female" ? (this.ttsSupertonicFemale || "F1") : (this.ttsSupertonicMale || "M1");
+      const allAvailable = (this.ttsSupertonicVoices || [])
+        .filter((v) => v.gender === gender || String(v.id || "").startsWith(prefix))
+        .map((v) => v.id);
+      const basePool = allAvailable.length > 0 ? allAvailable : [`${prefix}1`, `${prefix}2`, `${prefix}3`, `${prefix}4`, `${prefix}5`];
+      const pool = [configured, ...basePool.filter((id) => id !== configured)];
+
+      if (!msg || !this.activeSession) {
+        return { voice: pool[0], speedFactor: 1.0 };
+      }
+
+      const targetGender = gender || "male";
+      const orderedIds = [];
+      const pushUnique = (id) => {
+        if (id && !orderedIds.includes(id)) orderedIds.push(id);
+      };
+
+      const gm = this.gameMasters.find((g) => g.id === this.activeSession.gameMasterId);
+      if (gm && (gm.voiceGender || "male") === targetGender) {
+        pushUnique(`gm:${gm.id}`);
+      }
+
+      for (const c of [...this.activeCast, ...this.activeResidents]) {
+        if ((c.voiceGender || "") === targetGender) {
+          pushUnique(`char:${c.id}`);
+        }
+      }
+
+      const speakerKey = msg.kind === "narrator"
+        ? `gm:${msg.speakerId || this.activeSession.gameMasterId}`
+        : `char:${msg.speakerId || msg.speakerName || msg.id}`;
+      pushUnique(speakerKey);
+
+      const slotIndex = Math.max(0, orderedIds.indexOf(speakerKey));
+      const voice = pool[slotIndex % pool.length];
+      const cycle = Math.floor(slotIndex / pool.length);
+      const speedFactor = cycle === 0 ? 1.0 : (cycle % 2 === 1 ? 0.94 : 1.07);
+      return { voice, speedFactor };
+    },
+
+    splitTtsChunks(text, maxLen = 220) {
+      const clean = String(text || "").replace(/\s+/g, " ").trim();
+      if (!clean) return [];
+      if (clean.length <= maxLen) return [clean];
+      const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
+      const chunks = [];
+      let current = "";
+      for (const rawSentence of sentences) {
+        const s = rawSentence.trim();
+        if (!s) continue;
+        if (current && current.length + 1 + s.length > maxLen) {
+          chunks.push(current);
+          current = s;
+        } else {
+          current = current ? `${current} ${s}` : s;
+        }
+      }
+      if (current) chunks.push(current);
+      return chunks;
+    },
+
+    setTtsCacheBuffer(key, arrayBuf) {
+      if (this.ttsBufferCache.has(key)) this.ttsBufferCache.delete(key);
+      this.ttsBufferCache.set(key, arrayBuf);
+      if (this.ttsBufferCache.size > 40) {
+        const oldest = this.ttsBufferCache.keys().next().value;
+        if (oldest) this.ttsBufferCache.delete(oldest);
+      }
+    },
+
+    async fetchSupertonicRawBytes(text, voice, speed) {
+      const cacheKey = `${voice}|${text}`;
+      const cached = this.ttsBufferCache.get(cacheKey);
+      if (cached) {
+        this.setTtsCacheBuffer(cacheKey, cached);
+        return cached;
+      }
+      let inflight = this.ttsBufferInflight.get(cacheKey);
+      if (!inflight) {
+        inflight = (async () => {
+          const res = await fetch("./api/tts/speak", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text, voice, speed }),
+          });
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || `Supertonic-Fehler (${res.status})`);
+          }
+          const buf = await res.arrayBuffer();
+          this.setTtsCacheBuffer(cacheKey, buf);
+          return buf;
+        })().finally(() => {
+          this.ttsBufferInflight.delete(cacheKey);
+        });
+        this.ttsBufferInflight.set(cacheKey, inflight);
+      }
+      return await inflight;
+    },
+
+    async fetchSupertonicAudioBuffer(ctx, text, voice, speed) {
+      const rawBuf = await this.fetchSupertonicRawBytes(text, voice, speed);
+      return await ctx.decodeAudioData(rawBuf.slice(0));
+    },
+
+    async prefetchSampleVoices() {
+      const samples = [
+        { gender: "female", text: "Hallo! So klinge ich als weibliche Stimme in deinen Szenen." },
+        { gender: "male", text: "Hallo! So klinge ich als männliche Stimme in deinen Szenen." },
+      ];
+      for (const s of samples) {
+        if (this.ttsEngine !== "supertonic" || !this.ttsPrefetch) return;
+        const voice = s.gender === "female" ? (this.ttsSupertonicFemale || "F1") : (this.ttsSupertonicMale || "M1");
+        try {
+          await this.fetchSupertonicRawBytes(s.text, voice, Number(this.ttsRate || 1));
+        } catch {
+          // ignore background prefetch errors
+        }
+      }
+    },
+
+    async prefetchSupertonicMessages(messages) {
+      if (this.ttsEngine !== "supertonic" || !this.ttsSupertonicAvailable || !this.ttsPrefetch) return;
+      if (!Array.isArray(messages) || messages.length === 0 || this.ttsPrefetchQueueRunning) return;
+      const speakable = messages.filter((m) => m && m.kind !== "user" && m.kind !== "image" && String(m.content || "").trim());
+      if (speakable.length === 0) return;
+
+      this.ttsPrefetchQueueRunning = true;
+      try {
+        for (const msg of speakable) {
+          if (this.ttsEngine !== "supertonic" || !this.ttsPrefetch) break;
+          const cleanText = String(msg.content || "")
+            .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+            .replace(/\*([^*\n]+)\*/g, "$1")
+            .trim();
+          if (!cleanText) continue;
+          const gender = this.resolveMessageVoiceGender(msg);
+          const { voice } = this.resolveSupertonicVoiceSlot(msg, gender);
+          const chunks = this.splitTtsChunks(cleanText, 220);
+          for (const chunk of chunks) {
+            if (this.ttsEngine !== "supertonic" || !this.ttsPrefetch) break;
+            try {
+              await this.fetchSupertonicRawBytes(chunk, voice, Number(this.ttsRate || 1));
+            } catch {
+              break;
+            }
+          }
+        }
+      } finally {
+        this.ttsPrefetchQueueRunning = false;
+      }
+    },
+
+    async speakViaSupertonic(text, gender, messageId = "", msg = null) {
+      const { voice, speedFactor } = this.resolveSupertonicVoiceSlot(msg, gender);
+      const speed = Math.max(0.5, Math.min(2.0, Number((Number(this.ttsRate || 1) * speedFactor).toFixed(2))));
+      const ctx = this.unlockTtsAudioContext();
+      if (!ctx) {
+        this.error = "Web Audio API wird von diesem Browser nicht unterstützt.";
+        return;
+      }
+      const chunks = this.splitTtsChunks(text, 220);
+      if (chunks.length === 0) return;
+
+      this.error = "";
+      try {
+        let nextPromise = this.fetchSupertonicAudioBuffer(ctx, chunks[0], voice, speed);
+        for (let idx = 0; idx < chunks.length; idx++) {
+          const audioBuffer = await nextPromise;
+          if (messageId && this.speakingMessageId !== messageId) return;
+          if (idx + 1 < chunks.length) {
+            nextPromise = this.fetchSupertonicAudioBuffer(ctx, chunks[idx + 1], voice, speed);
+          }
+          if (ctx.state === "suspended") {
+            await ctx.resume();
+          }
+          await new Promise((resolve) => {
+            const source = ctx.createBufferSource();
+            source.buffer = audioBuffer;
+            source.playbackRate.value = speed;
+            source.connect(ctx.destination);
+            this.ttsAudioSource = source;
+            source.onended = () => {
+              if (this.ttsAudioSource === source) {
+                this.ttsAudioSource = null;
+              }
+              resolve();
+            };
+            source.start(0);
+          });
+          if (messageId && this.speakingMessageId !== messageId) return;
+        }
+
+        if (!messageId) return;
+        const nextMsg = this.findNextSpeakableMessage(messageId);
+        if (!nextMsg) {
+          this.speakingMessageId = "";
+          return;
+        }
+        this.speechNextTimer = setTimeout(() => {
+          this.speechNextTimer = null;
+          if (this.speakingMessageId !== messageId) return;
+          this.speakMessage(nextMsg);
+        }, 450);
+      } catch (err) {
+        if (messageId && this.speakingMessageId === messageId) {
+          this.speakingMessageId = "";
+        }
+        this.error = err instanceof Error ? err.message : "Supertonic-Wiedergabe fehlgeschlagen";
+      }
+    },
+
     speakMessage(msg) {
       if (!msg?.id) return;
-      if (this.speechNextTimer) {
-        clearTimeout(this.speechNextTimer);
-        this.speechNextTimer = null;
-      }
-      window.speechSynthesis.cancel();
+      this.stopSpeaking();
       const cleanText = String(msg.content || "")
         .replace(/\*\*([^*\n]+)\*\*/g, "$1")
         .replace(/\*([^*\n]+)\*/g, "$1")
         .trim();
       if (!cleanText) return;
 
+      const gender = this.resolveMessageVoiceGender(msg);
+      if (this.ttsEngine === "supertonic") {
+        this.speakingMessageId = msg.id;
+        this.speakViaSupertonic(cleanText, gender, msg.id, msg);
+        return;
+      }
+
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
       const utter = new SpeechSynthesisUtterance(cleanText);
       utter.lang = "de-DE";
-      const gender = this.resolveMessageVoiceGender(msg);
       const { voice, matchedGender } = this.pickGermanVoice(window.speechSynthesis.getVoices(), gender);
-      if (voice) utter.voice = voice;
+      if (voice) {
+        utter.voice = voice;
+        if (voice.lang) utter.lang = voice.lang;
+      }
+      utter.rate = this.ttsRate || 1;
       if (!matchedGender && gender) {
         utter.pitch = gender === "female" ? 1.12 : 0.86;
       }
@@ -895,6 +1296,30 @@ document.addEventListener("alpine:init", () => {
         }
       };
       this.speakingMessageId = msg.id;
+      window.speechSynthesis.speak(utter);
+    },
+
+    previewTtsVoice(gender) {
+      this.stopSpeaking();
+      const sample = gender === "female"
+        ? "Hallo! So klinge ich als weibliche Stimme in deinen Szenen."
+        : "Hallo! So klinge ich als männliche Stimme in deinen Szenen.";
+      if (this.ttsEngine === "supertonic") {
+        this.speakViaSupertonic(sample, gender);
+        return;
+      }
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      const utter = new SpeechSynthesisUtterance(sample);
+      utter.lang = "de-DE";
+      const { voice, matchedGender } = this.pickGermanVoice(window.speechSynthesis.getVoices(), gender);
+      if (voice) {
+        utter.voice = voice;
+        if (voice.lang) utter.lang = voice.lang;
+      }
+      utter.rate = this.ttsRate || 1;
+      if (!matchedGender) {
+        utter.pitch = gender === "female" ? 1.12 : 0.86;
+      }
       window.speechSynthesis.speak(utter);
     },
 
@@ -966,6 +1391,7 @@ document.addEventListener("alpine:init", () => {
     async nudgeCharacter(event) {
       const id = event?.currentTarget?.dataset?.id;
       if (!id || !this.activeSession || this.turnLoading) return;
+      this.showNotesPanel = false;
       await this.executeTurn({ forceCharacterId: id });
     },
 
@@ -1003,7 +1429,13 @@ document.addEventListener("alpine:init", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
         });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          data = { error: rawText.slice(0, 200) || `HTTP ${res.status}` };
+        }
         if (!res.ok) {
           alert(data.error || "Fehler beim Turn");
           return;
@@ -1017,6 +1449,8 @@ document.addEventListener("alpine:init", () => {
         this.sessions = this.sessions.map((s) => s.id === data.session.id ? data.session : s);
         const firstReadTarget = added.find((m) => m.kind !== "user") || added[0];
         this.scrollToMessageStart(firstReadTarget?.id);
+      } catch (err) {
+        alert(err instanceof Error ? err.message : "Verbindungsfehler beim Turn");
       } finally {
         this.turnLoading = false;
       }
@@ -1217,9 +1651,15 @@ document.addEventListener("alpine:init", () => {
             messages: payloadMessages,
           }),
         });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch {
+          data = { error: rawText.slice(0, 200) || `HTTP ${res.status}` };
+        }
         if (!res.ok) {
-          this.workshopMessages = [...this.workshopMessages, { role: "assistant", content: "Fehler: " + (data.error || "Unbekannt") }];
+          this.workshopMessages = [...this.workshopMessages, { role: "assistant", content: "Fehler: " + (data.error || `HTTP ${res.status}`) }];
           this.persistWorkshopMessages();
           return;
         }
@@ -1250,6 +1690,10 @@ document.addEventListener("alpine:init", () => {
           const el = document.getElementById("skald-workshop-thread");
           if (el) el.scrollTop = el.scrollHeight;
         });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Verbindungsfehler oder Timeout";
+        this.workshopMessages = [...this.workshopMessages, { role: "assistant", content: `Fehler bei Werkstatt-Anfrage: ${msg}` }];
+        this.persistWorkshopMessages();
       } finally {
         this.workshopLoading = false;
       }
@@ -1348,6 +1792,7 @@ document.addEventListener("alpine:init", () => {
         id: "",
         name: "",
         role: "",
+        clan: "",
         tags: [],
         appearance: "",
         personality: "",
@@ -1372,6 +1817,7 @@ document.addEventListener("alpine:init", () => {
       if (!c) return;
       this.charForm = {
         ...c,
+        clan: c.clan || "",
         tags: Array.isArray(c.tags) ? [...c.tags] : [],
         exampleDialogue: c.exampleDialogue || "",
         relationships: c.relationships || "",
@@ -1408,6 +1854,7 @@ document.addEventListener("alpine:init", () => {
       const data = await res.json();
       this.charForm = {
         ...data.item,
+        clan: data.item.clan || "",
         tags: Array.isArray(data.item.tags) ? [...data.item.tags] : [],
         exampleDialogue: data.item.exampleDialogue || "",
         relationships: data.item.relationships || "",

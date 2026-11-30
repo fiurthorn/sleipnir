@@ -8,12 +8,24 @@
       "apiKey": "{{OPENROUTER_API_KEY}}",
       "textModels": [
         {
-          "id": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
-          "name": "Venice (uncensored) Mistral 24B"
+          "id": "google/gemma-4-31b-it",
+          "name": "Gemma 4 31B"
         },
         {
           "id": "google/gemma-4-26b-a4b-it",
           "name": "Gemma 4 26B/4B"
+        },
+        {
+          "id": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "name": "Venice (uncensored) Mistral 24B"
+        },
+        {
+          "id": "deepseek/deepseek-v4-flash",
+          "name": "DeepSeek V4 Flash (Tools + RP)"
+        },
+        {
+          "id": "x-ai/grok-4.20",
+          "name": "Grok 4.20 (Tools + Unfiltered)"
         }
       ],
       "imageModels": [

@@ -636,18 +636,30 @@ export const SkaldPage = () => {
                 {/* Character Editor */}
                 <template x-if="editorType === 'character'">
                   <form x-on:submit="saveCharacterForm" class="flex flex-col gap-3">
-                    <div class="flex justify-between items-center">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
                       <h2 class="font-bold text-lg">Charakter</h2>
-                      <button
-                        x-show="charForm.id && !charForm.portraitFile"
-                        type="button"
-                        class="btn btn-xs btn-outline"
-                        x-bind:disabled="portraitLoading"
-                        x-on:click="generatePortrait"
-                      >
-                        <span x-show="portraitLoading" class="loading loading-spinner loading-xs" style="display: none;" />
-                        <span>🖼 Porträt generieren</span>
-                      </button>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <div x-show="charForm.id" class="flex items-center gap-1.5" style="display: none;">
+                          <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="charForm.id" />
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-ghost border border-base-content/15"
+                            x-on:click="copyEntityId(charForm.id)"
+                          >
+                            <span x-text="copiedId === charForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
+                          </button>
+                        </div>
+                        <button
+                          x-show="charForm.id && !charForm.portraitFile"
+                          type="button"
+                          class="btn btn-xs btn-outline"
+                          x-bind:disabled="portraitLoading"
+                          x-on:click="generatePortrait"
+                        >
+                          <span x-show="portraitLoading" class="loading loading-spinner loading-xs" style="display: none;" />
+                          <span>🖼 Porträt generieren</span>
+                        </button>
+                      </div>
                     </div>
                     <div x-show="charForm.portraitFile" class="flex items-center gap-3" style="display: none;">
                       <div class="relative inline-block">
@@ -681,6 +693,15 @@ export const SkaldPage = () => {
                         />
                       </label>
                     </div>
+                    <label class="flex flex-col gap-1 w-full">
+                      <span class="label-text text-xs mb-1">Clan / Zugehörigkeit (optional, informativ)</span>
+                      <input
+                        type="text"
+                        placeholder="z. B. Haus Nightshade, Schattenklingen, Familie"
+                        class="input input-sm input-bordered w-full"
+                        x-model="charForm.clan"
+                      />
+                    </label>
                     <div class="flex flex-col gap-1.5 w-full">
                       <span class="label-text text-xs">🏷️ Tags</span>
                       <div class="flex flex-wrap items-center gap-1.5" x-show="(charForm.tags || []).length > 0" style="display: none;">
@@ -830,18 +851,30 @@ export const SkaldPage = () => {
                 {/* Persona Editor */}
                 <template x-if="editorType === 'persona'">
                   <form x-on:submit="savePersonaForm" class="flex flex-col gap-3">
-                    <div class="flex justify-between items-center">
+                    <div class="flex flex-wrap justify-between items-center gap-2">
                       <h2 class="font-bold text-lg">Meine Persona</h2>
-                      <button
-                        x-show="personaForm.id && !personaForm.portraitFile"
-                        type="button"
-                        class="btn btn-xs btn-outline"
-                        x-bind:disabled="personaPortraitLoading"
-                        x-on:click="generatePersonaPortrait"
-                      >
-                        <span x-show="personaPortraitLoading" class="loading loading-spinner loading-xs" style="display: none;" />
-                        <span>🖼 Porträt generieren</span>
-                      </button>
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <div x-show="personaForm.id" class="flex items-center gap-1.5" style="display: none;">
+                          <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="personaForm.id" />
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-ghost border border-base-content/15"
+                            x-on:click="copyEntityId(personaForm.id)"
+                          >
+                            <span x-text="copiedId === personaForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
+                          </button>
+                        </div>
+                        <button
+                          x-show="personaForm.id && !personaForm.portraitFile"
+                          type="button"
+                          class="btn btn-xs btn-outline"
+                          x-bind:disabled="personaPortraitLoading"
+                          x-on:click="generatePersonaPortrait"
+                        >
+                          <span x-show="personaPortraitLoading" class="loading loading-spinner loading-xs" style="display: none;" />
+                          <span>🖼 Porträt generieren</span>
+                        </button>
+                      </div>
                     </div>
                     <div x-show="personaForm.portraitFile" class="flex items-center gap-3" style="display: none;">
                       <div class="relative inline-block">
@@ -933,7 +966,17 @@ export const SkaldPage = () => {
                   <form x-on:submit="saveLocationForm" class="flex flex-col gap-3">
                     <div class="flex flex-wrap justify-between items-center gap-2">
                       <h2 class="font-bold text-lg">Ort / Location</h2>
-                      <div class="flex flex-wrap gap-1.5">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        <div x-show="locationForm.id" class="flex items-center gap-1.5" style="display: none;">
+                          <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="locationForm.id" />
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-ghost border border-base-content/15"
+                            x-on:click="copyEntityId(locationForm.id)"
+                          >
+                            <span x-text="copiedId === locationForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
+                          </button>
+                        </div>
                         <button
                           type="button"
                           class="btn btn-xs btn-outline"
@@ -1131,7 +1174,19 @@ export const SkaldPage = () => {
                 {/* GameMaster Editor */}
                 <template x-if="editorType === 'gamemaster'">
                   <form x-on:submit="saveGmForm" class="flex flex-col gap-3">
-                    <h2 class="font-bold text-lg">Spielleiter</h2>
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                      <h2 class="font-bold text-lg">Spielleiter</h2>
+                      <div x-show="gmForm.id" class="flex items-center gap-1.5" style="display: none;">
+                        <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="gmForm.id" />
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-ghost border border-base-content/15"
+                          x-on:click="copyEntityId(gmForm.id)"
+                        >
+                          <span x-text="copiedId === gmForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
+                        </button>
+                      </div>
+                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <label class="flex flex-col gap-1 w-full">
                         <span class="label-text text-xs mb-1">Name</span>
@@ -1204,7 +1259,19 @@ export const SkaldPage = () => {
                 {/* Scene Template Editor */}
                 <template x-if="editorType === 'scene'">
                   <form x-on:submit="saveSceneForm" class="flex flex-col gap-3">
-                    <h2 class="font-bold text-lg">Szene (Vorlage)</h2>
+                    <div class="flex flex-wrap justify-between items-center gap-2">
+                      <h2 class="font-bold text-lg">Szene (Vorlage)</h2>
+                      <div x-show="sceneForm.id" class="flex items-center gap-1.5" style="display: none;">
+                        <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="sceneForm.id" />
+                        <button
+                          type="button"
+                          class="btn btn-xs btn-ghost border border-base-content/15"
+                          x-on:click="copyEntityId(sceneForm.id)"
+                        >
+                          <span x-text="copiedId === sceneForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
+                        </button>
+                      </div>
+                    </div>
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Szenen-Titel</span>
                       <input
@@ -1470,7 +1537,22 @@ export const SkaldPage = () => {
               style="display: none;"
             >
               <div class="flex flex-wrap justify-between items-center text-sm sm:text-xs gap-2">
-                <span class="font-semibold">Chat-Titel &amp; Zustand</span>
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold">Chat-Titel &amp; Zustand</span>
+                  <div x-show="activeSession && activeSession.id" class="flex items-center gap-1.5" style="display: none;">
+                    <code
+                      class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all"
+                      x-text="activeSession ? activeSession.id : ''"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn-xs btn-ghost border border-base-content/15"
+                      x-on:click="copyEntityId(activeSession ? activeSession.id : '')"
+                    >
+                      <span x-text="activeSession && copiedId === activeSession.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
+                    </button>
+                  </div>
+                </div>
                 <div class="flex flex-wrap items-center gap-2">
                   <button type="button" class="btn btn-sm sm:btn-xs btn-outline" x-on:click="saveActiveSessionAsScene">💾 Als Szene</button>
                   <button type="button" class="btn btn-sm sm:btn-xs btn-outline" x-on:click="exportSessionToNotemate">📓 Nach NoteMate</button>
@@ -1495,7 +1577,7 @@ export const SkaldPage = () => {
                   x-on:change="changeSessionLocation"
                   title="Aktuellen Ort wechseln"
                 >
-                  <template x-for="l in locationTree" x-bind:key="l.id">
+                  <template x-for="l in sessionLocationTree" x-bind:key="l.id">
                     <option x-bind:value="l.id" x-text="(l.depth > 0 ? '↳ ' : '📍 ') + l.name" />
                   </template>
                 </select>
@@ -2055,48 +2137,79 @@ export const SkaldPage = () => {
           </form>
         </aside>
 
-        {/* HELP MODAL: SCHREIBKONVENTIONEN & MAKROSYNTAX */}
+        {/* HELP MODAL: SPIELANLEITUNG, SCHREIBKONVENTIONEN & MAKROSYNTAX */}
         <div
           x-show="showHelpModal"
+          x-on:click="if ($event.target === $event.currentTarget) closeHelpModal()"
           class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
           style="display: none;"
         >
-          <div class="card bg-base-200 border border-base-content/15 max-w-xl w-full shadow-2xl">
+          <div class="card bg-base-200 border border-base-content/15 max-w-2xl w-full max-h-[88vh] overflow-y-auto shadow-2xl">
             <div class="card-body gap-4">
               <div class="flex justify-between items-center border-b border-base-content/10 pb-2">
-                <h3 class="font-bold text-base">Kurzanleitung &amp; Makrosyntax</h3>
+                <h3 class="font-bold text-base">📖 Skaldmate-Spielanleitung &amp; Makros</h3>
                 <button type="button" class="btn btn-xs btn-ghost" x-on:click="closeHelpModal">✕</button>
               </div>
 
-              <div class="space-y-3 text-xs sm:text-sm">
+              <div class="space-y-4 text-xs sm:text-sm">
                 <div>
-                  <h4 class="font-semibold text-primary mb-1">Schreibkonventionen im Gruppenchat</h4>
-                  <ul class="space-y-1 text-base-content/85 list-disc list-inside">
+                  <h4 class="font-semibold text-primary mb-1.5">1. Weltbau &amp; Rollen (Was gehört wohin?)</h4>
+                  <ul class="space-y-1.5 text-base-content/85 list-disc list-inside">
                     <li>
-                      <code class="font-mono bg-base-300 px-1 rounded">*Handlung oder Geste*</code> – beschreibt Körpersprache oder Aktionen (z. B.
-                      {" "}
-                      <span class="italic">*stellt die Tasse ab*</span>)
+                      <strong>Orte als Baum:</strong> Root-Universum (z. B. <em>Terra</em>, <em>Eternia</em>) → Stadt/Haus → Raum. Übergeordnete{" "}
+                      <em>Beschreibung</em> knapp halten (1–2 Sätze); Details in den Zielraum packen.
                     </li>
                     <li>
-                      <code class="font-mono bg-base-300 px-1 rounded">&quot;Wörtliche Rede&quot;</code> – direkte Dialoge
+                      <strong>Orts-NPCs vs. Gruppe:</strong> <em>Ortsgebundene Charaktere</em>{" "}
+                      am Ort stoßen automatisch dazu, sobald du dort bist. Die <em>Reisegruppe</em> einer Szene reist von Ort zu Ort mit.
                     </li>
                     <li>
-                      <code class="font-mono bg-base-300 px-1 rounded">(Gedanke)</code>{" "}
-                      – stille, unausgesprochene Gedanken (andere Charaktere hören sie nicht)
+                      <strong>🌀 Portale &amp; Rückreisestein:</strong> Unter <em>Portale / Verbundene Orte</em>{" "}
+                      verlinkst du Weltenübergänge. Beim Durchqueren landet automatisch ein einmaliger <strong>Rückreisestein</strong>{" "}
+                      im Inventar, der dich zurückbringt und danach verschwindet.
                     </li>
                     <li>
-                      <code class="font-mono bg-base-300 px-1 rounded">[Regieanweisung]</code> – OOC-Hinweis direkt an den Spielleiter (z. B.{" "}
-                      <span class="font-mono">[Zeitsprung zum nächsten Morgen]</span> oder <span class="font-mono">[Es klopft an der Tür]</span>)
+                      <strong>Charaktere:</strong> <em>Clan / Zugehörigkeit</em> geht informativ in den KI-Prompt; <em>Tags</em>{" "}
+                      filtern deine Charakter-Sidebar.
                     </li>
                     <li>
-                      <code class="font-mono bg-base-300 px-1 rounded">@Name</code>{" "}
-                      – spricht gezielt einen anwesenden Charakter an (oder Charakter-Badge oben anklicken)
+                      <strong>Spielleiter vs. Szene vs. Chat:</strong> Spielleiter regeln Stil, Erzählhäufigkeit &amp; Standard für{" "}
+                      <em>Spontane Nebenfiguren</em> (pro Szene überschreibbar). Eine <strong>Szene</strong> ist die Vorlage; ein{" "}
+                      <strong>Chat</strong> ist der laufende Durchlauf (erhält beim Start einmalig einen Start-Plot &amp; Buch-Untertitel).
                     </li>
                   </ul>
                 </div>
 
                 <div>
-                  <h4 class="font-semibold text-primary mb-1">Makrosyntax (in Nachrichten, Orten &amp; Charakteren)</h4>
+                  <h4 class="font-semibold text-primary mb-1.5">2. Im laufenden Chat</h4>
+                  <ul class="space-y-1 text-base-content/85 list-disc list-inside">
+                    <li>
+                      <code class="font-mono bg-base-300 px-1 rounded">*Handlung*</code>,{" "}
+                      <code class="font-mono bg-base-300 px-1 rounded">&quot;Rede&quot;</code>,{" "}
+                      <code class="font-mono bg-base-300 px-1 rounded">(stille Gedanken)</code> (andere Figuren hören sie nicht)
+                    </li>
+                    <li>
+                      <code class="font-mono bg-base-300 px-1 rounded">[Regieanweisung]</code> – OOC-Hinweis direkt an den Spielleiter (z. B.{" "}
+                      <span class="font-mono">[Zeitsprung zum Morgen]</span> oder <span class="font-mono">[Es klopft]</span>)
+                    </li>
+                    <li>
+                      <code class="font-mono bg-base-300 px-1 rounded">@Name</code> – spricht gezielt einen Charakter an (oder unter{" "}
+                      <strong>⚙️ Zustand</strong> auf den Charakter-Badge tippen = Einzelruf)
+                    </li>
+                    <li>
+                      <strong>⚙️ Zustand</strong> (oben rechts / ⋮ Menü): Ort wechseln, Gruppe/Bewohner ansprechen, Tasche/Inventar,{" "}
+                      <em>Spielleiter-Merkzettel</em>, <em>Prompt-Vorschau</em>, <em>Als Szene speichern</em>, <em>Klonen</em> &amp;{" "}
+                      <em>Nach NoteMate</em>.
+                    </li>
+                    <li>
+                      <strong>🛠 Einstellungen:</strong> Chat-Schriftgröße anpassen. <strong>🧠 Werkstatt:</strong>{" "}
+                      KI-Assistent zum Erstellen &amp; Pflegen von Figuren, Orten, Szenen und laufenden Chats.
+                    </li>
+                  </ul>
+                </div>
+
+                <div>
+                  <h4 class="font-semibold text-primary mb-1.5">3. Makrosyntax (in Nachrichten, Orten &amp; Charakteren)</h4>
                   <ul class="space-y-1 text-base-content/85 list-disc list-inside font-mono text-xs">
                     <li>
                       <span class="bg-base-300 px-1 rounded">{"{{random:Kaffee, Tee, Wasser}}"}</span> /{" "}
@@ -2114,8 +2227,27 @@ export const SkaldPage = () => {
                       <span class="bg-base-300 px-1 rounded">{"{{time}}"}</span>, <span class="bg-base-300 px-1 rounded">{"{{date}}"}</span>,{" "}
                       <span class="bg-base-300 px-1 rounded">{"{{timestamp}}"}</span> – Uhrzeit / Datum / Zeitstempel
                     </li>
+                    <li>
+                      <span class="bg-base-300 px-1 rounded">{"{{random_character: Name=Trix, neugierige Koboldin}}"}</span> /{" "}
+                      <span class="bg-base-300 px-1 rounded">{"{{random_characters: 2-3, Gäste}}"}</span>{" "}
+                      – erzeugt Session-Figuren direkt aus Szene oder Ort
+                    </li>
+                    <li>
+                      <span class="bg-base-300 px-1 rounded">{"{{random_location: Name=Keller, verstecktes Gewölbe}}"}</span> /{" "}
+                      <span class="bg-base-300 px-1 rounded">{"{{random_locations: 2, Nebenräume}}"}</span>{" "}
+                      – erzeugt zukünftige Session-Orte direkt in der Session
+                    </li>
+                    <li>
+                      <span class="bg-base-300 px-1 rounded">{"{{sl: Geheimer Regie-Hinweis}}"}</span> /{" "}
+                      <span class="bg-base-300 px-1 rounded">{"{{gm: ...}}"}</span>{" "}
+                      – geht an den Spielleiter (SL-Notizen), wird im Chat aber nicht angezeigt
+                    </li>
                   </ul>
                 </div>
+              </div>
+
+              <div x-show="error" class="alert alert-error py-1.5 px-2.5 text-xs" style="display: none;">
+                <span x-text="error" />
               </div>
 
               <div class="card-actions justify-end pt-1">
@@ -2261,6 +2393,131 @@ export const SkaldPage = () => {
                     Der Regen prasselt leise gegen die Scheibe, während ihr die nächsten Schritte besprecht.
                   </p>
                 </div>
+              </div>
+
+              <div class="flex flex-col gap-2 border-t border-base-content/10 pt-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="label-text text-xs font-semibold">Sprachausgabe (TTS-Stimmen)</span>
+                  <span
+                    x-show="ttsEngine === 'supertonic'"
+                    class="badge badge-xs"
+                    x-bind:class="ttsSupertonicAvailable ? 'badge-success' : 'badge-warning'"
+                    x-text="ttsSupertonicAvailable ? '✓ Supertonic lokal aktiv' : '○ Supertonic offline'"
+                    style="display: none;"
+                  />
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    x-bind:class="ttsEngine === 'browser' ? 'btn-primary' : 'btn-outline'"
+                    x-on:click="setTtsEngine('browser')"
+                  >
+                    Browser (Standard)
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    x-bind:class="ttsEngine === 'supertonic' ? 'btn-primary' : 'btn-outline'"
+                    x-on:click="setTtsEngine('supertonic')"
+                  >
+                    Supertonic (Lokal)
+                  </button>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <span class="text-[11px] opacity-75">Weibliche Stimme</span>
+                  <div class="flex items-center gap-1.5">
+                    <select
+                      x-show="ttsEngine === 'browser'"
+                      class="select select-xs select-bordered flex-1 min-w-0"
+                      x-bind:value="ttsVoiceFemale"
+                      x-on:change="setTtsVoice('female', $event.target.value)"
+                    >
+                      <option value="" x-bind:selected="!ttsVoiceFemale">Automatisch (Deutsch)</option>
+                      <template x-for="v in availableVoices" x-bind:key="'f-' + v.uri">
+                        <option
+                          x-bind:value="v.uri"
+                          x-bind:selected="v.uri === ttsVoiceFemale"
+                          x-text="v.name + (v.lang ? ' (' + v.lang + ')' : '')"
+                        />
+                      </template>
+                    </select>
+                    <select
+                      x-show="ttsEngine === 'supertonic'"
+                      class="select select-xs select-bordered flex-1 min-w-0"
+                      x-bind:value="ttsSupertonicFemale"
+                      x-on:change="setSupertonicVoice('female', $event.target.value)"
+                      style="display: none;"
+                    >
+                      <template x-for="v in ttsSupertonicVoices" x-bind:key="'st-f-' + v.id">
+                        <option x-bind:value="v.id" x-bind:selected="v.id === ttsSupertonicFemale" x-text="v.name" />
+                      </template>
+                    </select>
+                    <button type="button" class="btn btn-xs btn-outline shrink-0" x-on:click="previewTtsVoice('female')">
+                      🔊 Hörprobe
+                    </button>
+                  </div>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <span class="text-[11px] opacity-75">Männliche Stimme</span>
+                  <div class="flex items-center gap-1.5">
+                    <select
+                      x-show="ttsEngine === 'browser'"
+                      class="select select-xs select-bordered flex-1 min-w-0"
+                      x-bind:value="ttsVoiceMale"
+                      x-on:change="setTtsVoice('male', $event.target.value)"
+                    >
+                      <option value="" x-bind:selected="!ttsVoiceMale">Automatisch (Deutsch)</option>
+                      <template x-for="v in availableVoices" x-bind:key="'m-' + v.uri">
+                        <option
+                          x-bind:value="v.uri"
+                          x-bind:selected="v.uri === ttsVoiceMale"
+                          x-text="v.name + (v.lang ? ' (' + v.lang + ')' : '')"
+                        />
+                      </template>
+                    </select>
+                    <select
+                      x-show="ttsEngine === 'supertonic'"
+                      class="select select-xs select-bordered flex-1 min-w-0"
+                      x-bind:value="ttsSupertonicMale"
+                      x-on:change="setSupertonicVoice('male', $event.target.value)"
+                      style="display: none;"
+                    >
+                      <template x-for="v in ttsSupertonicVoices" x-bind:key="'st-m-' + v.id">
+                        <option x-bind:value="v.id" x-bind:selected="v.id === ttsSupertonicMale" x-text="v.name" />
+                      </template>
+                    </select>
+                    <button type="button" class="btn btn-xs btn-outline shrink-0" x-on:click="previewTtsVoice('male')">
+                      🔊 Hörprobe
+                    </button>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2 pt-1">
+                  <span class="text-[11px] opacity-75 shrink-0">Tempo</span>
+                  <input
+                    type="range"
+                    min="0.8"
+                    max="1.3"
+                    step="0.05"
+                    class="range range-xs flex-1"
+                    x-bind:value="ttsRate"
+                    x-on:input="setTtsRate($event.target.value)"
+                  />
+                  <span class="text-[11px] font-mono w-10 text-right" x-text="Number(ttsRate || 1).toFixed(2) + 'x'" />
+                </div>
+                <label x-show="ttsEngine === 'supertonic'" class="flex items-center gap-2 pt-1 cursor-pointer" style="display: none;">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-xs checkbox-primary"
+                    x-bind:checked="ttsPrefetch"
+                    x-on:change="setTtsPrefetch($event.target.checked)"
+                  />
+                  <span class="text-[11px] opacity-80">Im Hintergrund vorladen (WLAN-Cache vor dem Vorlesen)</span>
+                </label>
+              </div>
+
+              <div x-show="error" class="alert alert-error py-1.5 px-2.5 text-xs" style="display: none;">
+                <span x-text="error" />
               </div>
 
               <div class="card-actions justify-end pt-1">

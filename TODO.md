@@ -123,3 +123,38 @@
   - Einheitliche Prüfung von Session-Cookies (Browser-UI) und Bearer-Tokens (REST-API & `/mcp`-Endpunkte) inkl. `CORS_ORIGIN`-Restriktion statt Wildcard `*`.
 - [ ] **DNS-Rebinding- & Host-Schutz für MCP:**
   - `Origin`-/`Host`-Header-Validierung in `mountMcp` (`packages/sleipnir/src/mcp.ts`).
+
+---
+
+## 6. Skaldmate: Optionale Erweiterungen
+
+- [ ] **Session-lokale & Location-lokale Charaktere:**
+  - _Session-lokale Charaktere (`sessionCharacters`):_ Figuren, die nur innerhalb einer `StorySession` existieren (z. B. als Basis für generierte Deuteragonisten/Antagonisten, ohne den globalen `characters/`-Ordner zu füllen; optional später per Button global speicherbar).
+  - _Location-lokale Charaktere (`locationCharacters`):_ Figuren, die fest zu einem Ort gehören (z. B. Wirt, Wachmann, Nachbar), aber direkt am Ort statt im globalen Charakter-Pool gepflegt werden.
+- [x] **Random Characters & Locations per Szenen-/Orts-Makro (`{{random_character:...}}`, `{{random_location:...}}`, `{{sl:...}}`):**
+  - Erzeugt aus dem Szenen-/Orts-Kontext automatisch passende session-lokale Figuren (`sessionCharacters`) und zukünftige Orte (`sessionLocations`), inkl. geheimer `{{sl:...}}`/`{{gm:...}}`-Regieblöcke und Supertonic-V3-TTS-Anbindung mit WLAN-Prefetch.
+- [ ] **Kapitel-System (Langzeit-Kontinuität gegen Drift, optional):**
+  - _Variante A (Eingefrorene Kapitel in der Session):_ Statt `compressedSummary` immer wieder in 6 Sätzen zu überschreiben, abgeschlossene Abschnitte (manuell oder nach ~20–25 Nachrichten / Szenenwechsel) einmalig als festes Kapitel (Titel + 3–5 Sätze + Fakten) einfrieren.
+  - _Variante B (Fortsetzungs-Session als nächstes Kapitel):_ Eine Session als Kapitel abschließen und eine neue Session (ggf. neuer Startort / Besetzung) mit automatisch übernommener Vorgeschichte, Spielleiter-Notizen und Charakter-Zuständen starten.
+  - _Optional:_ Markdown-Export der abgeschlossenen Kapitel als lesbare Geschichte (oder Ablage nach NoteMate).
+
+---
+
+## 7. Projekt „Schattenbild“ (Polyphone 10-Minuten-Hörspiele & Deep-Lektorat-System)
+
+> **Vision:** Eigenständiges System (abgeleitet vom Skaldmate-Template) für straffe, hochwertige **10–18-Minuten-Hörspiele** mit echtem Lektorat, mehrstimmiger lokaler Audio-Synthese und ruhiger Video-Untermalung für einen einheitlichen YouTube-Dachkanal.
+
+- [ ] **Dach-Kanal & Serien-Struktur (ohne Zersplitterung auf dem Weg zu 1.000 Abos / 4.000 Std.):**
+  - Einheitlicher Kanal (z. B. **Schattenbild** / **Nachtarchiv** / **Schattenfunk**) mit klaren Playlists/Serien:
+    - **Akte Voss / Voss & Partner:** Film Noir & Sci-Fi-Detektiv-Fälle (zynischer Schnüffler + schlagfertige KI, eigenständige Marke ohne BR-/„Der letzte Detektiv“-Altlasten).
+    - **Portal-Chroniken / Dark Fantasy:** Kompakte Weltenwechsel- und Fantasy-Kurzgeschichten (SFW).
+- [ ] **Deep-System für Text-Entwicklung & Lektorat:**
+  - Strukturierte 3-Akt-Skripte (~1.300–1.500 Wörter für 10–15 Min. Laufzeit: Hook → Zuspitzung/Dialoge → Pointe/Cliffhanger).
+  - Mehrstufige Lektorat-Pipeline: Logikprüfung, Pacing, Entschlackung (keine aufgeblähten Reddit-Wiederholungen) und Optimierung auf **Vorlesbarkeit/Sprechfluss**.
+- [ ] **Vorab-Audio-Pipeline (Polyphonie ohne Live-Pausen):**
+  - Skript-Parser (`[Erzähler]`, `[Voss]`, ...), automatische Stimmenverteilung über lokalen CPU-TTS (**Supertonic V3** `F1`–`F5` / `M1`–`M5` oder Piper DE).
+  - `ffmpeg`-Audio-Montage mit gezielten Atempausen (`0,3 s` / `0,6 s` / `1,2 s`) und optional dezenter Hintergrund-Atmo.
+- [ ] **Video-Animation & Export (`ffmpeg`):**
+  - Lizenzfreie Loop-Clips (Pexels/Pixabay) oder lokale „Ken Burns“-Kamerafahrten über generierte Szenenbilder mit sanften `xfade`-Blenden, optional Sprecher-/Untertitel-Leiste und YouTube-KI-Kennzeichnung.
+- [ ] **Pilot-Episode:**
+  - Eine erste 10-Minuten-Folge (z. B. *Akte Voss #01* oder eine Portal-Geschichte) komplett durch die Pipeline rendern und mit Kopfhörern auf Aussprache & Tempo prüfen.

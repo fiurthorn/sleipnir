@@ -6,6 +6,7 @@
  */
 
 import { assertEquals } from "@std/assert";
+import { extractGmOnlyBlocks, parseRandomCharacterDirective } from "./director.ts";
 import { expandMacros } from "./macros.ts";
 
 Deno.test("expandMacros - expands time, date, timestamp", () => {
@@ -43,4 +44,48 @@ Deno.test("expandMacros - supports session variables with :=, silent -:=", () =>
   assertEquals(silent, "Start");
   assertEquals(["Butler", "Gärtner"].includes(vars.taeter), true);
   assertEquals(expandMacros("Täter ist {{$taeter}}", { vars }), `Täter ist ${vars.taeter}`);
+});
+
+Deno.test("parseRandomCharacterDirective - parses singular, plural, count and hints", () => {
+  assertEquals(parseRandomCharacterDirective(false, ""), { count: 1, hint: "" });
+  assertEquals(parseRandomCharacterDirective(true, ""), { count: 2, hint: "" });
+  assertEquals(parseRandomCharacterDirective(false, "Name=Trix, neugierige Koboldin"), {
+    count: 1,
+    hint: "Name=Trix, neugierige Koboldin",
+  });
+  assertEquals(parseRandomCharacterDirective(true, "3, zwielichtige Gäste"), {
+    count: 3,
+    hint: "zwielichtige Gäste",
+  });
+  const ranged = parseRandomCharacterDirective(true, "2-4, Dorfbewohner");
+  assertEquals(ranged.count >= 2 && ranged.count <= 4, true);
+  assertEquals(ranged.hint, "Dorfbewohner");
+});
+
+Deno.test("extractGmOnlyBlocks - extracts {{sl:...}} and {{gm:...}} without showing them in visible text", () => {
+  const input = [
+    "Es regnet auf dem Marktplatz.",
+    "",
+    "{{sl: Der zukünftige Besitzer hat seinen ersten Auftritt mit Abschluss der Verwandlung.}}",
+    "{{gm: Zweiter geheimer Hinweis\nüber zwei Zeilen}}",
+  ].join("\n");
+  const res = extractGmOnlyBlocks(input);
+  assertEquals(res.visibleText, "Es regnet auf dem Marktplatz.");
+  assertEquals(res.gmBlocks, [
+    "Der zukünftige Besitzer hat seinen ersten Auftritt mit Abschluss der Verwandlung.",
+    "Zweiter geheimer Hinweis\nüber zwei Zeilen",
+  ]);
+});
+
+Deno.test("extractGmOnlyBlocks - handles nested {{...}} macros inside {{sl:...}} cleanly", () => {
+  const input = [
+    "Vorne sichtbar.",
+    "{{sl: Verwende beim Start {{random:A,B}} und danach {{random_character: Besitzer}}.}}",
+    "Hinten sichtbar.",
+  ].join("\n");
+  const res = extractGmOnlyBlocks(input);
+  assertEquals(res.visibleText, "Vorne sichtbar.\n\nHinten sichtbar.");
+  assertEquals(res.gmBlocks, [
+    "Verwende beim Start {{random:A,B}} und danach {{random_character: Besitzer}}.",
+  ]);
 });

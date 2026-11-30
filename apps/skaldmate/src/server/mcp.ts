@@ -75,6 +75,12 @@ function normalizeVoiceGender(val: string | null | undefined): "" | "female" | "
   return "";
 }
 
+function normalizeStringList(val: string | string[] | undefined): string[] | undefined {
+  if (val === undefined) return undefined;
+  const parts = Array.isArray(val) ? val : val.split(",");
+  return Array.from(new Set(parts.map((s) => String(s || "").trim()).filter(Boolean)));
+}
+
 type SkaldAnnotations = (typeof MCP_ANNOTATIONS)[keyof typeof MCP_ANNOTATIONS];
 
 interface SkaldToolDef<TShape extends z.ZodRawShape = z.ZodRawShape> {
@@ -136,10 +142,10 @@ const SKALD_TOOLS = [
     description: "Legt eine neue Szenen-Vorlage an oder aktualisiert eine bestehende Szene.",
     shape: {
       id: z.string().optional().describe("Optionale ID; wenn leer, wird ein Slug aus dem Titel erzeugt"),
-      title: z.string().min(1).describe("Titel der Szene"),
+      title: z.string().min(1).optional().describe("Titel der Szene (erforderlich bei Neuanlage)"),
       locationId: z.string().optional().describe("ID des Start-Ortes (aus skaldmate_list_locations; erforderlich bei Neuanlage)"),
       personaId: z.string().optional().describe("Optionale ID der Spieler-Persona"),
-      characterIds: z.array(z.string()).optional().describe("Liste der beteiligten Charakter-IDs"),
+      characterIds: z.union([z.array(z.string()), z.string()]).optional().describe("Liste der beteiligten Charakter-IDs"),
       gameMasterId: z.string().optional().describe("ID des Spielleiters (Standard bei Neuanlage: 'chronist')"),
       modelId: z.string().optional().describe("Optionales Text-Modell (z. B. 'venice:google-gemma-4-31b-it')"),
       imageModelId: z.string().optional().describe("Optionales Bild-Modell"),
@@ -155,14 +161,16 @@ const SKALD_TOOLS = [
     execute: async (args) => {
       await initSkaldStorage();
       const existing = await findExistingByIdOrName(args.id, args.title, "scene", getScene, listScenes, (s) => s.title);
+      const title = args.title ?? existing?.title;
+      if (!title) throw new Error("title ist beim Neuanlegen einer Szene erforderlich");
       const locationId = args.locationId ?? existing?.locationId;
       if (!locationId) throw new Error("locationId ist beim Neuanlegen einer Szene erforderlich");
       const item = await saveScene({
         id: existing?.id ?? args.id ?? "",
-        title: args.title,
+        title,
         locationId,
         personaId: args.personaId ?? existing?.personaId,
-        characterIds: args.characterIds ?? existing?.characterIds ?? [],
+        characterIds: normalizeStringList(args.characterIds) ?? existing?.characterIds ?? [],
         gameMasterId: args.gameMasterId ?? existing?.gameMasterId ?? "chronist",
         modelId: args.modelId ?? existing?.modelId,
         imageModelId: args.imageModelId ?? existing?.imageModelId,
@@ -206,6 +214,7 @@ const SKALD_TOOLS = [
           id: c.id,
           name: c.name,
           role: c.role,
+          clan: c.clan,
           tags: c.tags,
           modelId: c.modelId,
           updatedAt: c.updatedAt,
@@ -234,10 +243,11 @@ const SKALD_TOOLS = [
     name: "skaldmate_save_character",
     description: "Legt einen neuen Charakter an oder aktualisiert einen bestehenden Charakter in Skaldmate.",
     shape: {
-      id: z.string().optional().describe("Optionale ID; wenn leer, wird ein Slug aus dem Namen erzeugt"),
-      name: z.string().min(1).describe("Name des Charakters"),
+      id: z.string().optional().describe("Optionale ID; bei Teil-Updates bestehender Charaktere genügt die ID"),
+      name: z.string().min(1).optional().describe("Name des Charakters (erforderlich bei Neuanlage)"),
       role: z.string().optional().describe("Rolle / Archetyp (z. B. 'Geschäftsfrau, Rivalin')"),
-      tags: z.array(z.string()).optional().describe("Optionale Tags/Kategorien (z. B. ['fantasy', 'nsfw', 'naga'])"),
+      clan: z.string().optional().describe("Optionale Clan- / Fraktions-Zugehörigkeit (rein informativ)"),
+      tags: z.union([z.array(z.string()), z.string()]).optional().describe("Optionale Tags/Kategorien (z. B. ['fantasy', 'nsfw', 'naga'])"),
       appearance: z.string().optional().describe("Aussehen & Kleidung (unterstützt Makros wie {{random:...}}, {{rand:...}})"),
       personality: z.string().optional().describe("Persönlichkeit & Wesenszüge"),
       goals: z.string().optional().describe("Aktuelle Ziele & Motivation"),
@@ -254,11 +264,14 @@ const SKALD_TOOLS = [
     execute: async (args) => {
       await initSkaldStorage();
       const existing = await findExistingByIdOrName(args.id, args.name, "char", getCharacter, listCharacters, (c) => c.name);
+      const name = args.name ?? existing?.name;
+      if (!name) throw new Error("name ist beim Neuanlegen eines Charakters erforderlich");
       const item = await saveCharacter({
         id: existing?.id ?? args.id ?? "",
-        name: args.name,
+        name,
         role: args.role ?? existing?.role ?? "",
-        tags: args.tags ?? existing?.tags ?? [],
+        clan: args.clan ?? existing?.clan ?? "",
+        tags: normalizeStringList(args.tags) ?? existing?.tags ?? [],
         appearance: args.appearance ?? existing?.appearance ?? "",
         personality: args.personality ?? existing?.personality ?? "",
         goals: args.goals ?? existing?.goals ?? "",

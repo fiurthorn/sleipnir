@@ -19,6 +19,7 @@ import {
   personaSchema,
   type SceneTemplate,
   sceneTemplateSchema,
+  type SessionCharacter,
   sessionSchema,
   type StorySession,
 } from "./types.ts";
@@ -329,15 +330,21 @@ export async function getCharacter(id: string): Promise<Character | null> {
 }
 
 export async function saveCharacter(
-  input: Omit<Character, "updatedAt" | "tags" | "greeting" | "exampleDialogue" | "relationships" | "portraitPrompt" | "voiceGender"> & {
-    tags?: string[];
-    greeting?: string;
-    exampleDialogue?: string;
-    relationships?: string;
-    portraitPrompt?: string;
-    voiceGender?: Character["voiceGender"];
-    updatedAt?: string;
-  },
+  input:
+    & Omit<
+      Character,
+      "updatedAt" | "clan" | "tags" | "greeting" | "exampleDialogue" | "relationships" | "portraitPrompt" | "voiceGender"
+    >
+    & {
+      clan?: string;
+      tags?: string[];
+      greeting?: string;
+      exampleDialogue?: string;
+      relationships?: string;
+      portraitPrompt?: string;
+      voiceGender?: Character["voiceGender"];
+      updatedAt?: string;
+    },
 ): Promise<Character> {
   await initSkaldStorage();
   const normalizedTags = Array.isArray(input.tags) ? Array.from(new Set(input.tags.map((t) => t.trim()).filter(Boolean))) : [];
@@ -542,9 +549,18 @@ export async function saveSession(
   session:
     & Omit<
       StorySession,
-      "compressedSummary" | "compressedUntilIndex" | "resolvedContext" | "inventory" | "variables" | "gmNotes"
+      | "compressedSummary"
+      | "compressedUntilIndex"
+      | "resolvedContext"
+      | "inventory"
+      | "variables"
+      | "gmNotes"
+      | "sessionCharacters"
+      | "sessionLocations"
     >
     & {
+      sessionCharacters?: SessionCharacter[];
+      sessionLocations?: Location[];
       inventory?: string[];
       variables?: Record<string, string>;
       gmNotes?: string;
