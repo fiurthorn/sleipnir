@@ -14,6 +14,14 @@ import { getAvailableModels } from "../services/config.ts";
 import { buildSessionPromptPreview, initializeSceneSession, resolveTextModel, runStoryTurn } from "../services/director.ts";
 import { expandMacros } from "../services/macros.ts";
 import {
+  computeTtsCacheHash,
+  readSessionAudioExportFile,
+  readSessionAudioExportMeta,
+  readTtsDiskCache,
+  saveSessionAudioExport,
+  writeTtsDiskCache,
+} from "../services/tts-cache.ts";
+import {
   buildCharacterPortraitPrompt,
   buildLocationImagePrompt,
   buildLocationMapPrompt,
@@ -1190,6 +1198,388 @@ async function synthesizeWithSupertonic(
   };
 }
 
+async function getOrSynthesizeTts(
+  baseUrl: string,
+  text: string,
+  voice: string,
+  speed: number,
+): Promise<{ bytes: Uint8Array; contentType: string; cacheHit: boolean }> {
+  const cacheKey = `${voice}|${text}`;
+  const cached = ttsAudioCache.get(cacheKey);
+  if (cached) {
+    setTtsCacheEntry(cacheKey, cached);
+    return { ...cached, cacheHit: true };
+  }
+
+  const diskHash = await computeTtsCacheHash(voice, text);
+  const diskBytes = await readTtsDiskCache(diskHash);
+  if (diskBytes) {
+    const entry = { bytes: diskBytes, contentType: "audio/wav" };
+    setTtsCacheEntry(cacheKey, entry);
+    return { ...entry, cacheHit: true };
+  }
+
+  let inflight = ttsInflight.get(cacheKey);
+  if (!inflight) {
+    inflight = synthesizeWithSupertonic(baseUrl, text, voice, speed)
+      .then(async (result) => {
+        setTtsCacheEntry(cacheKey, result);
+        await writeTtsDiskCache(diskHash, result.bytes).catch(() => {});
+        return result;
+      })
+      .finally(() => {
+        ttsInflight.delete(cacheKey);
+      });
+    ttsInflight.set(cacheKey, inflight);
+  }
+  const audio = await inflight;
+  return { ...audio, cacheHit: false };
+}
+
+function splitTtsTextChunks(text: string, maxLen = 220): string[] {
+  const clean = text.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/\*([^*\n]+)\*/g, "$1").replace(/\s+/g, " ").trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+  const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
+  const chunks: string[] = [];
+  let current = "";
+  for (const rawSentence of sentences) {
+    const s = rawSentence.trim();
+    if (!s || !/[\p{L}\p{N}]/u.test(s)) continue;
+    if (current && current.length + 1 + s.length > maxLen) {
+      chunks.push(current);
+      current = s;
+    } else {
+      current = current ? `${current} ${s}` : s;
+    }
+  }
+  if (current && /[\p{L}\p{N}]/u.test(current)) chunks.push(current);
+  return chunks;
+}
+
+function extractWavPcmData(wavBytes: Uint8Array): {
+  sampleRate: number;
+  numChannels: number;
+  bitsPerSample: number;
+  pcm: Uint8Array;
+} | null {
+  if (wavBytes.length < 44) return null;
+  const view = new DataView(wavBytes.buffer, wavBytes.byteOffset, wavBytes.byteLength);
+  if (view.getUint32(0, false) !== 0x52494646 || view.getUint32(8, false) !== 0x57415645) {
+    return null;
+  }
+  let sampleRate = 44100;
+  let numChannels = 1;
+  let bitsPerSample = 16;
+  let offset = 12;
+  while (offset + 8 <= wavBytes.length) {
+    const chunkId = view.getUint32(offset, false);
+    const chunkSize = view.getUint32(offset + 4, true);
+    const bodyStart = offset + 8;
+    if (chunkId === 0x666d7420 && bodyStart + 16 <= wavBytes.length) {
+      numChannels = view.getUint16(bodyStart + 2, true);
+      sampleRate = view.getUint32(bodyStart + 4, true);
+      bitsPerSample = view.getUint16(bodyStart + 14, true);
+    } else if (chunkId === 0x64617461) {
+      const end = Math.min(wavBytes.length, bodyStart + chunkSize);
+      return {
+        sampleRate,
+        numChannels,
+        bitsPerSample,
+        pcm: wavBytes.subarray(bodyStart, end),
+      };
+    }
+    offset = bodyStart + chunkSize + (chunkSize % 2);
+  }
+  return null;
+}
+
+function buildStitchedWav(
+  segments: { pcm: Uint8Array; pauseAfterMs: number }[],
+  sampleRate: number,
+  numChannels: number,
+  bitsPerSample: number,
+): Uint8Array {
+  const bytesPerSample = Math.max(1, bitsPerSample / 8);
+  const blockAlign = numChannels * bytesPerSample;
+  const byteRate = sampleRate * blockAlign;
+
+  let dataLength = 0;
+  const silenceSizes = segments.map((seg) => {
+    const samples = Math.round((sampleRate * seg.pauseAfterMs) / 1000);
+    return samples * blockAlign;
+  });
+  for (let i = 0; i < segments.length; i++) {
+    dataLength += segments[i].pcm.length + silenceSizes[i];
+  }
+
+  const out = new Uint8Array(44 + dataLength);
+  const view = new DataView(out.buffer);
+  const writeStr = (off: number, str: string) => {
+    for (let i = 0; i < str.length; i++) out[off + i] = str.charCodeAt(i);
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataLength, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, numChannels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeStr(36, "data");
+  view.setUint32(40, dataLength, true);
+
+  let pos = 44;
+  for (let i = 0; i < segments.length; i++) {
+    out.set(segments[i].pcm, pos);
+    pos += segments[i].pcm.length + silenceSizes[i];
+  }
+  return out;
+}
+
+async function convertWavToMp3(wavBytes: Uint8Array): Promise<Uint8Array | null> {
+  const tmpWav = await Deno.makeTempFile({ prefix: "skald-tts-", suffix: ".wav" }).catch(() => "");
+  const tmpMp3 = await Deno.makeTempFile({ prefix: "skald-tts-", suffix: ".mp3" }).catch(() => "");
+  if (!tmpWav || !tmpMp3) {
+    if (tmpWav) await Deno.remove(tmpWav).catch(() => {});
+    if (tmpMp3) await Deno.remove(tmpMp3).catch(() => {});
+    return null;
+  }
+  try {
+    await Deno.writeFile(tmpWav, wavBytes);
+    const cmd = new Deno.Command("ffmpeg", {
+      args: ["-y", "-i", tmpWav, "-c:a", "libmp3lame", "-q:a", "3", tmpMp3],
+      stdout: "null",
+      stderr: "piped",
+    });
+    const output = await cmd.output();
+    if (!output.success) return null;
+    const mp3Bytes = await Deno.readFile(tmpMp3);
+    return mp3Bytes.length > 0 ? mp3Bytes : null;
+  } catch {
+    return null;
+  } finally {
+    await Deno.remove(tmpWav).catch(() => {});
+    await Deno.remove(tmpMp3).catch(() => {});
+  }
+}
+
+interface AudioExportJob {
+  id: string;
+  sessionId: string;
+  status: "running" | "done" | "error";
+  phase: "synthesizing" | "encoding" | "done" | "error";
+  doneChunks: number;
+  totalChunks: number;
+  fileName: string;
+  contentType: string;
+  bytes?: Uint8Array;
+  error?: string;
+  createdAt: number;
+}
+
+const audioExportJobs = new Map<string, AudioExportJob>();
+
+function pruneExpiredAudioExportJobs(): void {
+  const cutoff = Date.now() - 10 * 60 * 1000;
+  for (const [id, job] of audioExportJobs.entries()) {
+    if (job.createdAt < cutoff) audioExportJobs.delete(id);
+  }
+}
+
+skaldApi.post("/sessions/:id/export-audio", async (c) => {
+  pruneExpiredAudioExportJobs();
+  const session = await getSession(c.req.param("id"));
+  if (!session) return c.json({ error: "Session nicht gefunden" }, 404);
+
+  const { url: baseUrl, available } = await resolveSupertonicBaseUrl(true);
+  if (!available) {
+    return c.json({ error: "Supertonic TTS ist lokal nicht erreichbar (Port 8088)." }, 502);
+  }
+
+  const [allChars, allGms] = await Promise.all([listCharacters(), listGameMasters()]);
+  const charById = new Map<string, { voiceGender?: string }>();
+  for (const ch of [...allChars, ...(session.sessionCharacters ?? [])]) {
+    charById.set(ch.id, ch);
+  }
+  const gmById = new Map(allGms.map((g) => [g.id, g]));
+
+  const femalePool = ["F1", "F2", "F3", "F4", "F5"];
+  const malePool = ["M1", "M2", "M3", "M4", "M5"];
+  const assignedVoice = new Map<string, string>();
+  let femaleIdx = 0;
+  let maleIdx = 0;
+
+  const pickVoiceForMsg = (msg: { kind: string; speakerId?: string; speakerName: string }): string => {
+    const key = msg.kind === "narrator"
+      ? `gm:${msg.speakerId || session.gameMasterId}`
+      : msg.kind === "user"
+      ? `user:${msg.speakerId || "player"}`
+      : `char:${msg.speakerId || msg.speakerName}`;
+    const existing = assignedVoice.get(key);
+    if (existing) return existing;
+
+    let gender = "male";
+    if (msg.kind === "narrator") {
+      gender = gmById.get(msg.speakerId || session.gameMasterId)?.voiceGender || "male";
+    } else if (msg.kind === "character") {
+      gender = charById.get(msg.speakerId || "")?.voiceGender || "female";
+    }
+    const voice = gender === "female" ? femalePool[femaleIdx++ % femalePool.length] : malePool[maleIdx++ % malePool.length];
+    assignedVoice.set(key, voice);
+    return voice;
+  };
+
+  const speakable = session.messages.filter((m) => m.kind !== "image" && m.content.trim().length > 0);
+  if (speakable.length === 0) {
+    return c.json({ error: "Keine vorlesbaren Nachrichten in dieser Session." }, 400);
+  }
+
+  const tasks: { text: string; voice: string; pauseAfterMs: number }[] = [];
+  for (let mIdx = 0; mIdx < speakable.length; mIdx++) {
+    const msg = speakable[mIdx];
+    const nextMsg = speakable[mIdx + 1];
+    const voice = pickVoiceForMsg(msg);
+    const chunks = splitTtsTextChunks(msg.content, 220);
+    for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
+      const isLastChunkOfMsg = cIdx === chunks.length - 1;
+      let pauseAfterMs = 180;
+      if (isLastChunkOfMsg) {
+        if (!nextMsg) pauseAfterMs = 400;
+        else if (nextMsg.speakerName === msg.speakerName) pauseAfterMs = 350;
+        else pauseAfterMs = 650;
+      }
+      tasks.push({ text: chunks[cIdx], voice, pauseAfterMs });
+    }
+  }
+
+  if (tasks.length === 0) {
+    return c.json({ error: "Keine vorlesbaren Text-Blöcke gefunden." }, 400);
+  }
+
+  const jobId = crypto.randomUUID().slice(0, 12);
+  const safeBaseName = slugifyName(session.title || session.id) || session.id;
+  const job: AudioExportJob = {
+    id: jobId,
+    sessionId: session.id,
+    status: "running",
+    phase: "synthesizing",
+    doneChunks: 0,
+    totalChunks: tasks.length,
+    fileName: `${safeBaseName}.mp3`,
+    contentType: "audio/mpeg",
+    createdAt: Date.now(),
+  };
+  audioExportJobs.set(jobId, job);
+
+  (async () => {
+    const pcmSegments: { pcm: Uint8Array; pauseAfterMs: number }[] = [];
+    let sampleRate = 44100;
+    let numChannels = 1;
+    let bitsPerSample = 16;
+
+    try {
+      for (const task of tasks) {
+        const audio = await getOrSynthesizeTts(baseUrl, task.text, task.voice, 1.0);
+        const parsedWav = extractWavPcmData(audio.bytes);
+        if (parsedWav) {
+          sampleRate = parsedWav.sampleRate;
+          numChannels = parsedWav.numChannels;
+          bitsPerSample = parsedWav.bitsPerSample;
+          pcmSegments.push({ pcm: parsedWav.pcm, pauseAfterMs: task.pauseAfterMs });
+        }
+        job.doneChunks += 1;
+      }
+
+      if (pcmSegments.length === 0) {
+        throw new Error("Konnte keine gültigen Audio-Segmente erzeugen.");
+      }
+
+      job.phase = "encoding";
+      const stitchedWav = buildStitchedWav(pcmSegments, sampleRate, numChannels, bitsPerSample);
+      const mp3Bytes = await convertWavToMp3(stitchedWav);
+      if (mp3Bytes) {
+        job.bytes = mp3Bytes;
+        job.contentType = "audio/mpeg";
+        job.fileName = `${safeBaseName}.mp3`;
+      } else {
+        job.bytes = stitchedWav;
+        job.contentType = "audio/wav";
+        job.fileName = `${safeBaseName}.wav`;
+      }
+      await saveSessionAudioExport(session.id, job.fileName, job.contentType, job.bytes);
+      job.phase = "done";
+      job.status = "done";
+    } catch (err) {
+      job.phase = "error";
+      job.status = "error";
+      job.error = err instanceof Error ? err.message : "Audio-Export fehlgeschlagen";
+    }
+  })();
+
+  return c.json({ jobId, totalChunks: tasks.length }, 202);
+});
+
+skaldApi.get("/sessions/:id/export-audio/latest", async (c) => {
+  const sessionId = c.req.param("id");
+  if (c.req.query("meta") === "1") {
+    const meta = await readSessionAudioExportMeta(sessionId);
+    if (!meta) return c.json({ available: false });
+    return c.json({ available: true, ...meta });
+  }
+  const exported = await readSessionAudioExportFile(sessionId);
+  if (!exported) return c.json({ error: "Noch kein gespeicherter Audio-Export vorhanden" }, 404);
+  return new Response(exported.bytes as unknown as BodyInit, {
+    status: 200,
+    headers: {
+      "Content-Type": exported.meta.contentType,
+      "Content-Disposition": `attachment; filename="${exported.meta.fileName}"`,
+      "Cache-Control": "no-store",
+    },
+  });
+});
+
+skaldApi.get("/sessions/:id/export-audio/:jobId", (c) => {
+  const job = audioExportJobs.get(c.req.param("jobId"));
+  if (!job || job.sessionId !== c.req.param("id")) {
+    return c.json({ error: "Export-Job nicht gefunden" }, 404);
+  }
+  const percent = job.totalChunks > 0 ? Math.round((job.doneChunks / job.totalChunks) * 100) : 0;
+  return c.json({
+    jobId: job.id,
+    status: job.status,
+    phase: job.phase,
+    doneChunks: job.doneChunks,
+    totalChunks: job.totalChunks,
+    percent,
+    fileName: job.fileName,
+    error: job.error || "",
+  });
+});
+
+skaldApi.get("/sessions/:id/export-audio/:jobId/download", (c) => {
+  const job = audioExportJobs.get(c.req.param("jobId"));
+  if (!job || job.sessionId !== c.req.param("id")) {
+    return c.json({ error: "Export-Job nicht gefunden" }, 404);
+  }
+  if (job.status !== "done" || !job.bytes) {
+    return c.json({ error: job.error || "Audio noch nicht fertig" }, 409);
+  }
+  const bytes = job.bytes;
+  setTimeout(() => audioExportJobs.delete(job.id), 30000);
+  return new Response(bytes as unknown as BodyInit, {
+    status: 200,
+    headers: {
+      "Content-Type": job.contentType,
+      "Content-Disposition": `attachment; filename="${job.fileName}"`,
+      "Cache-Control": "no-store",
+    },
+  });
+});
+
 skaldApi.post("/tts/speak", async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = ttsSpeakBodySchema.safeParse(body);
@@ -1202,40 +1592,14 @@ skaldApi.post("/tts/speak", async (c) => {
     return c.json({ error: "Supertonic ist lokal nicht erreichbar (Port 8088)." }, 502);
   }
   const { text, voice, speed } = parsed.data;
-  const cacheKey = `${voice}|${text}`;
-  const cached = ttsAudioCache.get(cacheKey);
-  if (cached) {
-    setTtsCacheEntry(cacheKey, cached);
-    return new Response(cached.bytes as unknown as BodyInit, {
-      status: 200,
-      headers: {
-        "Content-Type": cached.contentType,
-        "Cache-Control": "public, max-age=3600",
-        "X-TTS-Cache": "HIT",
-      },
-    });
-  }
-
   try {
-    let inflight = ttsInflight.get(cacheKey);
-    if (!inflight) {
-      inflight = synthesizeWithSupertonic(baseUrl, text, voice, speed)
-        .then((result) => {
-          setTtsCacheEntry(cacheKey, result);
-          return result;
-        })
-        .finally(() => {
-          ttsInflight.delete(cacheKey);
-        });
-      ttsInflight.set(cacheKey, inflight);
-    }
-    const audio = await inflight;
+    const audio = await getOrSynthesizeTts(baseUrl, text, voice, speed);
     return new Response(audio.bytes as unknown as BodyInit, {
       status: 200,
       headers: {
         "Content-Type": audio.contentType,
         "Cache-Control": "public, max-age=3600",
-        "X-TTS-Cache": "MISS",
+        "X-TTS-Cache": audio.cacheHit ? "HIT" : "MISS",
       },
     });
   } catch (err) {

@@ -66,6 +66,8 @@ document.addEventListener("alpine:init", () => {
     ttsSupertonicFemale: localStorage.getItem("skaldmate_tts_st_female_v1") || "F1",
     ttsSupertonicMale: localStorage.getItem("skaldmate_tts_st_male_v1") || "M1",
     ttsPrefetch: localStorage.getItem("skaldmate_tts_prefetch_v1") !== "false",
+    ttsStopOnHide: localStorage.getItem("skaldmate_tts_stop_on_hide_v1") === "true",
+    ttsPaused: false,
     ttsAudioCtx: null,
     ttsAudioSource: null,
     ttsBufferCache: new Map(),
@@ -74,6 +76,10 @@ document.addEventListener("alpine:init", () => {
     availableVoices: [],
     showCloneModal: false,
     cloneLoading: false,
+    exportAudioLoading: false,
+    exportAudioPercent: 0,
+    exportAudioLabel: "",
+    latestAudioExport: null,
     cloneForm: { title: "", includeHistory: true },
     showWorkshop: false,
     workshopMessages: loadWorkshopMessages(),
@@ -197,6 +203,16 @@ document.addEventListener("alpine:init", () => {
       this.refreshSupertonicStatus();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.addEventListener("voiceschanged", () => this.refreshTtsVoices());
+      }
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden && this.ttsStopOnHide) this.stopSpeaking();
+        });
+      }
+      if (typeof window !== "undefined") {
+        window.addEventListener("pagehide", () => {
+          if (this.ttsStopOnHide) this.stopSpeaking();
+        });
       }
       await this.loadAll();
       if (this.sessions.length > 0) {
@@ -699,6 +715,15 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    setTtsStopOnHide(enabled) {
+      this.ttsStopOnHide = Boolean(enabled);
+      try {
+        localStorage.setItem("skaldmate_tts_stop_on_hide_v1", String(this.ttsStopOnHide));
+      } catch {
+        // ignore storage errors
+      }
+    },
+
     async refreshSupertonicStatus() {
       try {
         const res = await fetch("./api/tts/status");
@@ -789,7 +814,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     onThreadScroll(event) {
-      if (this.viewMode !== "chat" || this.showNotesPanel) {
+      if (this.viewMode !== "chat" || this.showNotesPanel || this.speakingMessageId) {
         this.headerHidden = false;
         return;
       }
@@ -993,7 +1018,31 @@ document.addEventListener("alpine:init", () => {
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
+      this.ttsPaused = false;
       this.speakingMessageId = "";
+    },
+
+    async togglePauseSpeaking() {
+      if (!this.speakingMessageId) return;
+      if (this.ttsEngine === "supertonic" && this.ttsAudioCtx) {
+        if (this.ttsPaused) {
+          this.ttsPaused = false;
+          await this.ttsAudioCtx.resume().catch(() => {});
+        } else {
+          this.ttsPaused = true;
+          await this.ttsAudioCtx.suspend().catch(() => {});
+        }
+        return;
+      }
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        if (this.ttsPaused) {
+          this.ttsPaused = false;
+          window.speechSynthesis.resume();
+        } else {
+          this.ttsPaused = true;
+          window.speechSynthesis.pause();
+        }
+      }
     },
 
     findNextSpeakableMessage(afterMsgId) {
@@ -1079,14 +1128,14 @@ document.addEventListener("alpine:init", () => {
 
     splitTtsChunks(text, maxLen = 220) {
       const clean = String(text || "").replace(/\s+/g, " ").trim();
-      if (!clean) return [];
+      if (!clean || !/[\p{L}\p{N}]/u.test(clean)) return [];
       if (clean.length <= maxLen) return [clean];
       const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
       const chunks = [];
       let current = "";
       for (const rawSentence of sentences) {
         const s = rawSentence.trim();
-        if (!s) continue;
+        if (!s || !/[\p{L}\p{N}]/u.test(s)) continue;
         if (current && current.length + 1 + s.length > maxLen) {
           chunks.push(current);
           current = s;
@@ -1094,7 +1143,7 @@ document.addEventListener("alpine:init", () => {
           current = current ? `${current} ${s}` : s;
         }
       }
-      if (current) chunks.push(current);
+      if (current && /[\p{L}\p{N}]/u.test(current)) chunks.push(current);
       return chunks;
     },
 
@@ -1206,6 +1255,10 @@ document.addEventListener("alpine:init", () => {
         let nextPromise = this.fetchSupertonicAudioBuffer(ctx, chunks[0], voice, speed);
         for (let idx = 0; idx < chunks.length; idx++) {
           const audioBuffer = await nextPromise;
+          if (typeof document !== "undefined" && document.hidden && this.ttsStopOnHide) {
+            this.stopSpeaking();
+            return;
+          }
           if (messageId && this.speakingMessageId !== messageId) return;
           if (idx + 1 < chunks.length) {
             nextPromise = this.fetchSupertonicAudioBuffer(ctx, chunks[idx + 1], voice, speed);
@@ -1259,6 +1312,7 @@ document.addEventListener("alpine:init", () => {
       if (!cleanText) return;
 
       const gender = this.resolveMessageVoiceGender(msg);
+      this.headerHidden = false;
       if (this.ttsEngine === "supertonic") {
         this.speakingMessageId = msg.id;
         this.speakViaSupertonic(cleanText, gender, msg.id, msg);
@@ -1497,6 +1551,7 @@ document.addEventListener("alpine:init", () => {
       this.showNotesPanel = !this.showNotesPanel;
       if (this.showNotesPanel) {
         this.loadSessionPromptPreview();
+        this.refreshLatestAudioExport();
       }
     },
 
@@ -2446,6 +2501,79 @@ document.addEventListener("alpine:init", () => {
         this.notify(`Szene "${data.item.title}" gespeichert.`);
       }
     },
+    async refreshLatestAudioExport() {
+      if (!this.activeSession?.id) {
+        this.latestAudioExport = null;
+        return;
+      }
+      try {
+        const res = await fetch(`./api/sessions/${encodeURIComponent(this.activeSession.id)}/export-audio/latest?meta=1`);
+        if (!res.ok) {
+          this.latestAudioExport = null;
+          return;
+        }
+        const data = await res.json();
+        this.latestAudioExport = data?.available ? data : null;
+      } catch {
+        this.latestAudioExport = null;
+      }
+    },
+
+    async exportSessionAudio() {
+      if (!this.activeSession?.id || this.exportAudioLoading) return;
+      const sessionId = this.activeSession.id;
+      this.exportAudioLoading = true;
+      this.exportAudioPercent = 0;
+      this.exportAudioLabel = "Starte Audio-Synthese...";
+      this.error = "";
+      try {
+        const startRes = await fetch(`./api/sessions/${encodeURIComponent(sessionId)}/export-audio`, {
+          method: "POST",
+        });
+        const startData = await startRes.json().catch(() => ({}));
+        if (!startRes.ok || !startData.jobId) {
+          throw new Error(startData.error || `Audio-Export fehlgeschlagen (${startRes.status})`);
+        }
+        const jobId = startData.jobId;
+        this.exportAudioLabel = `Rendere 0 / ${startData.totalChunks || 0} Blöcke...`;
+
+        while (true) {
+          await new Promise((r) => setTimeout(r, 600));
+          const statusRes = await fetch(
+            `./api/sessions/${encodeURIComponent(sessionId)}/export-audio/${encodeURIComponent(jobId)}`,
+          );
+          const statusData = await statusRes.json().catch(() => ({}));
+          if (!statusRes.ok) {
+            throw new Error(statusData.error || `Status-Fehler (${statusRes.status})`);
+          }
+          this.exportAudioPercent = Number(statusData.percent || 0);
+          if (statusData.phase === "encoding") {
+            this.exportAudioPercent = 98;
+            this.exportAudioLabel = "Encodiere MP3 mit ffmpeg...";
+          } else if (statusData.phase === "done") {
+            this.exportAudioPercent = 100;
+            this.exportAudioLabel = "Download startet...";
+            await this.refreshLatestAudioExport();
+            const a = document.createElement("a");
+            a.href = `./api/sessions/${encodeURIComponent(sessionId)}/export-audio/${encodeURIComponent(jobId)}/download`;
+            a.download = statusData.fileName || `${sessionId}.mp3`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            break;
+          } else if (statusData.status === "error") {
+            throw new Error(statusData.error || "Audio-Export fehlgeschlagen");
+          } else {
+            this.exportAudioLabel = `Rendere ${statusData.doneChunks || 0} / ${statusData.totalChunks || 0} Blöcke (${this.exportAudioPercent}%)`;
+          }
+        }
+      } catch (err) {
+        this.error = err instanceof Error ? err.message : "Audio-Export fehlgeschlagen";
+      } finally {
+        this.exportAudioLoading = false;
+      }
+    },
+
     async exportSessionToNotemate() {
       if (!this.activeSession?.id) return;
       const slug = String(this.activeSession.title || "geschichte")

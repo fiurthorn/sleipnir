@@ -112,7 +112,12 @@ services:
       - PORT=3006
       - BASE_PATH=
       - DENO_DIR=/deno-dir
-    command: ["run", "-P=app", "--watch", "main.ts"]
+    command:
+      [
+        "sh",
+        "-c",
+        "(command -v ffmpeg >/dev/null 2>&1 || apk add --no-cache ffmpeg) && exec deno run -P=app --watch main.ts",
+      ]
     env_file:
       - path: .env
         required: false

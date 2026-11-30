@@ -366,6 +366,25 @@ export const SkaldPage = () => {
 
             {/* Desktop Header Actions */}
             <div class="hidden sm:flex items-center gap-1.5 shrink-0">
+              <div x-show="speakingMessageId" class="flex items-center gap-1" style="display: none;">
+                <button
+                  type="button"
+                  class="btn btn-xs"
+                  x-bind:class="ttsPaused ? 'btn-success' : 'btn-warning'"
+                  x-on:click="togglePauseSpeaking"
+                  title="Sprachausgabe pausieren oder an derselben Stelle fortsetzen"
+                >
+                  <span x-text="ttsPaused ? '▶ Weiter' : '⏸ Pause'" />
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-error btn-outline"
+                  x-on:click="stopSpeaking"
+                  title="Sprachausgabe komplett beenden"
+                >
+                  ⏹
+                </button>
+              </div>
               <template x-if="viewMode === 'chat' && activeSession">
                 <div class="flex items-center gap-1.5">
                   <button
@@ -443,6 +462,25 @@ export const SkaldPage = () => {
 
             {/* Mobile Header Actions (kompakt im Menü) */}
             <div class="flex sm:hidden items-center gap-1.5 shrink-0">
+              <div x-show="speakingMessageId" class="flex items-center gap-1" style="display: none;">
+                <button
+                  type="button"
+                  class="btn btn-sm px-2.5"
+                  x-bind:class="ttsPaused ? 'btn-success' : 'btn-warning'"
+                  x-on:click="togglePauseSpeaking"
+                  title="Sprachausgabe pausieren oder fortsetzen"
+                >
+                  <span x-text="ttsPaused ? '▶' : '⏸'" />
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-error btn-outline px-2"
+                  x-on:click="stopSpeaking"
+                  title="Sprachausgabe komplett beenden"
+                >
+                  ⏹
+                </button>
+              </div>
               <button
                 x-show="viewMode === 'chat' && activeSession"
                 type="button"
@@ -1556,6 +1594,26 @@ export const SkaldPage = () => {
                 <div class="flex flex-wrap items-center gap-2">
                   <button type="button" class="btn btn-sm sm:btn-xs btn-outline" x-on:click="saveActiveSessionAsScene">💾 Als Szene</button>
                   <button type="button" class="btn btn-sm sm:btn-xs btn-outline" x-on:click="exportSessionToNotemate">📓 Nach NoteMate</button>
+                  <button
+                    type="button"
+                    class="btn btn-sm sm:btn-xs btn-outline"
+                    x-bind:disabled="exportAudioLoading"
+                    x-on:click="exportSessionAudio"
+                    title="Komplette Geschichte mehrstimmig als MP3 über Supertonic rendern"
+                  >
+                    <span x-show="exportAudioLoading" class="loading loading-spinner loading-xs" style="display: none;" />
+                    <span>🎧 Hörspiel-MP3</span>
+                  </button>
+                  <a
+                    x-show="latestAudioExport && activeSession"
+                    x-bind:href="activeSession ? ('./api/sessions/' + encodeURIComponent(activeSession.id) + '/export-audio/latest') : '#'"
+                    x-bind:download="latestAudioExport ? latestAudioExport.fileName : ''"
+                    class="btn btn-sm sm:btn-xs btn-success btn-outline"
+                    title="Letzte fertige MP3 direkt herunterladen"
+                    style="display: none;"
+                  >
+                    ⬇ MP3
+                  </a>
                   <button type="button" class="btn btn-sm sm:btn-xs btn-outline" x-on:click="openCloneModal">📋 Klonen</button>
                   <button type="button" class="btn btn-sm sm:btn-xs btn-error btn-outline" x-on:click="deleteActiveSession">🗑 Löschen</button>
                   <button type="button" class="btn btn-sm sm:btn-xs btn-primary" x-on:click="saveSceneState">Speichern</button>
@@ -1568,6 +1626,17 @@ export const SkaldPage = () => {
                     ✕
                   </button>
                 </div>
+              </div>
+              <div
+                x-show="exportAudioLoading"
+                class="p-2.5 rounded-lg bg-base-100 border border-primary/25 flex flex-col gap-1.5 text-xs"
+                style="display: none;"
+              >
+                <div class="flex justify-between items-center gap-2">
+                  <span class="font-medium" x-text="exportAudioLabel" />
+                  <span class="font-mono opacity-75" x-text="exportAudioPercent + '%'" />
+                </div>
+                <progress class="progress progress-primary w-full h-2" x-bind:value="exportAudioPercent" max="100" />
               </div>
               {/* Ort, Karte/Bild & anwesende Charaktere */}
               <div class="p-2.5 rounded-lg bg-base-100/70 border border-base-content/10 flex flex-wrap items-center gap-2 text-xs">
@@ -2513,6 +2582,15 @@ export const SkaldPage = () => {
                     x-on:change="setTtsPrefetch($event.target.checked)"
                   />
                   <span class="text-[11px] opacity-80">Im Hintergrund vorladen (WLAN-Cache vor dem Vorlesen)</span>
+                </label>
+                <label class="flex items-center gap-2 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    class="checkbox checkbox-xs checkbox-primary"
+                    x-bind:checked="ttsStopOnHide"
+                    x-on:change="setTtsStopOnHide($event.target.checked)"
+                  />
+                  <span class="text-[11px] opacity-80">Bei Display-Aus / App-Wechsel automatisch stoppen</span>
                 </label>
               </div>
 
