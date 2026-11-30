@@ -142,7 +142,7 @@
 
 ## 7. Projekt „Schattenbild“ (Polyphone 10-Minuten-Hörspiele & Deep-Lektorat-System)
 
-> **Vision:** Eigenständiges System (abgeleitet vom Skaldmate-Template) für straffe, hochwertige **10–18-Minuten-Hörspiele** mit echtem Lektorat, mehrstimmiger lokaler Audio-Synthese und ruhiger Video-Untermalung für einen einheitlichen YouTube-Dachkanal.
+> **Vision & Blueprint:** Detailliertes Konzept + 4-Phasen-Umsetzungsplan liegt in [`apps/schattenbild/KONZEPT.md`](apps/schattenbild/KONZEPT.md). Ich-Erzähler-Hörspiele (Protagonist trägt als Ich-Erzähler, Nebencharaktere mit eigenen Stimmen) mit echtem Lektorat, lokaler Synthese und Video-Loops für einen einheitlichen YouTube-Dachkanal.
 
 - [ ] **Dach-Kanal & Serien-Struktur (ohne Zersplitterung auf dem Weg zu 1.000 Abos / 4.000 Std.):**
   - Einheitlicher Kanal (z. B. **Schattenbild** / **Nachtarchiv** / **Schattenfunk**) mit klaren Playlists/Serien:
@@ -157,4 +157,4 @@
 - [ ] **Video-Animation & Export (`ffmpeg`):**
   - Lizenzfreie Loop-Clips (Pexels/Pixabay) oder lokale „Ken Burns“-Kamerafahrten über generierte Szenenbilder mit sanften `xfade`-Blenden, optional Sprecher-/Untertitel-Leiste und YouTube-KI-Kennzeichnung.
 - [ ] **Pilot-Episode:**
-  - Eine erste 10-Minuten-Folge (z. B. *Akte Voss #01* oder eine Portal-Geschichte) komplett durch die Pipeline rendern und mit Kopfhörern auf Aussprache & Tempo prüfen.
+  - Eine erste 10-Minuten-Folge (z. B. _Akte Voss #01_ oder eine Portal-Geschichte) komplett durch die Pipeline rendern und mit Kopfhörern auf Aussprache & Tempo prüfen.
