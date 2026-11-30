@@ -116,7 +116,7 @@ services:
       [
         "sh",
         "-c",
-        "(command -v ffmpeg >/dev/null 2>&1 || apk add --no-cache ffmpeg) && exec deno run -P=app --watch main.ts",
+        "(command -v ffmpeg >/dev/null 2>&1 && fc-list | grep -qi 'DejaVu Sans' || apk add --no-cache ffmpeg font-dejavu) && exec deno run -P=app --watch main.ts",
       ]
     env_file:
       - path: .env
@@ -127,6 +127,37 @@ services:
         required: false
     ports:
       - "3006:3006"
+    networks:
+      - sleipnir-net
+    restart: unless-stopped
+
+  schattenbild:
+    image: docker.io/denoland/deno:alpine
+    container_name: schattenbild
+    hostname: schattenbild
+    working_dir: /workspace/apps/schattenbild
+    volumes:
+      - .:/workspace:Z
+      - deno-cache:/deno-dir
+    environment:
+      - PORT=3007
+      - BASE_PATH=
+      - DENO_DIR=/deno-dir
+    command:
+      [
+        "sh",
+        "-c",
+        "(command -v ffmpeg >/dev/null 2>&1 && fc-list | grep -qi 'DejaVu Sans' || apk add --no-cache ffmpeg font-dejavu) && exec deno run -P=app --watch main.ts",
+      ]
+    env_file:
+      - path: .env
+        required: false
+      - path: apps/chatmate/.env
+        required: false
+      - path: apps/schattenbild/.env
+        required: false
+    ports:
+      - "3007:3007"
     networks:
       - sleipnir-net
     restart: unless-stopped

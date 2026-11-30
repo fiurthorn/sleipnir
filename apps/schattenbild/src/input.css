@@ -1,0 +1,20 @@
+@import "tailwindcss";
+@plugin "daisyui";
+@import "../../../packages/sleipnir/src/theme.css";
+
+[x-cloak] {
+  display: none !important;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior-x: none;
+}
+
+@media (min-width: 1024px) {
+  html {
+    font-size: 115%;
+  }
+}

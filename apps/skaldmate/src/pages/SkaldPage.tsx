@@ -2592,6 +2592,16 @@ export const SkaldPage = () => {
                   />
                   <span class="text-[11px] opacity-80">Bei Display-Aus / App-Wechsel automatisch stoppen</span>
                 </label>
+                <div class="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-ghost border border-base-content/15"
+                    x-on:click="resetTtsAudioOutput"
+                    title="Bindet die Audio-Ausgabe neu an das aktuelle Standard-Gerät (z. B. Bluetooth/Auto)"
+                  >
+                    🔄 Audio-Ausgang neu binden
+                  </button>
+                </div>
               </div>
 
               <div x-show="error" class="alert alert-error py-1.5 px-2.5 text-xs" style="display: none;">

@@ -70,6 +70,8 @@ document.addEventListener("alpine:init", () => {
     ttsPaused: false,
     ttsAudioCtx: null,
     ttsAudioSource: null,
+    ttsAudioResolve: null,
+    ttsAudioDeviceDirty: false,
     ttsBufferCache: new Map(),
     ttsBufferInflight: new Map(),
     ttsPrefetchQueueRunning: false,
@@ -212,6 +214,11 @@ document.addEventListener("alpine:init", () => {
       if (typeof window !== "undefined") {
         window.addEventListener("pagehide", () => {
           if (this.ttsStopOnHide) this.stopSpeaking();
+        });
+      }
+      if (typeof navigator !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+        navigator.mediaDevices.addEventListener("devicechange", () => {
+          this.ttsAudioDeviceDirty = true;
         });
       }
       await this.loadAll();
@@ -1015,6 +1022,23 @@ document.addEventListener("alpine:init", () => {
         }
         this.ttsAudioSource = null;
       }
+      if (this.ttsAudioResolve) {
+        try {
+          this.ttsAudioResolve();
+        } catch {
+          // ignore
+        }
+        this.ttsAudioResolve = null;
+      }
+      if (this.ttsAudioCtx) {
+        try {
+          this.ttsAudioCtx.close().catch(() => {});
+        } catch {
+          // ignore
+        }
+        this.ttsAudioCtx = null;
+      }
+      this.ttsAudioDeviceDirty = false;
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
       }
@@ -1075,6 +1099,15 @@ document.addEventListener("alpine:init", () => {
       if (typeof window === "undefined") return null;
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
+      if (this.ttsAudioCtx && (this.ttsAudioDeviceDirty || this.ttsAudioCtx.state === "closed")) {
+        try {
+          this.ttsAudioCtx.close().catch(() => {});
+        } catch {
+          // ignore
+        }
+        this.ttsAudioCtx = null;
+        this.ttsAudioDeviceDirty = false;
+      }
       if (!this.ttsAudioCtx) {
         this.ttsAudioCtx = new AudioCtx();
       }
@@ -1082,6 +1115,19 @@ document.addEventListener("alpine:init", () => {
         this.ttsAudioCtx.resume().catch(() => {});
       }
       return this.ttsAudioCtx;
+    },
+
+    resetTtsAudioOutput() {
+      this.stopSpeaking();
+      if (this.ttsAudioCtx) {
+        try {
+          this.ttsAudioCtx.close().catch(() => {});
+        } catch {
+          // ignore
+        }
+        this.ttsAudioCtx = null;
+      }
+      this.ttsAudioDeviceDirty = false;
     },
 
     resolveSupertonicVoiceSlot(msg, gender) {
@@ -1264,7 +1310,10 @@ document.addEventListener("alpine:init", () => {
             nextPromise = this.fetchSupertonicAudioBuffer(ctx, chunks[idx + 1], voice, speed);
           }
           if (ctx.state === "suspended") {
-            await ctx.resume();
+            await Promise.race([
+              ctx.resume().catch(() => {}),
+              new Promise((r) => setTimeout(r, 400)),
+            ]);
           }
           await new Promise((resolve) => {
             const source = ctx.createBufferSource();
@@ -1272,9 +1321,13 @@ document.addEventListener("alpine:init", () => {
             source.playbackRate.value = speed;
             source.connect(ctx.destination);
             this.ttsAudioSource = source;
+            this.ttsAudioResolve = resolve;
             source.onended = () => {
               if (this.ttsAudioSource === source) {
                 this.ttsAudioSource = null;
+              }
+              if (this.ttsAudioResolve === resolve) {
+                this.ttsAudioResolve = null;
               }
               resolve();
             };
