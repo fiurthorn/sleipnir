@@ -88,6 +88,15 @@ document.addEventListener("alpine:init", () => {
     workshopInput: "",
     workshopLoading: false,
     workshopModelId: localStorage.getItem("skaldmate_workshop_model_v1") || "",
+    showWorkshopPrompt: false,
+    workshopDefaultPrompt: "",
+    workshopSystemPrompt: (() => {
+      try {
+        return localStorage.getItem("skaldmate_workshop_prompt_v1");
+      } catch {
+        return null;
+      }
+    })(),
     sessionTitleDraft: "",
     sessionModelIdDraft: "",
     sessionImageModelIdDraft: "",
@@ -249,6 +258,10 @@ document.addEventListener("alpine:init", () => {
       if (cfgRes.ok) {
         const cfg = await cfgRes.json();
         const models = cfg.models || [];
+        this.workshopDefaultPrompt = cfg.defaultWorkshopPrompt || "";
+        if (this.workshopSystemPrompt === null) {
+          this.workshopSystemPrompt = this.workshopDefaultPrompt;
+        }
         this.textModels = models.filter((m) => m.type === "text");
         this.imageModels = models.filter((m) => m.type === "image");
         if (!this.newSessionForm.modelId && this.textModels.length > 0) {
@@ -1726,6 +1739,27 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    toggleWorkshopPrompt() {
+      this.showWorkshopPrompt = !this.showWorkshopPrompt;
+    },
+
+    saveWorkshopPrompt() {
+      try {
+        localStorage.setItem("skaldmate_workshop_prompt_v1", this.workshopSystemPrompt || "");
+      } catch {
+        // ignore
+      }
+    },
+
+    resetWorkshopPrompt() {
+      this.workshopSystemPrompt = this.workshopDefaultPrompt || "";
+      try {
+        localStorage.removeItem("skaldmate_workshop_prompt_v1");
+      } catch {
+        // ignore
+      }
+    },
+
     async sendWorkshop(event) {
       event?.preventDefault?.();
       const text = this.workshopInput.trim();
@@ -1749,6 +1783,7 @@ document.addEventListener("alpine:init", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             modelId: this.workshopModelId || this.activeSession?.modelId || this.newSessionForm.modelId || undefined,
+            customSystemPrompt: typeof this.workshopSystemPrompt === "string" ? this.workshopSystemPrompt : undefined,
             context: {
               activeSessionId: this.activeSession?.id || undefined,
               activeSessionTitle: this.activeSession?.title || undefined,

@@ -257,15 +257,22 @@ export const AgentPage = () => {
               </template>
             </div>
 
-            <form x-on:submit="sendChat" class="p-3 border-t border-base-content/10 flex gap-2">
-              <input
-                type="text"
-                class="input input-bordered input-sm flex-1"
-                placeholder="Nachricht an Agentmate (mit ScanMate & NoteMate MCP)..."
+            <form x-on:submit="sendChat" class="p-3 border-t border-base-content/10 flex items-end gap-2">
+              <textarea
+                x-ref="chatInput"
                 x-model="chatInput"
+                x-on:keydown="onChatKeydown($event)"
+                x-on:input="autoResizeChatInput($event.target)"
+                rows={1}
+                class="textarea textarea-bordered flex-1 min-h-[52px] max-h-36 resize-none focus:outline-primary leading-snug"
+                placeholder="Nachricht an Agentmate (Enter = Senden, Shift+Enter = Umbruch)..."
                 x-bind:disabled="chatLoading"
               />
-              <button type="submit" class="btn btn-primary btn-sm" x-bind:disabled="chatLoading">
+              <button
+                type="submit"
+                class="btn btn-primary px-5 shadow-sm"
+                x-bind:disabled="chatLoading || !chatInput.trim()"
+              >
                 <span x-show="chatLoading" class="loading loading-spinner loading-xs" style="display: none;" />
                 <span>Senden</span>
               </button>

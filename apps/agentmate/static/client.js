@@ -180,6 +180,21 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    onChatKeydown(event) {
+      if (event && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        if (typeof event.preventDefault === "function") {
+          event.preventDefault();
+        }
+        this.sendChat();
+      }
+    },
+
+    autoResizeChatInput(el) {
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 144) + "px";
+    },
+
     async sendChat(event) {
       if (event && typeof event.preventDefault === "function") {
         event.preventDefault();
@@ -189,6 +204,9 @@ document.addEventListener("alpine:init", () => {
 
       this.chatMessages.push({ role: "user", content: text });
       this.chatInput = "";
+      if (this.$refs && this.$refs.chatInput) {
+        this.$refs.chatInput.style.height = "auto";
+      }
       this.chatLoading = true;
 
       try {

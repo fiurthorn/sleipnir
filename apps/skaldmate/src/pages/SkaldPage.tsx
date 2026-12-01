@@ -2147,6 +2147,15 @@ export const SkaldPage = () => {
                 <p class="text-[11px] opacity-60">Neutraler Assistent für Charaktere, Orte &amp; Ideen</p>
               </div>
               <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  x-bind:class="showWorkshopPrompt ? 'btn-active' : ''"
+                  x-on:click="toggleWorkshopPrompt"
+                  title="Eigenen Tonalitäts-/System-Prompt bearbeiten"
+                >
+                  ⚙ Prompt
+                </button>
                 <button type="button" class="btn btn-ghost btn-xs" x-on:click="clearWorkshop" title="Chat leeren">🗑</button>
                 <button type="button" class="btn btn-ghost btn-xs" x-on:click="toggleWorkshop">✕</button>
               </div>
@@ -2160,6 +2169,21 @@ export const SkaldPage = () => {
                 <option x-bind:value="m.id" x-text="'Modell: ' + m.name + ' · ' + m.providerName" />
               </template>
             </select>
+            <div x-show="showWorkshopPrompt" class="bg-base-100 border border-base-content/10 rounded-lg p-2 space-y-1.5" style="display: none;">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-semibold opacity-80">Eigener Werkstatt-System-Prompt</span>
+                <button type="button" class="btn btn-ghost btn-xs text-[10px]" x-on:click="resetWorkshopPrompt" title="Auf Standard zurücksetzen">
+                  ↺ Standard
+                </button>
+              </div>
+              <textarea
+                class="textarea textarea-bordered textarea-xs w-full text-xs leading-snug font-mono"
+                rows={5}
+                x-model="workshopSystemPrompt"
+                x-on:input="saveWorkshopPrompt"
+                placeholder="Tonalitäts- und Stilvorgaben für die Werkstatt..."
+              />
+            </div>
           </div>
 
           <div id="skald-workshop-thread" class="flex-1 overflow-y-auto p-3 space-y-3">

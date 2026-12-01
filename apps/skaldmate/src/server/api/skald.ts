@@ -11,7 +11,13 @@ import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { createSkaldmateWorkshopTools, SKALD_MUTATING_TOOL_NAMES } from "../mcp.ts";
 import { getAvailableModels } from "../services/config.ts";
-import { buildSessionPromptPreview, initializeSceneSession, resolveTextModel, runStoryTurn } from "../services/director.ts";
+import {
+  buildSessionPromptPreview,
+  DEFAULT_TONE_AND_WORLD_PROMPT,
+  initializeSceneSession,
+  resolveTextModel,
+  runStoryTurn,
+} from "../services/director.ts";
 import { expandMacros } from "../services/macros.ts";
 import {
   computeTtsCacheHash,
@@ -62,7 +68,10 @@ import {
 export const skaldApi = new Hono();
 
 skaldApi.get("/config", (c) => {
-  return c.json({ models: getAvailableModels() });
+  return c.json({
+    models: getAvailableModels(),
+    defaultWorkshopPrompt: DEFAULT_TONE_AND_WORLD_PROMPT,
+  });
 });
 
 // Personas
@@ -904,6 +913,7 @@ skaldApi.post("/sessions/:id/scene-image", async (c) => {
 // Neutral Workshop Chat (right-side drawer with context-aware MCP tools)
 const workshopBody = z.object({
   modelId: z.string().optional(),
+  customSystemPrompt: z.string().max(4000).optional(),
   context: z.object({
     activeSessionId: z.string().optional(),
     activeSessionTitle: z.string().optional(),
@@ -937,8 +947,11 @@ skaldApi.post("/workshop", async (c) => {
         : "Kein aktiver Chat geöffnet.",
     ].filter(Boolean).join(" | ");
 
+    const toneGuidance = parsed.data.customSystemPrompt !== undefined ? parsed.data.customSystemPrompt.trim() : DEFAULT_TONE_AND_WORLD_PROMPT;
+
     const systemPrompt = [
       "Du bist der kontextsensitive Werkstatt-Assistent (Agent-Engine) in Skaldmate.",
+      toneGuidance,
       "Du hast direkten Zugriff auf die Skaldmate-MCP-Tools (skaldmate_list_*, skaldmate_get_*, skaldmate_save_*, skaldmate_update_session, skaldmate_delete_*), um bestehende Charaktere, Spielleiter, Personas, Orte, Szenen-Vorlagen und aktive Sessions/Chats auszulesen und auf Wunsch direkt neu anzulegen oder zu aktualisieren. (Für laufende Chats nutze skaldmate_update_session, für Szenen-Vorlagen skaldmate_save_scene.)",
       "WICHTIG (Tool-Nutzung): Wenn du Informationen nachschlagen oder etwas anlegen/ändern/löschen sollst, MUSST du zwingend die bereitgestellten Tools als echten Funktionsaufruf (tool_calls) ausführen – beschreibe Aktionen niemals nur als Text oder JSON-Block. Behaupte NIEMALS, du hättest etwas gespeichert, geändert oder gelöscht, wenn du nicht tatsächlich das passende skaldmate_save_*, skaldmate_update_session oder skaldmate_delete_*-Tool in diesem Zug aufgerufen hast.",
       [

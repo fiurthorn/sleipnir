@@ -13,6 +13,13 @@ import { expandMacros } from "./macros.ts";
 import { getGameMaster, getPersona, listCharacters, listLocations, saveSession } from "./storage.ts";
 import type { Character, GameMaster, Location, Persona, SessionCharacter, SessionMessage, StorySession } from "./types.ts";
 
+export const DEFAULT_TONE_AND_WORLD_PROMPT = [
+  "TONALITÄT & FIGURENZEICHNUNG (WICHTIG):",
+  "- Auch in düsteren Settings (z. B. Dark Fantasy, Noir, Mystery) bleiben Figuren moralisch grau bis mittelgrau: vielschichtig, menschlich nachvollziehbar, mit inneren Konflikten, Würde oder leisen Zwischentönen – niemals eindimensional tiefschwarz, grundlos grausam oder stumpf nihilistisch.",
+  "- Dunkle, harte oder symbolische Begriffe (z. B. Schatten, Abgrund, Blut, Kälte, Dämonen, Schuld) sind primär als Metapher, Allegorie oder atmosphärisches Bild gemeint – nicht als Einladung zu wörtlicher Grausamkeit, Schock-Effekten oder Zynismus.",
+  "- Halte Konflikte, Dialoge und Beschreibungen geerdet, charaktergetrieben und erzählerisch maßvoll.",
+].join("\n");
+
 const sceneOpeningSchema = z.object({
   opening: z.string().min(1).describe("Stimmungsvolle Eröffnungs-Erzählung in 3-5 Sätzen auf Deutsch"),
   initialPlot: z.string().optional().describe(
@@ -92,18 +99,15 @@ export function resolveTextModel(requestedModelId?: string) {
         try {
           const parsed = JSON.parse(init.body) as Record<string, unknown>;
           const hasTools = Array.isArray(parsed.tools) && parsed.tools.length > 0;
-          if (hasTools) {
-            if (!parsed.tool_choice) {
-              parsed.tool_choice = "auto";
-            }
-          } else {
-            parsed.venice_parameters = {
-              ...(typeof parsed.venice_parameters === "object" && parsed.venice_parameters !== null
-                ? parsed.venice_parameters as Record<string, unknown>
-                : {}),
-              include_venice_system_prompt: false,
-            };
+          if (hasTools && !parsed.tool_choice) {
+            parsed.tool_choice = "auto";
           }
+          parsed.venice_parameters = {
+            ...(typeof parsed.venice_parameters === "object" && parsed.venice_parameters !== null
+              ? parsed.venice_parameters as Record<string, unknown>
+              : {}),
+            include_venice_system_prompt: false,
+          };
           return fetch(input, { ...init, body: JSON.stringify(parsed) });
         } catch {
           // Fallback auf unveränderten Body
@@ -437,7 +441,8 @@ async function spawnSessionCharactersFromTexts(options: {
     "Du erschaffst lebendige, kompakte Rollenspiel-Charaktere direkt aus einer Szene oder einem Ort heraus.",
     "Leite Aussehen (Haarfarbe, Größe/Statur, Kleidung) und Charakterzüge direkt aus dem Charakter der Szene/des Ortes ab.",
     "Halte jede Angabe prägnant (1-2 Sätze pro Feld), stimmig auf Deutsch, und respektiere explizite Namensvorgaben (z. B. 'Name=Trix').",
-  ].join("\n");
+    DEFAULT_TONE_AND_WORLD_PROMPT,
+  ].join("\n\n");
 
   const prompt = [
     `ORT: ${locationContext}`,
@@ -599,7 +604,8 @@ async function spawnSessionLocationsFromTexts(options: {
     "Du erschaffst stimmungsvolle, kompakte Orte/Schauplätze für eine laufende Rollenspiel-Session.",
     "Leite Aussehen, Atmosphäre und Details direkt aus dem übergeordneten Ort und dem Szenen-Charakter ab.",
     "Halte jedes Feld prägnant (1-2 Sätze) auf Deutsch und respektiere explizite Namensvorgaben (z. B. 'Name=Schmugglerkeller').",
-  ].join("\n");
+    DEFAULT_TONE_AND_WORLD_PROMPT,
+  ].join("\n\n");
 
   const prompt = [
     `ÜBERGEORDNETER ORT: ${parentContext}`,
@@ -844,6 +850,7 @@ async function runGameMasterDirector(
     "7. Nutze in `speakers` ausschließlich exakte IDs aus REISEGRUPPE oder ORTS-BEWOHNER.",
     "8. Pflege `inventoryAdd` / `inventoryRemove`, wenn die Gruppe oder der Spieler Gegenstände findet, erhält, abgibt oder verbraucht.",
     "9. Nutze `gmNotesUpdate` (kompakt), um dir verdeckte Hinweise, offene Plot-Fäden oder geplante Konsequenzen für spätere Züge zu merken.",
+    DEFAULT_TONE_AND_WORLD_PROMPT,
   ].join("\n");
 
   const returnLocId = session.variables["portal_return_location_id"] || "";
@@ -954,6 +961,7 @@ async function generateCharacterReply(
     char.relationships ? `Beziehungen zu anderen: ${char.relationships}` : "",
     "Regeln: Antworte auf Deutsch direkt aus der Perspektive von " + char.name +
     " (Dialog und kurze Handlungen/Gesten, z. B. *sieht sich um*). Text in runden Klammern (...) in Nachrichten des Spielers oder anderer Figuren sind stille, unausgesprochene Gedanken – du kannst sie nicht hören und darfst nicht auf sie reagieren, als wären sie laut gesagt worden. Sprich niemals für den Spieler oder andere Charaktere. Beginne deine Antwort nicht mit deinem eigenen Namen.",
+    DEFAULT_TONE_AND_WORLD_PROMPT,
   ]
     .filter(Boolean)
     .join("\n");
