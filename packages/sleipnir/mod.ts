@@ -11,6 +11,7 @@ export * from "./src/assets.ts";
 export * from "./src/assets/icon.ts";
 export * from "./src/components/Alerts.tsx";
 export * from "./src/components/MateSwitcher.tsx";
+export * from "./src/components/ModelSelect.tsx";
 export * from "./src/components/ThemeToggle.tsx";
 export * from "./src/cors.ts";
 export * from "./src/hsts.ts";

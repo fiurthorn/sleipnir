@@ -126,6 +126,10 @@ function resolveTextModel(modelId?: string) {
     name: selectedProvider.id,
     baseURL: selectedProvider.baseUrl,
     apiKey: selectedProvider.apiKey,
+    headers: {
+      "HTTP-Referer": "https://sleipnir.local",
+      "X-Title": "Sleipnir Schattenbild",
+    },
   });
   return client.chatModel(selectedModelName);
 }

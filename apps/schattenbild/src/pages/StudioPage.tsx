@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import { MateSwitcher, ThemeToggle } from "@sleipnir/core";
+import { MateSwitcher, ModelSelect, ThemeToggle } from "@sleipnir/core";
 
 export const StudioPage = () => {
   return (
@@ -310,15 +310,14 @@ export const StudioPage = () => {
               <div class="px-3 py-2 bg-base-100 border-b border-base-content/10 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
                 <span class="font-semibold" x-text="rightTab === 'lektor' ? '✒️ Lektorat &amp; Regie' : '🧠 Story- &amp; Plot-Werkstatt'" />
                 <div class="flex items-center gap-1.5 flex-wrap">
-                  <select
+                  <ModelSelect
+                    groupsExpr="modelGroups"
+                    xBindValue="activeAiModelId"
+                    xOnChange="setAiModel($event.target.value)"
+                    selectedExpr="m.id === activeAiModelId"
                     class="select select-xs select-bordered font-mono max-w-52"
-                    x-bind:value="activeAiModelId"
-                    x-on:change="setAiModel($event.target.value)"
-                  >
-                    <template x-for="m in models" x-bind:key="m.id">
-                      <option x-bind:value="m.id" x-bind:selected="m.id === activeAiModelId" x-text="m.name" />
-                    </template>
-                  </select>
+                    ariaLabel="KI-Modell auswählen"
+                  />
                   <button type="button" class="btn btn-xs btn-ghost" x-on:click="clearAiChat">Leeren</button>
                 </div>
               </div>

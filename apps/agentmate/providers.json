@@ -11,12 +11,64 @@
           "name": "Gemma 4 31B"
         },
         {
+          "id": "google/gemma-4-26b-a4b-it",
+          "name": "Gemma 4 26B/4B"
+        },
+        {
           "id": "google/gemini-2.5-flash",
           "name": "Gemini 2.5 Flash"
         },
         {
           "id": "openai/gpt-4.1-mini",
           "name": "GPT-4.1 Mini"
+        },
+        {
+          "id": "deepseek/deepseek-v4-flash",
+          "name": "DeepSeek V4 Flash"
+        },
+        {
+          "id": "x-ai/grok-4.20",
+          "name": "Grok 4.20"
+        },
+        {
+          "id": "cognitivecomputations/dolphin-mistral-24b-venice-edition",
+          "name": "Dolphin Mistral 24B (Venice)"
+        }
+      ]
+    },
+    {
+      "id": "venice",
+      "name": "Venice AI",
+      "baseUrl": "https://api.venice.ai/api/v1",
+      "apiKey": "{{VENICE_API_KEY}}",
+      "models": [
+        {
+          "id": "glm-5-3-flash-uncensored",
+          "name": "GLM 5.3 Flash (uncensored)"
+        },
+        {
+          "id": "gemma-4-uncensored",
+          "name": "Gemma 4 (uncensored)"
+        },
+        {
+          "id": "google-gemma-4-26b-a4b-it",
+          "name": "Gemma 4 26B/4B"
+        },
+        {
+          "id": "google-gemma-4-31b-it",
+          "name": "Gemma 4 31B"
+        },
+        {
+          "id": "google-gemma-3-27b-it",
+          "name": "Gemma 3 27B"
+        },
+        {
+          "id": "venice-uncensored-1-2",
+          "name": "Venice Uncensored 1.2"
+        },
+        {
+          "id": "venice-uncensored-role-play",
+          "name": "Venice Uncensored Role Play"
         }
       ]
     }

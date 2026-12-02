@@ -44,6 +44,26 @@ document.addEventListener("alpine:init", () => {
 
     textModels: [],
     imageModels: [],
+
+    groupModelsByProvider(models) {
+      const groups = new Map();
+      for (const m of models || []) {
+        const key = m.provider || "default";
+        if (!groups.has(key)) {
+          groups.set(key, { id: key, label: m.providerName || key, models: [] });
+        }
+        groups.get(key).models.push(m);
+      }
+      return Array.from(groups.values());
+    },
+
+    get textModelGroups() {
+      return this.groupModelsByProvider(this.textModels);
+    },
+
+    get imageModelGroups() {
+      return this.groupModelsByProvider(this.imageModels);
+    },
     personas: [],
     characters: [],
     locations: [],

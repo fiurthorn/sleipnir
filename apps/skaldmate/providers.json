@@ -45,6 +45,10 @@
       "apiKey": "{{VENICE_API_KEY}}",
       "textModels": [
         {
+          "id": "glm-5-3-flash-uncensored",
+          "name": "GLM 5.3 Flash (uncensored)"
+        },
+        {
           "id": "gemma-4-uncensored",
           "name": "Gemma 4 (uncensored)"
         },

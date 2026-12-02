@@ -107,6 +107,18 @@ document.addEventListener("alpine:init", () => {
       return this.rightTab === "lektor" ? "lektor" : "workshop";
     },
 
+    get modelGroups() {
+      const groups = new Map();
+      for (const m of this.models || []) {
+        const key = m.provider || "default";
+        if (!groups.has(key)) {
+          groups.set(key, { id: key, label: m.providerName || key, models: [] });
+        }
+        groups.get(key).models.push(m);
+      }
+      return Array.from(groups.values());
+    },
+
     get editorLineNumbers() {
       const count = String(this.rawMarkdown || "").split("\n").length;
       const lines = [];

@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import { MateSwitcher, ThemeToggle } from "@sleipnir/core";
+import { MateSwitcher, ModelSelect, ThemeToggle } from "@sleipnir/core";
 
 export const ChatPage = () => {
   return (
@@ -172,18 +172,12 @@ export const ChatPage = () => {
 
             <div class="flex items-center gap-3">
               {/* Model Selector */}
-              <select
+              <ModelSelect
+                groupsExpr="modelGroups"
+                xModel="activeModel"
                 class="select select-bordered select-sm max-w-xs font-mono text-xs"
-                x-model="activeModel"
-              >
-                <template x-for="group in modelGroups" x-bind:key="group.id">
-                  <optgroup x-bind:label="group.label">
-                    <template x-for="m in group.models" x-bind:key="m.id">
-                      <option x-bind:value="m.id" x-text="m.name"></option>
-                    </template>
-                  </optgroup>
-                </template>
-              </select>
+                ariaLabel="Modell auswählen"
+              />
 
               <button
                 type="button"

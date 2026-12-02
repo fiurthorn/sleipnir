@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import { LOGO_WORDMARK, LOGO_WORDMARK_LIGHT, MateSwitcher, ThemeToggle } from "@sleipnir/core";
+import { LOGO_WORDMARK, LOGO_WORDMARK_LIGHT, MateSwitcher, ModelSelect, ThemeToggle } from "@sleipnir/core";
 
 export const AgentPage = () => {
   return (
@@ -39,15 +39,12 @@ export const AgentPage = () => {
               />
             </template>
 
-            <select
+            <ModelSelect
+              groupsExpr="modelGroups"
+              xModel="selectedModel"
               class="select select-sm select-bordered bg-base-100 font-mono text-xs"
-              x-model="selectedModel"
-              aria-label="Modell auswählen"
-            >
-              <template x-for="m in models" x-bind:key="m.id">
-                <option x-bind:value="m.id" x-text="m.name + ' · ' + m.providerName" />
-              </template>
-            </select>
+              ariaLabel="Modell auswählen"
+            />
 
             <button
               type="button"

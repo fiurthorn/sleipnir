@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import { LOGO_WORDMARK, LOGO_WORDMARK_LIGHT, MateSwitcher, ThemeToggle } from "@sleipnir/core";
+import { LOGO_WORDMARK, LOGO_WORDMARK_LIGHT, MateSwitcher, ModelSelect, ThemeToggle } from "@sleipnir/core";
 
 export const SkaldPage = () => {
   return (
@@ -897,12 +897,11 @@ export const SkaldPage = () => {
                     </label>
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Eigenes Modell (optional)</span>
-                      <select class="select select-sm select-bordered font-mono text-xs w-full" x-model="charForm.modelId">
-                        <option value="">(Szenen-Standardmodell verwenden)</option>
-                        <template x-for="m in textModels" x-bind:key="m.id">
-                          <option x-bind:value="m.id" x-text="m.name + ' · ' + m.providerName" />
-                        </template>
-                      </select>
+                      <ModelSelect
+                        groupsExpr="textModelGroups"
+                        xModel="charForm.modelId"
+                        emptyLabel="(Szenen-Standardmodell verwenden)"
+                      />
                     </label>
                     <div class="flex justify-end gap-2 pt-2">
                       <button x-show="charForm.id" type="button" class="btn btn-xs btn-error btn-outline mr-auto" x-on:click="deleteCharacterForm">
@@ -1301,12 +1300,11 @@ export const SkaldPage = () => {
                     </label>
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Eigenes Modell (optional)</span>
-                      <select class="select select-sm select-bordered font-mono text-xs w-full" x-model="gmForm.modelId">
-                        <option value="">(Szenen-Standardmodell verwenden)</option>
-                        <template x-for="m in textModels" x-bind:key="m.id">
-                          <option x-bind:value="m.id" x-text="m.name + ' · ' + m.providerName" />
-                        </template>
-                      </select>
+                      <ModelSelect
+                        groupsExpr="textModelGroups"
+                        xModel="gmForm.modelId"
+                        emptyLabel="(Szenen-Standardmodell verwenden)"
+                      />
                     </label>
                     <label class="label cursor-pointer justify-start gap-2.5 py-1">
                       <input type="checkbox" class="checkbox checkbox-sm checkbox-primary" x-model="gmForm.allowExtras" />
@@ -1401,21 +1399,19 @@ export const SkaldPage = () => {
                       </label>
                       <label class="flex flex-col gap-1 w-full">
                         <span class="label-text text-xs mb-1">Text-Modell</span>
-                        <select class="select select-sm select-bordered font-mono text-xs w-full" x-model="sceneForm.modelId">
-                          <option value="">(Standard)</option>
-                          <template x-for="m in textModels" x-bind:key="m.id">
-                            <option x-bind:value="m.id" x-text="m.name + ' · ' + m.providerName" />
-                          </template>
-                        </select>
+                        <ModelSelect
+                          groupsExpr="textModelGroups"
+                          xModel="sceneForm.modelId"
+                          emptyLabel="(Standard)"
+                        />
                       </label>
                       <label class="flex flex-col gap-1 w-full">
                         <span class="label-text text-xs mb-1">Bild-Modell</span>
-                        <select class="select select-sm select-bordered font-mono text-xs w-full" x-model="sceneForm.imageModelId">
-                          <option value="">(Standard)</option>
-                          <template x-for="m in imageModels" x-bind:key="m.id">
-                            <option x-bind:value="m.id" x-text="m.name + ' · ' + m.providerName" />
-                          </template>
-                        </select>
+                        <ModelSelect
+                          groupsExpr="imageModelGroups"
+                          xModel="sceneForm.imageModelId"
+                          emptyLabel="(Standard)"
+                        />
                       </label>
                     </div>
                     <label class="flex flex-col gap-1 w-full">
@@ -1575,20 +1571,18 @@ export const SkaldPage = () => {
 
                   <label class="flex flex-col gap-1 w-full">
                     <span class="label-text text-xs mb-1">Text-Modell</span>
-                    <select class="select select-sm select-bordered font-mono text-xs w-full" x-model="newSessionForm.modelId">
-                      <template x-for="m in textModels" x-bind:key="m.id">
-                        <option x-bind:value="m.id" x-text="m.name + ' · ' + m.providerName" />
-                      </template>
-                    </select>
+                    <ModelSelect
+                      groupsExpr="textModelGroups"
+                      xModel="newSessionForm.modelId"
+                    />
                   </label>
 
                   <label class="flex flex-col gap-1 w-full">
                     <span class="label-text text-xs mb-1">Bild-Modell</span>
-                    <select class="select select-sm select-bordered font-mono text-xs w-full" x-model="newSessionForm.imageModelId">
-                      <template x-for="m in imageModels" x-bind:key="m.id">
-                        <option x-bind:value="m.id" x-text="m.name + ' · ' + m.providerName" />
-                      </template>
-                    </select>
+                    <ModelSelect
+                      groupsExpr="imageModelGroups"
+                      xModel="newSessionForm.imageModelId"
+                    />
                   </label>
                 </div>
 
@@ -1785,24 +1779,21 @@ export const SkaldPage = () => {
                 </label>
                 <label class="flex flex-col gap-1 w-full">
                   <span class="text-xs sm:text-[11px] font-semibold opacity-70">Text-Modell</span>
-                  <select class="select select-sm sm:select-xs select-bordered font-mono w-full text-sm sm:text-xs" x-model="sessionModelIdDraft">
-                    <option value="">(Standard)</option>
-                    <template x-for="m in textModels" x-bind:key="m.id">
-                      <option x-bind:value="m.id" x-text="m.name + ' · ' + m.providerName" />
-                    </template>
-                  </select>
+                  <ModelSelect
+                    groupsExpr="textModelGroups"
+                    xModel="sessionModelIdDraft"
+                    emptyLabel="(Standard)"
+                    class="select select-sm sm:select-xs select-bordered font-mono w-full text-sm sm:text-xs"
+                  />
                 </label>
                 <label class="flex flex-col gap-1 w-full">
                   <span class="text-xs sm:text-[11px] font-semibold opacity-70">Bild-Modell</span>
-                  <select
+                  <ModelSelect
+                    groupsExpr="imageModelGroups"
+                    xModel="sessionImageModelIdDraft"
+                    emptyLabel="(Standard)"
                     class="select select-sm sm:select-xs select-bordered font-mono w-full text-sm sm:text-xs"
-                    x-model="sessionImageModelIdDraft"
-                  >
-                    <option value="">(Standard)</option>
-                    <template x-for="m in imageModels" x-bind:key="m.id">
-                      <option x-bind:value="m.id" x-text="m.name + ' · ' + m.providerName" />
-                    </template>
-                  </select>
+                  />
                 </label>
               </div>
               <div
@@ -2230,15 +2221,12 @@ export const SkaldPage = () => {
                 <button type="button" class="btn btn-ghost btn-xs" x-on:click="toggleWorkshop">✕</button>
               </div>
             </div>
-            <select
+            <ModelSelect
+              groupsExpr="textModelGroups"
+              xModel="workshopModelId"
               class="select select-xs select-bordered font-mono w-full bg-base-100"
-              x-model="workshopModelId"
-              aria-label="Werkstatt-Modell"
-            >
-              <template x-for="m in textModels" x-bind:key="m.id">
-                <option x-bind:value="m.id" x-text="'Modell: ' + m.name + ' · ' + m.providerName" />
-              </template>
-            </select>
+              ariaLabel="Werkstatt-Modell"
+            />
             <div x-show="showWorkshopPrompt" class="bg-base-100 border border-base-content/10 rounded-lg p-2 space-y-1.5" style="display: none;">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-[11px] font-semibold opacity-80">Eigener Werkstatt-System-Prompt</span>

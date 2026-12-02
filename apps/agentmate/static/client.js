@@ -68,6 +68,18 @@ document.addEventListener("alpine:init", () => {
         }
       },
 
+      get modelGroups() {
+        const groups = new Map();
+        for (const m of this.models || []) {
+          const key = m.provider || "default";
+          if (!groups.has(key)) {
+            groups.set(key, { id: key, label: m.providerName || key, models: [] });
+          }
+          groups.get(key).models.push(m);
+        }
+        return Array.from(groups.values());
+      },
+
       setTabTriage() {
         this.tab = "triage";
       },
