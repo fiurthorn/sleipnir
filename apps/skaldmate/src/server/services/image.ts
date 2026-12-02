@@ -30,6 +30,12 @@ function decodeDataUrl(dataUrl: string): { bytes: Uint8Array; ext: string } {
   return { bytes, ext };
 }
 
+export async function saveDataUrlAsAsset(dataUrl: string, prefix: string): Promise<string> {
+  const { bytes, ext } = decodeDataUrl(dataUrl);
+  const fileName = `${prefix}-${crypto.randomUUID().slice(0, 8)}.${ext}`;
+  return await saveAssetBytes(fileName, bytes);
+}
+
 function findImageProvider(
   providers: ResolvedProvider[],
   requestedModel?: string,

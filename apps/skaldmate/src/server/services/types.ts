@@ -30,6 +30,7 @@ export const characterSchema = z.object({
   role: z.string().default(""),
   clan: z.string().default(""),
   tags: z.array(z.string()).default([]),
+  inventory: z.array(z.string()).default([]),
   appearance: z.string().default(""),
   personality: z.string().default(""),
   goals: z.string().default(""),
@@ -138,6 +139,7 @@ export const sceneTemplateSchema = z.object({
   allowExtras: z.boolean().optional(),
   openingMessage: z.string().default(""),
   sceneState: z.string().default(""),
+  inventory: z.array(z.string()).default([]),
   gmNotes: z.string().default(""),
   updatedAt: z.string(),
 });

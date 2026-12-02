@@ -333,11 +333,12 @@ export async function saveCharacter(
   input:
     & Omit<
       Character,
-      "updatedAt" | "clan" | "tags" | "greeting" | "exampleDialogue" | "relationships" | "portraitPrompt" | "voiceGender"
+      "updatedAt" | "clan" | "tags" | "inventory" | "greeting" | "exampleDialogue" | "relationships" | "portraitPrompt" | "voiceGender"
     >
     & {
       clan?: string;
       tags?: string[];
+      inventory?: string[];
       greeting?: string;
       exampleDialogue?: string;
       relationships?: string;
@@ -467,7 +468,7 @@ export async function getScene(id: string): Promise<SceneTemplate | null> {
 }
 
 export async function saveScene(
-  input: Omit<SceneTemplate, "updatedAt"> & { updatedAt?: string },
+  input: Omit<SceneTemplate, "updatedAt" | "inventory"> & { inventory?: string[]; updatedAt?: string },
 ): Promise<SceneTemplate> {
   await initSkaldStorage();
   const id = sanitizeId(input.id) || slugifyName(input.title, "scene");

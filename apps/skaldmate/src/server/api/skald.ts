@@ -165,6 +165,7 @@ const characterBody = z.object({
   role: z.string().default(""),
   clan: z.string().default(""),
   tags: z.array(z.string()).optional().default([]),
+  inventory: z.array(z.string()).optional().default([]),
   appearance: z.string().default(""),
   personality: z.string().default(""),
   goals: z.string().default(""),
@@ -416,6 +417,7 @@ const sceneBody = z.object({
   allowExtras: z.boolean().nullable().optional(),
   openingMessage: z.string().default(""),
   sceneState: z.string().default(""),
+  inventory: z.array(z.string()).optional().default([]),
   gmNotes: z.string().default(""),
 });
 
@@ -458,7 +460,7 @@ skaldApi.post("/scenes/:id/start", async (c) => {
     imageModelId: scene.imageModelId,
     allowExtras: scene.allowExtras,
     sceneState: scene.sceneState || loc?.defaultSceneState || "",
-    inventory: [],
+    inventory: Array.isArray(scene.inventory) ? [...scene.inventory] : [],
     variables,
     gmNotes: scene.gmNotes || "",
     resolvedContext: "",
@@ -911,6 +913,14 @@ skaldApi.post("/sessions/:id/scene-image", async (c) => {
 });
 
 // Neutral Workshop Chat (right-side drawer with context-aware MCP tools)
+const workshopImageSchema = z
+  .string()
+  .max(15_000_000, "Bild ist zu groß")
+  .refine(
+    (val) => /^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(val),
+    "Ungültiges Bildformat (erwartet base64 Data-URL)",
+  );
+
 const workshopBody = z.object({
   modelId: z.string().optional(),
   customSystemPrompt: z.string().max(4000).optional(),
@@ -924,8 +934,12 @@ const workshopBody = z.object({
   messages: z.array(
     z.object({
       role: z.enum(["user", "assistant"]),
-      content: z.string().min(1),
-    }),
+      content: z.string(),
+      image: workshopImageSchema.optional(),
+    }).refine(
+      (m) => m.content.trim().length > 0 || Boolean(m.image),
+      "Nachricht darf nicht leer sein",
+    ),
   ).min(1),
 });
 
@@ -935,7 +949,14 @@ skaldApi.post("/workshop", async (c) => {
 
   try {
     const model = resolveTextModel(parsed.data.modelId);
-    const tools = createSkaldmateWorkshopTools();
+    let latestUploadedImage: string | undefined;
+    for (let i = parsed.data.messages.length - 1; i >= 0; i--) {
+      if (parsed.data.messages[i].role === "user" && parsed.data.messages[i].image) {
+        latestUploadedImage = parsed.data.messages[i].image;
+        break;
+      }
+    }
+    const tools = createSkaldmateWorkshopTools({ latestUploadedImage });
     const ctx = parsed.data.context;
     const contextHint = [
       ctx?.viewMode ? `Aktuelle Ansicht: ${ctx.viewMode}` : "",
@@ -962,8 +983,25 @@ skaldApi.post("/workshop", async (c) => {
         "- Szenen-Vorlage (skaldmate_save_scene) vs. laufender Chat (skaldmate_update_session): Vorlagen sind wiederverwendbare Start-Setups (`allowExtras`: true/false/null=wie SL). Laufende Chats (Besetzung `characterIds`, `locationId`, `gameMasterId`, `sceneState`, `gmNotes`, `inventory`) änderst du mit `skaldmate_update_session`.",
       ].join("\n"),
       `Aktueller UI-Kontext: ${contextHint}`,
+      "Wenn der Nutzer ein Bild im Werkstatt-Chat hochgeladen hat, kannst du es sehen und auf Wunsch mit `skaldmate_assign_uploaded_image` direkt einem Charakter (`character`), einer Persona (`persona`) oder einem Ort (`location`) als Portrait/Bild zuordnen.",
       "Wenn der Nutzer sich auf den aktuellen Chat, vorhandene Figuren/Orte/Szenen bezieht, lies diese zuerst per Tool nach statt zu raten. Für Teil-Updates (z. B. nur Tags ändern) genügt `id` plus die geänderten Felder; bei größeren Aufträgen kannst du mehrere `skaldmate_save_*`-Calls parallel bündeln. Wenn du etwas anlegst oder änderst, bestätige kurz die erzeugte ID und wichtigsten Felder. Unterstützte Makros in Skaldmate: {{random:...}}, {{roll:2d20}}, {{rand:1-10}}, {{time}}, {{var:=wert}}, {{$var}}, {{random_character: Name=..., Rolle/Hinweis}} / {{random_characters: 2-3, Hinweis}} (session-lokale Figuren), {{random_location: Name=..., Beschreibung}} / {{random_locations: 2, Hinweis}} (session-lokale zukünftige Orte) sowie {{sl: ...}} / {{gm: ...}} (geheime Regie-Blöcke nur für den Spielleiter, im Chat ausgeblendet). Antworte präzise auf Deutsch.",
     ].join("\n\n");
+
+    const aiMessages = parsed.data.messages.map((m) => {
+      if (m.role === "user" && m.image) {
+        return {
+          role: "user" as const,
+          content: [
+            { type: "text" as const, text: m.content || "Bitte analysiere dieses Bild." },
+            { type: "image" as const, image: m.image },
+          ],
+        };
+      }
+      return {
+        role: m.role,
+        content: m.content,
+      };
+    });
 
     let result;
     let toolsFallbackNote = "";
@@ -971,7 +1009,7 @@ skaldApi.post("/workshop", async (c) => {
       result = await generateText({
         model,
         system: systemPrompt,
-        messages: parsed.data.messages,
+        messages: aiMessages,
         tools,
         stopWhen: stepCountIs(30),
       });
@@ -985,7 +1023,7 @@ skaldApi.post("/workshop", async (c) => {
       result = await generateText({
         model,
         system: systemPrompt,
-        messages: parsed.data.messages,
+        messages: aiMessages,
       });
       toolsFallbackNote = "\n\n_(Hinweis: Das gewählte Modell unterstützt keine Werkstatt-Tools, daher reine Text-Antwort.)_";
     }

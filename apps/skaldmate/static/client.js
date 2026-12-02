@@ -36,9 +36,11 @@ function modeToAllowExtras(mode) {
 document.addEventListener("alpine:init", () => {
   Alpine.data("skaldmate", () => ({
     mobileMenuOpen: false,
-    sidebarTab: "sessions", // "sessions" | "characters" | "personas" | "locations" | "gamemasters"
-    viewMode: "home", // "home" | "new-session" | "chat" | "editor"
-    editorType: "",
+    sidebarTab: Alpine.$persist("sessions").using(sessionStorage).as("skald_sidebar_tab_v1"), // "sessions" | "characters" | "personas" | "locations" | "gamemasters"
+    viewMode: Alpine.$persist("home").using(sessionStorage).as("skald_view_mode_v1"), // "home" | "new-session" | "chat" | "editor"
+    editorType: Alpine.$persist("").using(sessionStorage).as("skald_editor_type_v1"),
+    persistedSessionId: Alpine.$persist("").using(sessionStorage).as("skald_session_id_v1"),
+    persistedEditorId: Alpine.$persist("").using(sessionStorage).as("skald_editor_id_v1"),
 
     textModels: [],
     imageModels: [],
@@ -83,9 +85,12 @@ document.addEventListener("alpine:init", () => {
     exportAudioLabel: "",
     latestAudioExport: null,
     cloneForm: { title: "", includeHistory: true },
-    showWorkshop: false,
+    showWorkshop: Alpine.$persist(false).using(sessionStorage).as("skald_show_workshop_v1"),
+    workshopWidth: Math.max(300, Math.min(900, Number(localStorage.getItem("skaldmate_workshop_width_v1")) || 384)),
+    workshopResizing: false,
     workshopMessages: loadWorkshopMessages(),
     workshopInput: "",
+    workshopAttachedImage: null,
     workshopLoading: false,
     workshopModelId: localStorage.getItem("skaldmate_workshop_model_v1") || "",
     showWorkshopPrompt: false,
@@ -160,6 +165,8 @@ document.addEventListener("alpine:init", () => {
     },
     selectedCharTag: "",
     charTagInput: "",
+    charInventoryInput: "",
+    sceneInventoryInput: "",
     personaForm: { id: "", name: "", role: "", appearance: "", traits: "", background: "", voiceGender: "", portraitFile: "", isDefault: false },
     locationForm: {
       id: "",
@@ -231,17 +238,78 @@ document.addEventListener("alpine:init", () => {
         });
       }
       await this.loadAll();
-      if (this.sessions.length > 0) {
-        this.activeSession = this.sessions[0];
-        this.sessionTitleDraft = this.activeSession.title || "";
-        this.sessionModelIdDraft = this.activeSession.modelId || "";
-        this.sessionImageModelIdDraft = this.activeSession.imageModelId || "";
-        this.sessionAllowExtrasDraft = allowExtrasToMode(this.activeSession.allowExtras);
-        this.sceneStateDraft = this.activeSession.sceneState || "";
-        this.gmNotesDraft = this.activeSession.gmNotes || "";
-        this.compressedSummaryDraft = this.activeSession.compressedSummary || "";
-        this.viewMode = "chat";
+      this.restorePersistedState();
+      this.$watch("activeSession", (s) => {
+        this.persistedSessionId = s?.id || "";
+      });
+      this.$watch("charForm.id", (id) => {
+        if (this.editorType === "character") this.persistedEditorId = id || "";
+      });
+      this.$watch("personaForm.id", (id) => {
+        if (this.editorType === "persona") this.persistedEditorId = id || "";
+      });
+      this.$watch("locationForm.id", (id) => {
+        if (this.editorType === "location") this.persistedEditorId = id || "";
+      });
+      this.$watch("gmForm.id", (id) => {
+        if (this.editorType === "gamemaster") this.persistedEditorId = id || "";
+      });
+      this.$watch("sceneForm.id", (id) => {
+        if (this.editorType === "scene") this.persistedEditorId = id || "";
+      });
+    },
+
+    restorePersistedState() {
+      const targetSession = this.persistedSessionId
+        ? (this.sessions.find((s) => s.id === this.persistedSessionId) || null)
+        : null;
+
+      if (targetSession) {
+        this.activeSession = targetSession;
+        this.sessionTitleDraft = targetSession.title || "";
+        this.sessionModelIdDraft = targetSession.modelId || "";
+        this.sessionImageModelIdDraft = targetSession.imageModelId || "";
+        this.sessionAllowExtrasDraft = allowExtrasToMode(targetSession.allowExtras);
+        this.sceneStateDraft = targetSession.sceneState || "";
+        this.gmNotesDraft = targetSession.gmNotes || "";
+        this.compressedSummaryDraft = targetSession.compressedSummary || "";
+      } else {
+        this.activeSession = null;
+      }
+
+      if (this.viewMode === "editor" && this.editorType) {
+        const id = this.persistedEditorId;
+        const fakeEvent = (entityId) => ({ currentTarget: { dataset: { id: entityId } } });
+        if (this.editorType === "character") {
+          if (id && this.characters.some((c) => c.id === id)) return this.editCharacterItem(fakeEvent(id));
+          return this.newCharacterForm();
+        }
+        if (this.editorType === "persona") {
+          if (id && this.personas.some((p) => p.id === id)) return this.editPersonaItem(fakeEvent(id));
+          return this.newPersonaForm();
+        }
+        if (this.editorType === "location") {
+          if (id && this.locations.some((l) => l.id === id)) return this.editLocationItem(fakeEvent(id));
+          return this.newLocationForm();
+        }
+        if (this.editorType === "gamemaster") {
+          if (id && this.gameMasters.some((g) => g.id === id)) return this.editGmItem(fakeEvent(id));
+          return this.newGmForm();
+        }
+        if (this.editorType === "scene") {
+          if (id && this.scenes.some((s) => s.id === id)) return this.editSceneItem(fakeEvent(id));
+          return this.newSceneForm();
+        }
+      }
+
+      if (this.viewMode === "new-session") {
+        return;
+      }
+
+      if (this.viewMode === "chat" && targetSession) {
         this.scrollToBottom();
+      } else {
+        this.viewMode = "home";
       }
     },
 
@@ -534,6 +602,55 @@ document.addEventListener("alpine:init", () => {
     removeCharTag(tag) {
       const current = Array.isArray(this.charForm.tags) ? this.charForm.tags : [];
       this.charForm.tags = current.filter((t) => t !== tag);
+    },
+
+    mergeInventoryItems(existing, rawInput) {
+      const parts = String(rawInput || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (parts.length === 0) return Array.isArray(existing) ? existing : [];
+      const next = Array.isArray(existing) ? [...existing] : [];
+      for (const item of parts) {
+        if (!next.some((x) => x.toLowerCase() === item.toLowerCase())) {
+          next.push(item);
+        }
+      }
+      return next;
+    },
+
+    addCharInventoryFromInput() {
+      this.charForm.inventory = this.mergeInventoryItems(this.charForm.inventory, this.charInventoryInput);
+      this.charInventoryInput = "";
+    },
+
+    handleCharInventoryKeydown(event) {
+      if (event.key === "Enter" || event.key === ",") {
+        event.preventDefault();
+        this.addCharInventoryFromInput();
+      }
+    },
+
+    removeCharInventory(item) {
+      const current = Array.isArray(this.charForm.inventory) ? this.charForm.inventory : [];
+      this.charForm.inventory = current.filter((x) => x !== item);
+    },
+
+    addSceneInventoryFromInput() {
+      this.sceneForm.inventory = this.mergeInventoryItems(this.sceneForm.inventory, this.sceneInventoryInput);
+      this.sceneInventoryInput = "";
+    },
+
+    handleSceneInventoryKeydown(event) {
+      if (event.key === "Enter" || event.key === ",") {
+        event.preventDefault();
+        this.addSceneInventoryFromInput();
+      }
+    },
+
+    removeSceneInventory(item) {
+      const current = Array.isArray(this.sceneForm.inventory) ? this.sceneForm.inventory : [];
+      this.sceneForm.inventory = current.filter((x) => x !== item);
     },
 
     openNewSession() {
@@ -1657,6 +1774,49 @@ document.addEventListener("alpine:init", () => {
       this.showHelpModal = false;
     },
 
+    get workshopAsideStyle() {
+      return this.showWorkshop
+        ? `--workshop-width: ${this.workshopWidth}px`
+        : `display: none; --workshop-width: ${this.workshopWidth}px`;
+    },
+
+    startWorkshopResize(event) {
+      if (!event || globalThis.innerWidth < 768) return;
+      event.preventDefault();
+      const startX = event.clientX;
+      const startWidth = this.workshopWidth;
+      this.workshopResizing = true;
+
+      const onMove = (moveEvent) => {
+        const delta = startX - moveEvent.clientX;
+        const maxWidth = Math.min(900, Math.floor(globalThis.innerWidth * 0.7));
+        this.workshopWidth = Math.max(300, Math.min(maxWidth, startWidth + delta));
+      };
+
+      const onUp = () => {
+        this.workshopResizing = false;
+        try {
+          localStorage.setItem("skaldmate_workshop_width_v1", String(this.workshopWidth));
+        } catch {
+          // Ignore storage errors
+        }
+        globalThis.removeEventListener("mousemove", onMove);
+        globalThis.removeEventListener("mouseup", onUp);
+      };
+
+      globalThis.addEventListener("mousemove", onMove);
+      globalThis.addEventListener("mouseup", onUp);
+    },
+
+    resetWorkshopWidth() {
+      this.workshopWidth = 384;
+      try {
+        localStorage.setItem("skaldmate_workshop_width_v1", "384");
+      } catch {
+        // Ignore storage errors
+      }
+    },
+
     toggleWorkshop() {
       this.showWorkshop = !this.showWorkshop;
     },
@@ -1760,23 +1920,108 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    onWorkshopDragOver(event) {
+      if (event && typeof event.preventDefault === "function") {
+        event.preventDefault();
+      }
+    },
+
+    handleWorkshopFileSelect(event) {
+      const file = event?.target?.files?.[0];
+      if (file) this.processWorkshopImageFile(file);
+      if (event?.target) event.target.value = "";
+    },
+
+    handleWorkshopPaste(event) {
+      const items = event?.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith("image/")) {
+          const file = items[i].getAsFile();
+          if (file) {
+            event.preventDefault();
+            this.processWorkshopImageFile(file);
+            return;
+          }
+        }
+      }
+    },
+
+    handleWorkshopDrop(event) {
+      if (event && typeof event.preventDefault === "function") {
+        event.preventDefault();
+      }
+      const file = event?.dataTransfer?.files?.[0];
+      if (file && file.type.startsWith("image/")) {
+        this.processWorkshopImageFile(file);
+      }
+    },
+
+    clearWorkshopAttachedImage() {
+      this.workshopAttachedImage = null;
+    },
+
+    processWorkshopImageFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const MAX_DIM = 1200;
+          let width = img.width;
+          let height = img.height;
+          if (width > MAX_DIM || height > MAX_DIM) {
+            if (width > height) {
+              height = Math.round((height * MAX_DIM) / width);
+              width = MAX_DIM;
+            } else {
+              width = Math.round((width * MAX_DIM) / height);
+              height = MAX_DIM;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          this.workshopAttachedImage = canvas.toDataURL("image/jpeg", 0.82);
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    },
+
     async sendWorkshop(event) {
       event?.preventDefault?.();
       const text = this.workshopInput.trim();
-      if (!text || this.workshopLoading) return;
+      const image = this.workshopAttachedImage;
+      if ((!text && !image) || this.workshopLoading) return;
       if (this.workshopModelId) {
         localStorage.setItem("skaldmate_workshop_model_v1", this.workshopModelId);
       }
-      this.workshopMessages = [...this.workshopMessages, { role: "user", content: text }];
+      this.workshopMessages = [...this.workshopMessages, {
+        role: "user",
+        content: text || "Bitte analysiere dieses Bild.",
+        image: image || undefined,
+      }];
       this.persistWorkshopMessages();
       this.workshopInput = "";
+      this.workshopAttachedImage = null;
       const wsInputEl = document.getElementById("skald-workshop-input");
       if (wsInputEl) wsInputEl.style.height = "auto";
       this.workshopLoading = true;
       try {
-        const payloadMessages = this.workshopMessages.map((m) => ({
+        const recent = this.workshopMessages.slice(-20);
+        let latestImgIdx = -1;
+        for (let i = recent.length - 1; i >= 0; i--) {
+          if (recent[i].image) {
+            latestImgIdx = i;
+            break;
+          }
+        }
+        const payloadMessages = recent.map((m, idx) => ({
           role: m.role,
           content: m.content,
+          image: idx === latestImgIdx ? m.image : undefined,
         }));
         const res = await fetch("./api/workshop", {
           method: "POST",
@@ -1937,6 +2182,7 @@ document.addEventListener("alpine:init", () => {
         role: "",
         clan: "",
         tags: [],
+        inventory: [],
         appearance: "",
         personality: "",
         goals: "",
@@ -1962,6 +2208,7 @@ document.addEventListener("alpine:init", () => {
         ...c,
         clan: c.clan || "",
         tags: Array.isArray(c.tags) ? [...c.tags] : [],
+        inventory: Array.isArray(c.inventory) ? [...c.inventory] : [],
         exampleDialogue: c.exampleDialogue || "",
         relationships: c.relationships || "",
         portraitPrompt: c.portraitPrompt || "",
@@ -1979,12 +2226,16 @@ document.addEventListener("alpine:init", () => {
       if (this.charTagInput.trim()) {
         this.addCharTagFromInput();
       }
+      if (this.charInventoryInput.trim()) {
+        this.addCharInventoryFromInput();
+      }
       const res = await fetch("./api/characters", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...this.charForm,
           tags: Array.isArray(this.charForm.tags) ? this.charForm.tags : [],
+          inventory: Array.isArray(this.charForm.inventory) ? this.charForm.inventory : [],
           modelId: this.charForm.modelId || undefined,
           portraitFile: this.charForm.portraitFile || undefined,
         }),
@@ -1999,6 +2250,7 @@ document.addEventListener("alpine:init", () => {
         ...data.item,
         clan: data.item.clan || "",
         tags: Array.isArray(data.item.tags) ? [...data.item.tags] : [],
+        inventory: Array.isArray(data.item.inventory) ? [...data.item.inventory] : [],
         exampleDialogue: data.item.exampleDialogue || "",
         relationships: data.item.relationships || "",
         portraitPrompt: data.item.portraitPrompt || "",
@@ -2409,8 +2661,10 @@ document.addEventListener("alpine:init", () => {
         allowExtrasMode: "",
         openingMessage: "",
         sceneState: "",
+        inventory: [],
         gmNotes: "",
       };
+      this.sceneInventoryInput = "";
       this.editorType = "scene";
       this.viewMode = "editor";
       this.mobileMenuOpen = false;
@@ -2428,8 +2682,10 @@ document.addEventListener("alpine:init", () => {
         allowExtrasMode: allowExtrasToMode(sc.allowExtras),
         openingMessage: sc.openingMessage || "",
         sceneState: sc.sceneState || "",
+        inventory: Array.isArray(sc.inventory) ? [...sc.inventory] : [],
         gmNotes: sc.gmNotes || "",
       };
+      this.sceneInventoryInput = "";
       this.editorType = "scene";
       this.viewMode = "editor";
       this.mobileMenuOpen = false;
@@ -2449,12 +2705,16 @@ document.addEventListener("alpine:init", () => {
     },
     async saveSceneForm(event) {
       event?.preventDefault?.();
+      if (this.sceneInventoryInput.trim()) {
+        this.addSceneInventoryFromInput();
+      }
       const { allowExtrasMode, ...scenePayload } = this.sceneForm;
       const res = await fetch("./api/scenes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...scenePayload,
+          inventory: Array.isArray(this.sceneForm.inventory) ? this.sceneForm.inventory : [],
           personaId: this.sceneForm.personaId || undefined,
           modelId: this.sceneForm.modelId || undefined,
           imageModelId: this.sceneForm.imageModelId || undefined,
@@ -2472,6 +2732,7 @@ document.addEventListener("alpine:init", () => {
           allowExtrasMode: allowExtrasToMode(data.item.allowExtras),
           openingMessage: data.item.openingMessage || "",
           sceneState: data.item.sceneState || "",
+          inventory: Array.isArray(data.item.inventory) ? [...data.item.inventory] : [],
           gmNotes: data.item.gmNotes || "",
         };
         await this.loadAll();

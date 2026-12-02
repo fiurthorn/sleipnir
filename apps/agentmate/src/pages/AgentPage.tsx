@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import { LOGO_WORDMARK, LOGO_WORDMARK_LIGHT, MateSwitcher } from "@sleipnir/core";
+import { LOGO_WORDMARK, LOGO_WORDMARK_LIGHT, MateSwitcher, ThemeToggle } from "@sleipnir/core";
 
 export const AgentPage = () => {
   return (
@@ -58,12 +58,7 @@ export const AgentPage = () => {
               ↻
             </button>
 
-            <button
-              type="button"
-              class="btn btn-sm btn-ghost"
-              x-on:click="$store.theme.toggle()"
-              x-text="$store.theme.mode === 'dark' ? '☀️ Light' : '🌙 Dark'"
-            />
+            <ThemeToggle />
           </div>
         </header>
 
@@ -232,21 +227,88 @@ export const AgentPage = () => {
         </section>
 
         {/* TAB 2: ASSISTENT CHAT */}
-        <section x-show="tab === 'chat'" class="flex flex-col gap-4 flex-1" style="display: none;">
-          <div class="card bg-base-100 border border-base-content/10 shadow-sm flex-1 flex flex-col min-h-[420px]">
-            <div class="card-body flex-1 flex flex-col gap-3 overflow-y-auto max-h-[60vh]">
-              <div x-show="chatMessages.length === 0" class="text-sm text-base-content/60 my-auto text-center py-8">
-                Frag mich etwas zu deinen Belegen in ScanMate oder deinen Notizen &amp; Kanban-Boards in NoteMate.
+        <section x-show="tab === 'chat'" class="flex flex-col gap-3 flex-1 min-h-0" style="display: none;">
+          <div class="card bg-base-100 border border-base-content/10 shadow-sm flex-1 flex flex-col min-h-[460px]">
+            <div class="px-4 py-2 border-b border-base-content/10 flex items-center justify-between gap-2">
+              <span class="text-xs font-mono text-base-content/70">
+                Globaler MCP-Assistent (ScanMate · NoteMate)
+              </span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs"
+                x-show="chatMessages.length > 0"
+                x-on:click="clearChat"
+                title="Chat-Verlauf leeren"
+                style="display: none;"
+              >
+                🗑️ Chat leeren
+              </button>
+            </div>
+
+            <div id="agent-chat-thread" class="card-body flex-1 flex flex-col gap-3 overflow-y-auto max-h-[65vh]">
+              <div
+                x-show="chatMessages.length === 0 && !chatLoading"
+                class="my-auto text-center py-8 flex flex-col items-center gap-4"
+              >
+                <p class="text-sm text-base-content/70 max-w-md">
+                  Frag mich zu deinen Belegen in ScanMate oder deinen Notizen, Rezepten &amp; Kanban-Boards in NoteMate – oder hänge direkt ein Foto
+                  an.
+                </p>
+                <div class="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-outline"
+                    x-on:click="sendQuickPrompt('Welche offenen Scans warten gerade in ScanMate?')"
+                  >
+                    📷 Offene Scans prüfen
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-outline"
+                    x-on:click="sendQuickPrompt('Welche Kanban-Karten sind überfällig?')"
+                  >
+                    📋 Überfällige Kanban-Karten
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs btn-outline"
+                    x-on:click="sendQuickPrompt('Welche Rezepte haben wir in NoteMate?')"
+                  >
+                    🍳 Rezepte in NoteMate
+                  </button>
+                </div>
               </div>
 
               <template x-for="(msg, idx) in chatMessages" x-bind:key="idx">
                 <div class="chat" x-bind:class="msg.role === 'user' ? 'chat-end' : 'chat-start'">
-                  <div class="chat-header text-xs opacity-60 mb-1" x-text="msg.role === 'user' ? 'Du' : 'Agentmate'" />
+                  <div class="chat-header text-xs opacity-60 mb-1 flex items-center gap-2">
+                    <span x-text="msg.role === 'user' ? 'Du' : 'Agentmate'" />
+                    <button
+                      x-show="msg.role === 'assistant'"
+                      type="button"
+                      class="btn btn-ghost btn-xs px-1.5 h-5 min-h-0 text-[11px]"
+                      x-on:click="copyMessage(idx)"
+                      x-text="copiedIdx === idx ? '✓ Kopiert' : '📋 Kopieren'"
+                    />
+                  </div>
                   <div
-                    class="chat-bubble text-sm whitespace-pre-wrap"
-                    x-bind:class="msg.role === 'user' ? 'chat-bubble-primary' : ''"
-                    x-text="msg.content"
-                  />
+                    class="chat-bubble text-sm"
+                    x-bind:class="msg.role === 'user' ? 'chat-bubble-primary whitespace-pre-wrap' : 'prose prose-sm max-w-none'"
+                  >
+                    <img
+                      x-show="msg.image"
+                      x-bind:src="msg.image"
+                      alt="Angehängtes Bild"
+                      class="max-h-48 rounded-lg mb-2 border border-base-content/15"
+                      style="display: none;"
+                    />
+                    <div x-show="msg.role === 'user' && msg.content" x-text="msg.content" />
+                    <div
+                      x-show="msg.role === 'assistant'"
+                      class="markdown-body"
+                      x-html="renderMarkdown(msg.content)"
+                    />
+                  </div>
                   <div
                     x-show="msg.toolsUsed && msg.toolsUsed.length > 0"
                     class="chat-footer text-[11px] opacity-60 mt-1 font-mono"
@@ -255,28 +317,78 @@ export const AgentPage = () => {
                   />
                 </div>
               </template>
+
+              <div x-show="chatLoading" class="chat chat-start" style="display: none;">
+                <div class="chat-header text-xs opacity-60 mb-1">Agentmate</div>
+                <div class="chat-bubble text-sm flex items-center gap-2">
+                  <span class="loading loading-dots loading-sm" />
+                  <span class="opacity-75">Agent arbeitet (MCP-Tools werden ggf. abgefragt)…</span>
+                </div>
+              </div>
             </div>
 
-            <form x-on:submit="sendChat" class="p-3 border-t border-base-content/10 flex items-end gap-2">
-              <textarea
-                x-ref="chatInput"
-                x-model="chatInput"
-                x-on:keydown="onChatKeydown($event)"
-                x-on:input="autoResizeChatInput($event.target)"
-                rows={1}
-                class="textarea textarea-bordered flex-1 min-h-[52px] max-h-36 resize-none focus:outline-primary leading-snug"
-                placeholder="Nachricht an Agentmate (Enter = Senden, Shift+Enter = Umbruch)..."
-                x-bind:disabled="chatLoading"
-              />
-              <button
-                type="submit"
-                class="btn btn-primary px-5 shadow-sm"
-                x-bind:disabled="chatLoading || !chatInput.trim()"
+            <div class="p-3 border-t border-base-content/10 flex flex-col gap-2">
+              <div
+                x-show="attachedImage"
+                class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-base-200 border border-base-content/10 self-start"
+                style="display: none;"
               >
-                <span x-show="chatLoading" class="loading loading-spinner loading-xs" style="display: none;" />
-                <span>Senden</span>
-              </button>
-            </form>
+                <img x-bind:src="attachedImage" alt="Vorschau" class="h-12 w-12 object-cover rounded" />
+                <span class="text-xs opacity-75">Bild angehängt</span>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  x-on:click="clearAttachedImage"
+                  title="Bild entfernen"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <form x-on:submit="sendChat" class="flex items-end gap-2">
+                <label class="btn btn-ghost btn-sm px-2.5" title="Bild anhängen (z. B. Rezept-Foto)">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2"
+                      d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                    />
+                  </svg>
+                  <input
+                    type="file"
+                    class="hidden"
+                    accept="image/*"
+                    x-on:change="handleFileSelect($event)"
+                  />
+                </label>
+                <textarea
+                  x-ref="chatInput"
+                  x-model="chatInput"
+                  x-on:keydown="onChatKeydown($event)"
+                  x-on:input="autoResizeChatInput($event.target)"
+                  x-on:paste="handlePaste($event)"
+                  x-on:drop="handleDrop($event)"
+                  x-on:dragover="onDragOver($event)"
+                  rows={1}
+                  class="textarea textarea-bordered flex-1 min-h-[52px] max-h-36 resize-none focus:outline-primary leading-snug"
+                  placeholder="Nachricht an Agentmate (Bilder per Strg+V / Drag & Drop anhängen)..."
+                  x-bind:disabled="chatLoading"
+                />
+                <button
+                  type="submit"
+                  class="btn btn-primary px-5 shadow-sm"
+                  x-bind:disabled="chatLoading || (!chatInput.trim() && !attachedImage)"
+                >
+                  <span x-show="chatLoading" class="loading loading-spinner loading-xs" style="display: none;" />
+                  <span>Senden</span>
+                </button>
+              </form>
+
+              <div class="text-[11px] opacity-60 px-1">
+                Enter = Senden (Mobile: Strg+Enter) · Shift+Enter = Umbruch · Bilder per Strg+V oder Drag &amp; Drop
+              </div>
+            </div>
           </div>
         </section>
       </div>

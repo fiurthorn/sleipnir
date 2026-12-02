@@ -285,11 +285,21 @@ document.addEventListener("alpine:init", () => {
       this.submitMessage();
     },
 
+    autoResizePrompt(el) {
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 144) + "px";
+    },
+
     onPromptKeydown(event) {
-      if (event && event.key === "Enter" && !event.shiftKey) {
-        if (event.preventDefault) event.preventDefault();
-        this.submitMessage();
-      }
+      if (!event || event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      const isMobileTouch = typeof window !== "undefined" && (
+        (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches) ||
+        (navigator.maxTouchPoints > 0 && window.innerWidth < 768)
+      );
+      if (isMobileTouch && !event.ctrlKey && !event.metaKey) return;
+      if (event.preventDefault) event.preventDefault();
+      this.submitMessage();
     },
 
     onDragOver(event) {
@@ -407,6 +417,9 @@ document.addEventListener("alpine:init", () => {
 
       this.inputPrompt = "";
       this.attachedImage = null;
+      if (this.$refs && this.$refs.promptInput) {
+        this.$refs.promptInput.style.height = "auto";
+      }
       const chat = this.currentChat;
       if (!chat) return;
 

@@ -823,6 +823,34 @@ export const SkaldPage = () => {
                         x-model="charForm.speechStyle"
                       />
                     </label>
+                    <div class="flex flex-col gap-1.5 w-full">
+                      <span class="label-text text-xs">Inventar / Ausrüstung (optional)</span>
+                      <div class="flex flex-wrap items-center gap-1.5" x-show="(charForm.inventory || []).length > 0" style="display: none;">
+                        <template x-for="invItem in (charForm.inventory || [])" x-bind:key="invItem">
+                          <span class="badge badge-sm badge-secondary badge-outline gap-1">
+                            <span x-text="invItem" />
+                            <button
+                              type="button"
+                              class="hover:opacity-70 cursor-pointer font-bold"
+                              title="Gegenstand entfernen"
+                              x-on:click="removeCharInventory(invItem)"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        </template>
+                      </div>
+                      <div class="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Gegenstand (z. B. Bogen, Köcher)..."
+                          class="input input-sm input-bordered flex-1"
+                          x-model="charInventoryInput"
+                          x-on:keydown="handleCharInventoryKeydown"
+                        />
+                        <button type="button" class="btn btn-sm btn-outline" x-on:click="addCharInventoryFromInput">+</button>
+                      </div>
+                    </div>
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Vorlesestimme (Browser-TTS)</span>
                       <select class="select select-sm select-bordered w-full" x-model="charForm.voiceGender">
@@ -1399,6 +1427,34 @@ export const SkaldPage = () => {
                         x-model="sceneForm.sceneState"
                       />
                     </label>
+                    <div class="flex flex-col gap-1.5 w-full">
+                      <span class="label-text text-xs">Start-Inventar / Tascheninhalt (optional)</span>
+                      <div class="flex flex-wrap items-center gap-1.5" x-show="(sceneForm.inventory || []).length > 0" style="display: none;">
+                        <template x-for="invItem in (sceneForm.inventory || [])" x-bind:key="invItem">
+                          <span class="badge badge-sm badge-secondary badge-outline gap-1">
+                            <span x-text="invItem" />
+                            <button
+                              type="button"
+                              class="hover:opacity-70 cursor-pointer font-bold"
+                              title="Gegenstand entfernen"
+                              x-on:click="removeSceneInventory(invItem)"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        </template>
+                      </div>
+                      <div class="flex gap-2">
+                        <input
+                          type="text"
+                          placeholder="Gegenstand (z. B. Fackel, Dietrich, Brief)..."
+                          class="input input-sm input-bordered flex-1"
+                          x-model="sceneInventoryInput"
+                          x-on:keydown="handleSceneInventoryKeydown"
+                        />
+                        <button type="button" class="btn btn-sm btn-outline" x-on:click="addSceneInventoryFromInput">+</button>
+                      </div>
+                    </div>
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Eröffnungsdialog / Start-Szene (optional, Makros erlaubt)</span>
                       <textarea
@@ -2134,10 +2190,24 @@ export const SkaldPage = () => {
           </section>
         </main>
 
+        {/* VERTICAL RESIZER (DESKTOP ONLY) */}
+        <div
+          x-show="showWorkshop"
+          x-on:mousedown="startWorkshopResize($event)"
+          x-on:dblclick="resetWorkshopWidth"
+          x-bind:class="workshopResizing ? 'bg-primary' : 'bg-base-content/10 hover:bg-primary/60'"
+          class="hidden md:flex w-1.5 shrink-0 cursor-col-resize items-center justify-center transition-colors select-none z-30"
+          title="Ziehen zum Verbreitern (Doppelklick = Standardbreite)"
+          style="display: none;"
+        >
+          <div class="w-0.5 h-8 rounded-full bg-base-content/30 pointer-events-none" />
+        </div>
+
         {/* RIGHT DRAWER: NEUTRALER WERKSTATT-CHAT */}
         <aside
           x-show="showWorkshop"
-          class="fixed inset-0 md:static w-full md:w-96 bg-base-200 border-l border-base-content/10 flex flex-col z-50 md:z-30"
+          x-bind:style="workshopAsideStyle"
+          class="fixed inset-0 md:static w-full md:w-[var(--workshop-width,24rem)] md:shrink-0 bg-base-200 border-l border-base-content/10 flex flex-col z-50 md:z-30"
           style="display: none;"
         >
           <div class="px-4 py-3 border-b border-base-content/10 flex flex-col gap-2">
@@ -2196,8 +2266,16 @@ export const SkaldPage = () => {
                 <div
                   class="chat-bubble text-xs sm:text-sm leading-relaxed"
                   x-bind:class="wm.role === 'user' ? 'chat-bubble-primary' : ''"
-                  x-html="formatChatText(wm.content)"
-                />
+                >
+                  <img
+                    x-show="wm.image"
+                    x-bind:src="wm.image"
+                    alt="Angehängtes Bild"
+                    class="max-h-48 rounded-lg mb-2 border border-base-content/15"
+                    style="display: none;"
+                  />
+                  <div x-html="formatChatText(wm.content)" />
+                </div>
                 <div
                   x-show="wm.toolsUsed && wm.toolsUsed.length > 0"
                   class="chat-footer flex flex-wrap gap-1 mt-1"
@@ -2215,19 +2293,63 @@ export const SkaldPage = () => {
             </div>
           </div>
 
-          <form x-on:submit="sendWorkshop" class="p-3 border-t border-base-content/10 flex items-end gap-2">
-            <textarea
-              id="skald-workshop-input"
-              rows={2}
-              class="textarea textarea-bordered flex-1 text-base sm:text-sm leading-snug min-h-[3.25rem] max-h-40 resize-none py-2 px-3"
-              placeholder="Idee, Charakterzug, Ort..."
-              x-model="workshopInput"
-              x-on:input="autoResizeWorkshopInput"
-              x-on:keydown="handleWorkshopKeydown"
-              x-bind:disabled="workshopLoading"
-            />
-            <button type="submit" class="btn btn-primary btn-sm self-end" x-bind:disabled="workshopLoading">Senden</button>
-          </form>
+          <div class="p-3 border-t border-base-content/10 flex flex-col gap-2">
+            <div
+              x-show="workshopAttachedImage"
+              class="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-base-100 border border-base-content/10 self-start"
+              style="display: none;"
+            >
+              <img x-bind:src="workshopAttachedImage" alt="Vorschau" class="h-12 w-12 object-cover rounded" />
+              <span class="text-xs opacity-75">Bild angehängt</span>
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs"
+                x-on:click="clearWorkshopAttachedImage"
+                title="Bild entfernen"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form x-on:submit="sendWorkshop" class="flex items-end gap-2">
+              <label class="btn btn-ghost btn-sm px-2" title="Bild anhängen (oder per Strg+V / Drag & Drop)">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    stroke-width="2"
+                    d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+                  />
+                </svg>
+                <input
+                  type="file"
+                  class="hidden"
+                  accept="image/*"
+                  x-on:change="handleWorkshopFileSelect($event)"
+                />
+              </label>
+              <textarea
+                id="skald-workshop-input"
+                rows={2}
+                class="textarea textarea-bordered flex-1 text-base sm:text-sm leading-snug min-h-[3.25rem] max-h-40 resize-none py-2 px-3"
+                placeholder="Idee, Charakterzug, Ort oder Bild (Strg+V)..."
+                x-model="workshopInput"
+                x-on:input="autoResizeWorkshopInput"
+                x-on:keydown="handleWorkshopKeydown"
+                x-on:paste="handleWorkshopPaste($event)"
+                x-on:drop="handleWorkshopDrop($event)"
+                x-on:dragover="onWorkshopDragOver($event)"
+                x-bind:disabled="workshopLoading"
+              />
+              <button
+                type="submit"
+                class="btn btn-primary btn-sm self-end"
+                x-bind:disabled="workshopLoading || (!workshopInput.trim() && !workshopAttachedImage)"
+              >
+                Senden
+              </button>
+            </form>
+          </div>
         </aside>
 
         {/* HELP MODAL: SPIELANLEITUNG, SCHREIBKONVENTIONEN & MAKROSYNTAX */}

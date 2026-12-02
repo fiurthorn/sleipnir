@@ -28,7 +28,7 @@ export const NotesPage = () => {
         {/* Sidebar: Hierarchischer Verzeichnisbaum & Suche */}
         <aside
           class="w-full md:w-80 bg-base-200 border-r border-base-content/10 flex-col justify-between z-50 md:z-10 md:relative"
-          x-bind:class="appMode === 'kanban' ? 'hidden' : (mobileMenuOpen ? 'fixed inset-y-0 left-0 shadow-2xl flex' : 'hidden md:flex')"
+          x-bind:class="appMode !== 'notes' ? 'hidden' : (mobileMenuOpen ? 'fixed inset-y-0 left-0 shadow-2xl flex' : 'hidden md:flex')"
         >
           <div class="p-4 flex flex-col gap-3 flex-1 overflow-hidden">
             {/* Logo & Header */}
@@ -346,7 +346,7 @@ export const NotesPage = () => {
                 ☰
               </button>
 
-              {/* App Mode Switch: Notizen | Kanban */}
+              {/* App Mode Switch: Notizen | Kanban | Daten */}
               <div class="join border border-base-content/20 rounded-lg p-0.5 bg-base-200 shrink-0 mr-1">
                 <button
                   type="button"
@@ -365,6 +365,15 @@ export const NotesPage = () => {
                   title="Kanban-Boards"
                 >
                   📋<span class="hidden sm:inline ml-1">Kanban</span>
+                </button>
+                <button
+                  type="button"
+                  class="join-item btn btn-xs px-2 font-normal"
+                  x-bind:class="appMode === 'collections' ? 'btn-primary font-medium' : 'btn-ghost'"
+                  x-on:click="switchAppMode('collections')"
+                  title="Strukturierte Datensammlungen"
+                >
+                  📊<span class="hidden sm:inline ml-1">Daten</span>
                 </button>
               </div>
 
@@ -390,6 +399,13 @@ export const NotesPage = () => {
                 x-show="appMode === 'kanban'"
                 class="font-bold text-xs sm:text-sm md:text-base text-base-content truncate"
                 x-text="kanbanBoardTitle || 'Kanban'"
+                style="display: none;"
+              >
+              </span>
+              <span
+                x-show="appMode === 'collections'"
+                class="font-bold text-xs sm:text-sm md:text-base text-base-content truncate"
+                x-text="activeCollectionTitle || 'Datensammlungen'"
                 style="display: none;"
               >
               </span>
@@ -484,6 +500,17 @@ export const NotesPage = () => {
                 style="display: none;"
               >
                 + <span class="hidden sm:inline">Karte</span>
+              </button>
+
+              {/* Quick Add Entry (Collections only) */}
+              <button
+                type="button"
+                x-show="appMode === 'collections' && activeCollectionId"
+                class="btn btn-primary btn-sm px-2.5 sm:px-4 gap-1 shadow-sm"
+                x-on:click="openCollectionEntryModal(null)"
+                style="display: none;"
+              >
+                + <span class="hidden sm:inline">Eintrag</span>
               </button>
 
               {/* Theme Toggle */}
@@ -581,10 +608,30 @@ export const NotesPage = () => {
 
           {/* Workspace Body (Notes) */}
           <div x-show="appMode === 'notes'" class="flex-1 flex overflow-hidden">
+            {/* Empty / Start Screen */}
+            <div
+              x-show="!notePath"
+              class="flex-1 flex flex-col items-center justify-center p-6 text-center bg-base-100 gap-3"
+              style="display: none;"
+            >
+              <span class="text-4xl">📝</span>
+              <h2 class="font-bold text-lg">Willkommen in NoteMate</h2>
+              <p class="text-xs text-base-content/65 max-w-sm">
+                Wähle links eine Notiz aus oder lege direkt eine neue Notiz an.
+              </p>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm mt-1"
+                x-on:click="createNoteInRoot()"
+              >
+                + Neue Notiz
+              </button>
+            </div>
+
             {/* Editor Pane */}
             <div
               class="flex-1 flex flex-col bg-base-100 overflow-hidden relative border-r border-base-content/5"
-              x-show="viewMode === 'edit' || viewMode === 'split'"
+              x-show="notePath && (viewMode === 'edit' || viewMode === 'split')"
             >
               {/* Editor Textarea with Clipboard Paste & Drop */}
               <textarea
@@ -618,7 +665,7 @@ export const NotesPage = () => {
             {/* Preview Pane */}
             <div
               class="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 bg-base-100 text-base-content"
-              x-show="viewMode === 'preview' || viewMode === 'split'"
+              x-show="notePath && (viewMode === 'preview' || viewMode === 'split')"
             >
               <div class="max-w-3xl mx-auto">
                 {/* Recipe Portion Scaler Banner (Sticky on scroll) */}
@@ -717,6 +764,7 @@ export const NotesPage = () => {
                   <template x-for="b in kanbanBoards" x-bind:key="b.id">
                     <option
                       x-bind:value="b.id"
+                      x-bind:selected="b.id === activeKanbanBoardId"
                       x-text="b.title + ' (' + b.cardCount + ')'"
                     >
                     </option>
@@ -956,6 +1004,169 @@ export const NotesPage = () => {
               </template>
             </div>
           </div>
+
+          {/* Workspace Body (Collections / Daten) */}
+          <div
+            x-show="appMode === 'collections'"
+            class="flex-1 flex flex-col overflow-hidden bg-base-100"
+            style="display: none;"
+          >
+            {/* Collections Toolbar */}
+            <div class="px-3 md:px-6 py-2.5 border-b border-base-content/10 bg-base-200/40 flex flex-wrap items-center gap-2 justify-between">
+              <div class="flex flex-wrap items-center gap-2">
+                <select
+                  class="select select-bordered select-xs font-medium"
+                  x-bind:value="activeCollectionId"
+                  x-on:change="loadCollection($event.target.value)"
+                >
+                  <option value="" x-show="collectionsList.length === 0">Keine Sammlung vorhanden</option>
+                  <template x-for="col in collectionsList" x-bind:key="col.id">
+                    <option
+                      x-bind:value="col.id"
+                      x-bind:selected="col.id === activeCollectionId"
+                      x-text="col.title + ' (' + col.entryCount + ')'"
+                    />
+                  </template>
+                </select>
+
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs"
+                  x-on:click="openCollectionSchemaModal(false)"
+                  title="Neue Sammlung definieren"
+                >
+                  + Sammlung
+                </button>
+
+                <button
+                  type="button"
+                  x-show="activeCollectionId"
+                  class="btn btn-ghost btn-xs"
+                  x-on:click="openCollectionSchemaModal(true)"
+                  title="Schema der aktuellen Sammlung bearbeiten"
+                  style="display: none;"
+                >
+                  ⚙️ Schema
+                </button>
+
+                <a
+                  x-show="activeCollectionId"
+                  x-bind:href="'./api/collections/' + activeCollectionId + '/csv'"
+                  class="btn btn-ghost btn-xs"
+                  title="Als CSV exportieren"
+                  style="display: none;"
+                >
+                  ⬇ CSV
+                </a>
+              </div>
+
+              <div class="flex items-center gap-2" x-show="activeCollectionId" style="display: none;">
+                <div class="relative">
+                  <input
+                    type="text"
+                    placeholder="Einträge filtern..."
+                    class="input input-bordered input-xs pl-6 w-40 sm:w-56"
+                    x-model="collectionQuery"
+                    x-on:input="loadCollection(activeCollectionId)"
+                  />
+                  <span class="absolute left-2 top-1 text-[11px] opacity-50">🔍</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Collections Content: Empty State or Generic Table */}
+            <div class="flex-1 overflow-auto p-3 md:p-6">
+              <div
+                x-show="!activeCollectionId"
+                class="max-w-md mx-auto text-center py-16 flex flex-col items-center gap-3"
+              >
+                <span class="text-4xl">📊</span>
+                <h2 class="font-bold text-base">Noch keine Datensammlung angelegt</h2>
+                <p class="text-xs text-base-content/70">
+                  Lege ein generisches Schema (z. B. Stromzähler, Wasser, Wartungen) an oder erstelle Sammlungen direkt über NoteMate MCP.
+                </p>
+                <button
+                  type="button"
+                  class="btn btn-primary btn-sm mt-1"
+                  x-on:click="openCollectionSchemaModal(false)"
+                >
+                  + Erste Sammlung anlegen
+                </button>
+              </div>
+
+              <div x-show="activeCollectionId" style="display: none;">
+                <p
+                  x-show="activeCollectionDescription"
+                  class="text-xs text-base-content/70 mb-3"
+                  x-text="activeCollectionDescription"
+                />
+
+                <div class="overflow-x-auto border border-base-content/10 rounded-xl bg-base-100">
+                  <table class="table table-sm table-zebra w-full">
+                    <thead>
+                      <tr class="bg-base-200/70">
+                        <template x-for="field in activeCollectionFields" x-bind:key="field.key">
+                          <th
+                            class="cursor-pointer select-none whitespace-nowrap hover:bg-base-300/60"
+                            x-on:click="sortCollectionBy(field.key)"
+                          >
+                            <div class="flex items-center gap-1">
+                              <span x-text="field.label" />
+                              <span
+                                x-show="field.unit"
+                                class="text-[10px] opacity-60 font-normal"
+                                x-text="field.unit ? '(' + field.unit + ')' : ''"
+                              />
+                              <span
+                                x-show="collectionSortBy === field.key"
+                                class="text-[10px] text-primary"
+                                x-text="collectionSortDir === 'asc' ? '▲' : '▼'"
+                              />
+                            </div>
+                          </th>
+                        </template>
+                        <th class="text-right w-20">Aktionen</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr x-show="collectionEntries.length === 0">
+                        <td colspan="99" class="text-center py-8 text-xs opacity-60">
+                          Noch keine Einträge vorhanden.
+                        </td>
+                      </tr>
+                      <template x-for="entry in collectionEntries" x-bind:key="entry.id">
+                        <tr class="hover">
+                          <template x-for="field in activeCollectionFields" x-bind:key="field.key">
+                            <td class="whitespace-nowrap text-xs font-mono">
+                              <span x-text="formatCollectionCell(entry, field)" />
+                            </td>
+                          </template>
+                          <td class="text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-xs btn-square"
+                              x-on:click="openCollectionEntryModal(entry)"
+                              title="Bearbeiten"
+                            >
+                              ✏️
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-xs btn-square text-error"
+                              x-on:click="deleteCollectionEntry(entry.id)"
+                              title="Löschen"
+                            >
+                              ✕
+                            </button>
+                          </td>
+                        </tr>
+                      </template>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
         </main>
 
         {/* Kanban Card Create / Edit Modal */}
@@ -1153,6 +1364,247 @@ export const NotesPage = () => {
                 x-on:click="confirmUnlockNsfw()"
               >
                 Freischalten (1h)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Generic Collection Entry Modal */}
+        <div
+          x-show="collectionEntryModalOpen"
+          x-on:click="closeCollectionEntryModal()"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          style="display: none;"
+        >
+          <div
+            class="bg-base-100 border border-base-content/15 rounded-xl shadow-2xl max-w-lg w-full p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto"
+            x-on:click="$event.stopPropagation()"
+          >
+            <h3
+              class="font-bold text-base"
+              x-text="collectionEditingEntryId ? 'Eintrag bearbeiten' : 'Neuer Eintrag'"
+            />
+
+            <div x-show="collectionFormError" class="alert alert-error text-xs py-2" style="display: none;">
+              <span x-text="collectionFormError" />
+            </div>
+
+            <div class="flex flex-col gap-3">
+              <template x-for="field in activeCollectionFields" x-bind:key="field.key">
+                <div class="flex flex-col gap-1">
+                  <label class="text-xs font-medium flex items-center gap-1.5">
+                    <span x-text="field.label" />
+                    <span x-show="field.required" class="text-error">*</span>
+                    <span x-show="field.unit" class="badge badge-ghost badge-xs font-mono" x-text="field.unit" />
+                    <span
+                      class="text-[10px] opacity-50 font-mono ml-auto"
+                      x-text="field.type === 'list-of-x' ? ('list-of-' + (field.itemType || 'string')) : field.type"
+                    />
+                  </label>
+
+                  <input
+                    x-show="field.type === 'string'"
+                    type="text"
+                    class="input input-bordered input-sm w-full"
+                    x-bind:value="getCollectionFieldValue(field.key)"
+                    x-on:input="setCollectionFieldValue(field.key, $event.target.value)"
+                  />
+                  <input
+                    x-show="field.type === 'date'"
+                    type="date"
+                    class="input input-bordered input-sm w-full font-mono"
+                    x-bind:value="getCollectionFieldValue(field.key)"
+                    x-on:input="setCollectionFieldValue(field.key, $event.target.value)"
+                  />
+                  <input
+                    x-show="field.type === 'datetime'"
+                    type="datetime-local"
+                    class="input input-bordered input-sm w-full font-mono"
+                    x-bind:value="getCollectionFieldValue(field.key)"
+                    x-on:input="setCollectionFieldValue(field.key, $event.target.value)"
+                  />
+                  <input
+                    x-show="field.type === 'number' || field.type === 'currency'"
+                    type="number"
+                    step="any"
+                    class="input input-bordered input-sm w-full font-mono"
+                    x-bind:value="getCollectionFieldValue(field.key)"
+                    x-on:input="setCollectionFieldValue(field.key, $event.target.value)"
+                  />
+                  <input
+                    x-show="field.type === 'integer'"
+                    type="number"
+                    step="1"
+                    class="input input-bordered input-sm w-full font-mono"
+                    x-bind:value="getCollectionFieldValue(field.key)"
+                    x-on:input="setCollectionFieldValue(field.key, $event.target.value)"
+                  />
+                  <textarea
+                    x-show="field.type === 'list-of-x'"
+                    rows={2}
+                    class="textarea textarea-bordered textarea-sm w-full font-mono text-xs"
+                    placeholder="Werte kommagetrennt oder zeilenweise eingeben..."
+                    x-bind:value="getCollectionFieldValue(field.key)"
+                    x-on:input="setCollectionFieldValue(field.key, $event.target.value)"
+                  />
+                </div>
+              </template>
+            </div>
+
+            <div class="flex justify-end gap-2 mt-2">
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                x-on:click="closeCollectionEntryModal()"
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                x-on:click="saveCollectionEntry()"
+              >
+                Speichern
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Collection Schema Modal */}
+        <div
+          x-show="collectionSchemaModalOpen"
+          x-on:click="closeCollectionSchemaModal()"
+          class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+          style="display: none;"
+        >
+          <div
+            class="bg-base-100 border border-base-content/15 rounded-xl shadow-2xl max-w-2xl w-full p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto"
+            x-on:click="$event.stopPropagation()"
+          >
+            <h3
+              class="font-bold text-base"
+              x-text="collectionSchemaEditMode ? 'Sammlung / Schema bearbeiten' : 'Neue Datensammlung anlegen'"
+            />
+
+            <div x-show="collectionFormError" class="alert alert-error text-xs py-2" style="display: none;">
+              <span x-text="collectionFormError" />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div class="flex flex-col gap-1">
+                <label class="text-xs font-medium">Titel *</label>
+                <input
+                  type="text"
+                  class="input input-bordered input-sm w-full"
+                  placeholder="z. B. Zählerstände"
+                  x-model="collectionSchemaTitle"
+                />
+              </div>
+              <div class="flex flex-col gap-1">
+                <label class="text-xs font-medium">Beschreibung</label>
+                <input
+                  type="text"
+                  class="input input-bordered input-sm w-full"
+                  placeholder="Optional"
+                  x-model="collectionSchemaDescription"
+                />
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between pt-2 border-t border-base-content/10">
+              <span class="text-xs font-semibold uppercase tracking-wider opacity-70">Felder</span>
+              <button type="button" class="btn btn-xs btn-outline" x-on:click="addSchemaField()">
+                + Feld hinzufügen
+              </button>
+            </div>
+
+            <div class="flex flex-col gap-2">
+              <template x-for="(f, idx) in collectionSchemaFields" x-bind:key="idx">
+                <div class="grid grid-cols-12 gap-1.5 items-center bg-base-200/50 p-2 rounded-lg border border-base-content/10">
+                  <input
+                    type="text"
+                    class="input input-bordered input-xs col-span-3"
+                    placeholder="Label"
+                    x-bind:value="f.label"
+                    x-on:input="updateSchemaField(idx, 'label', $event.target.value)"
+                  />
+                  <input
+                    type="text"
+                    class="input input-bordered input-xs col-span-2 font-mono"
+                    placeholder="key"
+                    x-bind:value="f.key"
+                    x-on:input="updateSchemaField(idx, 'key', $event.target.value)"
+                  />
+                  <select
+                    class="select select-bordered select-xs col-span-3 font-mono"
+                    x-bind:value="f.type"
+                    x-on:change="updateSchemaField(idx, 'type', $event.target.value)"
+                  >
+                    <option value="string">string</option>
+                    <option value="date">date</option>
+                    <option value="datetime">datetime</option>
+                    <option value="currency">currency</option>
+                    <option value="number">number</option>
+                    <option value="integer">integer</option>
+                    <option value="list-of-x">list-of-x</option>
+                  </select>
+                  <select
+                    x-show="f.type === 'list-of-x'"
+                    class="select select-bordered select-xs col-span-2 font-mono"
+                    x-bind:value="f.itemType || 'string'"
+                    x-on:change="updateSchemaField(idx, 'itemType', $event.target.value)"
+                    title="Basistyp für list-of-x"
+                  >
+                    <option value="string">string</option>
+                    <option value="date">date</option>
+                    <option value="datetime">datetime</option>
+                    <option value="currency">currency</option>
+                    <option value="number">number</option>
+                    <option value="integer">integer</option>
+                  </select>
+                  <input
+                    x-show="f.type !== 'list-of-x'"
+                    type="text"
+                    class="input input-bordered input-xs col-span-2 font-mono"
+                    placeholder="Einheit"
+                    x-bind:value="f.unit"
+                    x-on:input="updateSchemaField(idx, 'unit', $event.target.value)"
+                  />
+                  <label class="col-span-1 flex items-center justify-center gap-1 cursor-pointer" title="Pflichtfeld">
+                    <input
+                      type="checkbox"
+                      class="checkbox checkbox-xs"
+                      x-bind:checked="f.required"
+                      x-on:change="updateSchemaField(idx, 'required', $event.target.checked)"
+                    />
+                    <span class="text-[10px]">*</span>
+                  </label>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-xs btn-square text-error col-span-1"
+                    x-on:click="removeSchemaField(idx)"
+                    title="Feld entfernen"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </template>
+            </div>
+
+            <div class="flex justify-end gap-2 mt-2">
+              <button
+                type="button"
+                class="btn btn-ghost btn-sm"
+                x-on:click="closeCollectionSchemaModal()"
+              >
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                x-on:click="saveCollectionSchema()"
+              >
+                Speichern
               </button>
             </div>
           </div>

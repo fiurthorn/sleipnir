@@ -8,6 +8,7 @@
 import { MCP_ANNOTATIONS, mcpError, mcpJson, McpServer, z } from "@sleipnir/core/mcp";
 import { tool, type ToolSet } from "ai";
 import { VERSION } from "../../../../packages/sleipnir/src/version.g.ts";
+import { saveDataUrlAsAsset } from "./services/image.ts";
 import {
   deleteCharacter,
   deleteGameMaster,
@@ -153,6 +154,7 @@ const SKALD_TOOLS = [
         "Spontane Statisten/Nebenfiguren erlauben (true=Ja, false=Nein, null/weggelassen=Wie Spielleiter)",
       ),
       sceneState: z.string().optional().describe("Initialer Szenenzustand"),
+      inventory: z.union([z.array(z.string()), z.string()]).optional().describe("Start-Inventar / Tascheninhalt der Szene"),
       gmNotes: z.string().optional().describe("Geheime Spielleiter-Notizen"),
       openingMessage: z.string().optional().describe("Optionale Eröffnungsnachricht der Szene"),
     },
@@ -176,6 +178,7 @@ const SKALD_TOOLS = [
         imageModelId: args.imageModelId ?? existing?.imageModelId,
         allowExtras: args.allowExtras === undefined ? existing?.allowExtras : (args.allowExtras ?? undefined),
         sceneState: args.sceneState ?? existing?.sceneState ?? "",
+        inventory: normalizeStringList(args.inventory) ?? existing?.inventory ?? [],
         gmNotes: args.gmNotes ?? existing?.gmNotes ?? "",
         openingMessage: args.openingMessage ?? existing?.openingMessage ?? "",
       });
@@ -248,6 +251,7 @@ const SKALD_TOOLS = [
       role: z.string().optional().describe("Rolle / Archetyp (z. B. 'Geschäftsfrau, Rivalin')"),
       clan: z.string().optional().describe("Optionale Clan- / Fraktions-Zugehörigkeit (rein informativ)"),
       tags: z.union([z.array(z.string()), z.string()]).optional().describe("Optionale Tags/Kategorien (z. B. ['fantasy', 'nsfw', 'naga'])"),
+      inventory: z.union([z.array(z.string()), z.string()]).optional().describe("Mitgeführtes Inventar / Ausrüstung (z. B. ['Bogen', 'Köcher'])"),
       appearance: z.string().optional().describe("Aussehen & Kleidung (unterstützt Makros wie {{random:...}}, {{rand:...}})"),
       personality: z.string().optional().describe("Persönlichkeit & Wesenszüge"),
       goals: z.string().optional().describe("Aktuelle Ziele & Motivation"),
@@ -272,6 +276,7 @@ const SKALD_TOOLS = [
         role: args.role ?? existing?.role ?? "",
         clan: args.clan ?? existing?.clan ?? "",
         tags: normalizeStringList(args.tags) ?? existing?.tags ?? [],
+        inventory: normalizeStringList(args.inventory) ?? existing?.inventory ?? [],
         appearance: args.appearance ?? existing?.appearance ?? "",
         personality: args.personality ?? existing?.personality ?? "",
         goals: args.goals ?? existing?.goals ?? "",
@@ -686,9 +691,10 @@ const SKALD_TOOLS = [
   }),
 ];
 
-export const SKALD_MUTATING_TOOL_NAMES = new Set(
-  SKALD_TOOLS.filter((t) => t.mutatesData).map((t) => t.name),
-);
+export const SKALD_MUTATING_TOOL_NAMES = new Set([
+  ...SKALD_TOOLS.filter((t) => t.mutatesData).map((t) => t.name),
+  "skaldmate_assign_uploaded_image",
+]);
 
 /**
  * Creates a configured Skaldmate MCP server exposing read/write tools for
@@ -724,7 +730,7 @@ export function createSkaldmateMcpServer(): McpServer {
  * Creates AI SDK tool bindings backed by the exact same Skaldmate MCP tool
  * definitions so the internal Workshop chat is context-aware and can read/create entities.
  */
-export function createSkaldmateWorkshopTools(): ToolSet {
+export function createSkaldmateWorkshopTools(options?: { latestUploadedImage?: string }): ToolSet {
   const tools: ToolSet = {};
   for (const def of SKALD_TOOLS) {
     tools[def.name] = tool({
@@ -739,5 +745,47 @@ export function createSkaldmateWorkshopTools(): ToolSet {
       },
     });
   }
+
+  if (options?.latestUploadedImage) {
+    const uploadedDataUrl = options.latestUploadedImage;
+    tools["skaldmate_assign_uploaded_image"] = tool({
+      description:
+        "Ordnet das zuletzt im Werkstatt-Chat hochgeladene Bild einem Charakter, einer Persona oder einem Ort als Portrait/Bild zu und speichert es.",
+      inputSchema: z.object({
+        targetType: z
+          .enum(["character", "persona", "location"])
+          .default("character")
+          .describe("Ziel-Typ ('character', 'persona' oder 'location')"),
+        targetId: z.string().min(1).describe("ID oder Name des Ziel-Eintrags"),
+      }),
+      execute: async ({ targetType, targetId }) => {
+        try {
+          await initSkaldStorage();
+          if (targetType === "character") {
+            const target = await findExistingByIdOrName(targetId, targetId, "char", getCharacter, listCharacters, (c) => c.name);
+            if (!target) return { error: `Charakter '${targetId}' nicht gefunden.` };
+            const fileName = await saveDataUrlAsAsset(uploadedDataUrl, `char-${target.id}`);
+            const updated = await saveCharacter({ ...target, portraitFile: fileName });
+            return { assigned: true, targetType, targetId: updated.id, targetName: updated.name, fileName };
+          }
+          if (targetType === "persona") {
+            const target = await findExistingByIdOrName(targetId, targetId, "persona", getPersona, listPersonas, (p) => p.name);
+            if (!target) return { error: `Persona '${targetId}' nicht gefunden.` };
+            const fileName = await saveDataUrlAsAsset(uploadedDataUrl, `persona-${target.id}`);
+            const updated = await savePersona({ ...target, portraitFile: fileName });
+            return { assigned: true, targetType, targetId: updated.id, targetName: updated.name, fileName };
+          }
+          const target = await findExistingByIdOrName(targetId, targetId, "loc", getLocation, listLocations, (l) => l.name);
+          if (!target) return { error: `Ort '${targetId}' nicht gefunden.` };
+          const fileName = await saveDataUrlAsAsset(uploadedDataUrl, `loc-${target.id}`);
+          const updated = await saveLocation({ ...target, imageFile: fileName });
+          return { assigned: true, targetType, targetId: updated.id, targetName: updated.name, fileName };
+        } catch (err) {
+          return { error: err instanceof Error ? err.message : "Bild konnte nicht zugeordnet werden" };
+        }
+      },
+    });
+  }
+
   return tools;
 }

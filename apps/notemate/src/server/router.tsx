@@ -13,9 +13,11 @@ import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
 import { Index } from "../pages/Index.tsx";
 import { NotesPage } from "../pages/Notes.tsx";
+import { collectionsApi } from "./api/collections.ts";
 import { kanbanApi } from "./api/kanban.ts";
 import { notesApi } from "./api/notes.ts";
 import { createNotemateMcpServer } from "./mcp.ts";
+import { CollectionStorage } from "./services/collections.ts";
 import { KanbanStorage } from "./services/kanban.ts";
 import { NoteStorage } from "./services/storage.ts";
 
@@ -27,6 +29,7 @@ export default function App(basePath?: string, developMode: boolean = false) {
   const app = new Sleipnir().basePath(basePath ?? "");
   const storage = new NoteStorage();
   const kanban = new KanbanStorage();
+  const collections = new CollectionStorage();
 
   app.use("*", hsts());
   app.use("*", compress());
@@ -52,18 +55,19 @@ export default function App(basePath?: string, developMode: boolean = false) {
   app.get("/", rootHandler);
   app.get("", rootHandler);
 
-  // Notes, Kanban and Attachments API
+  // Notes, Kanban, Collections and Attachments API
   notesApi(app, storage, basePath);
   kanbanApi(app, kanban, basePath);
+  collectionsApi(app, collections, basePath);
 
   // MCP Endpoint (Streamable HTTP)
-  mountMcp(app, () => createNotemateMcpServer(storage, kanban), "/mcp", {
+  mountMcp(app, () => createNotemateMcpServer(storage, kanban, collections), "/mcp", {
     title: "NoteMate MCP",
     description: "Hierarchisches Markdown-Notizbuch lesen, durchsuchen und verwalten über Model Context Protocol.",
     workflowSteps: [
       "Struktur mit notemate_get_tree erkunden oder relevante Notizen per notemate_search finden.",
       "Einzelne Markdown-Notizen mit notemate_read_note auslesen und analysieren.",
-      "Neue Notizen, Zusammenfassungen oder Ordner mit notemate_write_note und notemate_create_folder anlegen.",
+      "Neue Notizen mit notemate_write_note anlegen; für Rezepte unter 'Rezepte/...' zwingend YAML-Frontmatter (`servings:`), `## Zutaten` als `| Menge | Einheit | Zutat |` / `| ----: | :------ | :---- |` und `## Zubereitung` einhalten, danach Tags per notemate_add_tags setzen.",
     ],
   });
 

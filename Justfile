@@ -6,6 +6,7 @@ mod agentmate 'apps/agentmate/Justfile'
 mod chatmate 'apps/chatmate/Justfile'
 mod notemate 'apps/notemate/Justfile'
 mod scanmate 'apps/scanmate/Justfile'
+mod schattenbild 'apps/schattenbild/Justfile'
 mod skaldmate 'apps/skaldmate/Justfile'
 mod theme 'packages/sleipnir-theme/Justfile'
 
@@ -66,6 +67,7 @@ build-css:
     @just scanmate build-css
     @just agentmate build-css
     @just skaldmate build-css
+    @just schattenbild build-css
 
 [group('lifecycle')]
 generate-version:
@@ -82,6 +84,7 @@ build-client: generate-version update-libs
     @cp packages/sleipnir/static/sleipnir-client.min.js apps/scanmate/static/sleipnir-client.min.js
     @cp packages/sleipnir/static/sleipnir-client.min.js apps/agentmate/static/sleipnir-client.min.js
     @cp packages/sleipnir/static/sleipnir-client.min.js apps/skaldmate/static/sleipnir-client.min.js
+    @cp packages/sleipnir/static/sleipnir-client.min.js apps/schattenbild/static/sleipnir-client.min.js
     @echo "✅ Sleipnir Client gebündelt und verteilt."
 
 [group('lifecycle')]
@@ -118,10 +121,13 @@ update-vendor url vendor:
 
 [group('vendor')]
 sync-vendor:
-    @mkdir -p apps/chatmate/static/vendor apps/notemate/static/vendor apps/scanmate/static/vendor
+    @mkdir -p apps/chatmate/static/vendor apps/notemate/static/vendor apps/scanmate/static/vendor apps/agentmate/static/vendor apps/skaldmate/static/vendor apps/schattenbild/static/vendor
     @cp -r {{vendor_dir}}/* apps/chatmate/static/vendor/
     @cp -r {{vendor_dir}}/* apps/notemate/static/vendor/
     @cp -r {{vendor_dir}}/* apps/scanmate/static/vendor/
-    @echo "✅ Vendor-Assets synchronisiert nach Chatmate, Notemate & Scanmate."
+    @cp -r {{vendor_dir}}/* apps/agentmate/static/vendor/
+    @cp -r {{vendor_dir}}/* apps/skaldmate/static/vendor/
+    @cp -r {{vendor_dir}}/* apps/schattenbild/static/vendor/
+    @echo "✅ Vendor-Assets synchronisiert nach Chatmate, Notemate, Scanmate, Agentmate, Skaldmate & Schattenbild."
 
 

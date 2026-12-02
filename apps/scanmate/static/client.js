@@ -21,14 +21,15 @@ document.addEventListener("alpine:init", () => {
 
   // Haupt-App Komponente
   Alpine.data("scanApp", () => ({
-    activeTab: "archive", // "archive" | "new"
+    activeTab: Alpine.$persist("archive").using(sessionStorage).as("scanmate_tab_v1"), // "archive" | "new"
     mobileMenuOpen: false, // Mobile Drawer State
 
     // Multi-Page Session State
     pages: [], // Array von { id, dataUrl, rotation }
     isAnalyzing: false,
     isSaving: false,
-    expandedFolders: [],
+    expandedFolders: Alpine.$persist([]).using(sessionStorage).as("scanmate_expanded_v1"),
+    persistedDocId: Alpine.$persist("").using(sessionStorage).as("scanmate_doc_id_v1"),
     selectedTag: "",
     onlyUnreviewed: false,
     previewError: false,
@@ -143,6 +144,16 @@ document.addEventListener("alpine:init", () => {
       await this.loadModels();
       await this.loadFolders();
       await this.loadDocuments();
+      if (!Alpine.store("scanmate").activeDoc && this.persistedDocId) {
+        const found = Alpine.store("scanmate").documents.find((d) => d.id === this.persistedDocId);
+        if (found) {
+          Alpine.store("scanmate").activeDoc = found;
+          this.expandPathParents(found.targetPath);
+        }
+      }
+      this.$watch("$store.scanmate.activeDoc", (doc) => {
+        this.persistedDocId = doc?.id || "";
+      });
       await this.loadPendingScans();
     },
 

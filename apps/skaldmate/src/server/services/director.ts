@@ -518,6 +518,7 @@ async function spawnSessionCharactersFromTexts(options: {
         portraitPrompt: "",
         clan: "",
         tags: ["session-char"],
+        inventory: [],
         voiceGender: raw?.voiceGender ?? "",
         locationId,
         updatedAt: now,
@@ -752,6 +753,7 @@ function buildContextHeader(
     const details = [
       c.clan ? `Clan=${c.clan}` : "",
       c.tags?.length ? `Tags=${c.tags.join(", ")}` : "",
+      c.inventory?.length ? `Inventar=${c.inventory.join(", ")}` : "",
       c.appearance ? `Aussehen=${c.appearance}` : "",
       `Persönlichkeit=${c.personality || "—"}`,
       `Ziele=${c.goals || "—"}`,

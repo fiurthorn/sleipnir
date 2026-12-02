@@ -27,8 +27,12 @@ export const Index = ({
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <link rel="icon" type="image/svg+xml" href={LOGO} />
         <link href="./static/styles.css" rel="stylesheet" />
+        <link href="./static/vendor/nord.min.css" rel="stylesheet" />
 
+        <script defer src="./static/vendor/alpine-persist.min.js"></script>
         <script defer src="./static/sleipnir-client.min.js"></script>
+        <script defer src="./static/vendor/marked.min.js"></script>
+        <script defer src="./static/vendor/highlight.min.js"></script>
         <script defer src="./static/client.js"></script>
         <script defer src="./static/vendor/alpine.min.js"></script>
         <script async defer src="https://accounts.google.com/gsi/client"></script>

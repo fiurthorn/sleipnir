@@ -8,7 +8,7 @@
 document.addEventListener("alpine:init", () => {
   Alpine.data("schattenbild", () => ({
     episodes: [],
-    activeEpisodeId: "",
+    activeEpisodeId: Alpine.$persist("").using(sessionStorage).as("sb_episode_id_v1"),
     rawMarkdown: "",
     meta: {},
     parsed: { segments: [], wordCount: 0, estimatedSeconds: 0, speakerCounts: {}, scenes: [] },
@@ -17,7 +17,7 @@ document.addEventListener("alpine:init", () => {
     voices: [],
     models: [],
     ttsAvailable: false,
-    rightTab: "segments",
+    rightTab: Alpine.$persist("segments").using(sessionStorage).as("sb_right_tab_v1"),
     aiModelWorkshop: localStorage.getItem("sb_model_workshop_v1") || "",
     aiModelLektor: localStorage.getItem("sb_model_lektor_v1") || "",
     aiMessages: { workshop: [], lektor: [] },
@@ -47,7 +47,11 @@ document.addEventListener("alpine:init", () => {
     async init() {
       await Promise.all([this.loadConfig(), this.loadLexicon(), this.loadEpisodes()]);
       if (this.episodes.length > 0) {
-        await this.selectEpisode(this.episodes[0].id);
+        const target = (this.activeEpisodeId && this.episodes.find((e) => e.id === this.activeEpisodeId)) || this.episodes[0];
+        await this.selectEpisode(target.id);
+        if (this.rightTab === "render") {
+          this.refreshExportsAndMedia();
+        }
       }
     },
 
@@ -315,8 +319,14 @@ Hier beginnt die neue Geschichte. [0.5s]
       }, 30);
     },
 
+    autoResizeAiInput(el) {
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = Math.min(el.scrollHeight, 144) + "px";
+    },
+
     handleAiKeydown(event) {
-      if (event.key === "Enter" && !event.shiftKey) {
+      if (event && event.key === "Enter" && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         this.sendAiPrompt();
       }
@@ -346,6 +356,8 @@ Hier beginnt die neue Geschichte. [0.5s]
         originalBody: this.rawMarkdown.slice(bodyStart).trim(),
       };
       this.aiInput[mode] = "";
+      const aiInputEl = document.getElementById("sb-ai-input");
+      if (aiInputEl) aiInputEl.style.height = "auto";
       this.aiMessages[mode].push({ role: "user", content: text });
       this.aiLoading = true;
       this.error = "";

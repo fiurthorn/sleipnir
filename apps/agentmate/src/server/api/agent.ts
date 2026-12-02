@@ -23,14 +23,30 @@ const triageRequestSchema = z.object({
   model: z.string().optional(),
 });
 
+const chatImageSchema = z
+  .string()
+  .max(15_000_000, "Bild ist zu groß")
+  .refine(
+    (val) =>
+      val.startsWith("https://") ||
+      /^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(val),
+    "Ungültiges Bildformat",
+  );
+
 const chatRequestSchema = z.object({
   model: z.string().optional(),
   messages: z
     .array(
-      z.object({
-        role: z.enum(["user", "assistant"]),
-        content: z.string().min(1),
-      }),
+      z
+        .object({
+          role: z.enum(["user", "assistant"]),
+          content: z.string(),
+          image: chatImageSchema.optional(),
+        })
+        .refine(
+          (m) => m.content.trim().length > 0 || Boolean(m.image),
+          "Nachricht darf nicht leer sein",
+        ),
     )
     .min(1),
 });

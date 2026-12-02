@@ -385,8 +385,10 @@ export const ChatPage = () => {
                 </label>
 
                 <textarea
+                  x-ref="promptInput"
                   x-model="inputPrompt"
                   x-on:keydown="onPromptKeydown($event)"
+                  x-on:input="autoResizePrompt($event.target)"
                   x-on:paste="handlePaste($event)"
                   x-on:drop="handleDrop($event)"
                   x-on:dragover="onDragOver($event)"

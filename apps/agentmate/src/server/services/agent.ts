@@ -52,6 +52,7 @@ export interface TriageRunReport {
 export interface ChatTurnMessage {
   role: "user" | "assistant";
   content: string;
+  image?: string;
 }
 
 export interface AssistantChatResult {
@@ -522,13 +523,24 @@ export async function runAssistantChat(options: {
       model,
       abortSignal: AbortSignal.timeout(90_000),
       system:
-        "Du bist Agentmate, ein hilfreicher persönlicher Assistent im Sleipnir-System. Du hast über MCP Zugriff auf ScanMate (Belege & Dokumente) und NoteMate (Notizen & Kanban). Antworte präzise auf Deutsch und nutze die verfügbaren Tools, wenn der Nutzer nach Dokumenten, Belegen, Notizen oder Aufgaben fragt.",
+        "Du bist Agentmate, ein hilfreicher persönlicher Assistent im Sleipnir-System. Du hast über MCP Zugriff auf ScanMate (Belege & Dokumente) und NoteMate (Notizen, Rezepte & Kanban). Wenn der Nutzer ein Foto (z. B. ein Rezept oder einen Beleg) anhängt, analysiere es und nutze bei Bedarf direkt die passenden MCP-Tools. Antworte präzise auf Deutsch.",
       tools: pool.tools,
       stopWhen: stepCountIs(10),
-      messages: options.messages.map((m) => ({
-        role: m.role,
-        content: m.content,
-      })),
+      messages: options.messages.map((m) => {
+        if (m.role === "user" && m.image) {
+          return {
+            role: "user" as const,
+            content: [
+              { type: "text" as const, text: m.content || "Bitte analysiere dieses Bild." },
+              { type: "image" as const, image: m.image },
+            ],
+          };
+        }
+        return {
+          role: m.role,
+          content: m.content,
+        };
+      }),
     });
 
     const toolsUsed = new Set<string>();
