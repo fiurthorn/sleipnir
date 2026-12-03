@@ -75,10 +75,6 @@
           "name": "GLM 5.3 Flash (uncensored)"
         },
         {
-          "id": "olafangensan-glm-4.7-flash-heretic",
-          "name": "GLM 4.7 Flash Heretic"
-        },
-        {
           "id": "deepseek-v4-1-flash-1017-uncensored",
           "name": "DeepSeek V4.1 Flash (uncensored)"
         },
@@ -91,8 +87,8 @@
           "name": "Qwen 3.8 27B"
         },
         {
-          "id": "gemma-4-uncensored",
-          "name": "Gemma 4 (uncensored)"
+          "id": "e2ee-gemma-4-26b-a4b-uncensored-p",
+          "name": "Gemma 4 26B A4B Uncensored"
         },
         {
           "id": "google-gemma-4-26b-a4b-it",
