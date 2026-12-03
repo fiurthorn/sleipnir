@@ -9,6 +9,15 @@ import { z } from "zod";
 
 export const voiceGenderSchema = z.enum(["", "female", "male"]).default("");
 
+export const ttsVoiceConfigSchema = z.object({
+  engine: z.enum(["", "browser", "supertonic", "piper"]).default(""),
+  voice: z.string().default(""),
+  speed: z.coerce.number().min(0.5).max(2.0).default(1.0),
+  pitch: z.coerce.number().min(0.5).max(2.0).default(1.0),
+});
+
+export type TtsVoiceConfig = z.infer<typeof ttsVoiceConfigSchema>;
+
 export const personaSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -17,6 +26,7 @@ export const personaSchema = z.object({
   traits: z.string().default(""),
   background: z.string().default(""),
   voiceGender: voiceGenderSchema,
+  ttsVoice: ttsVoiceConfigSchema.optional(),
   portraitFile: z.string().optional(),
   isDefault: z.boolean().default(false),
   updatedAt: z.string(),
@@ -40,6 +50,7 @@ export const characterSchema = z.object({
   relationships: z.string().default(""),
   portraitPrompt: z.string().default(""),
   voiceGender: voiceGenderSchema,
+  ttsVoice: ttsVoiceConfigSchema.optional(),
   modelId: z.string().optional(),
   portraitFile: z.string().optional(),
   updatedAt: z.string(),
@@ -74,6 +85,7 @@ export const gameMasterSchema = z.object({
   narrationFrequency: z.enum(["immer", "dann_und_wann", "nur_bei_aenderungen"]).default("dann_und_wann"),
   systemPrompt: z.string().default(""),
   voiceGender: voiceGenderSchema,
+  ttsVoice: ttsVoiceConfigSchema.optional(),
   modelId: z.string().optional(),
   allowExtras: z.boolean().default(true),
   updatedAt: z.string(),

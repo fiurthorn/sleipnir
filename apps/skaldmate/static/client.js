@@ -87,6 +87,14 @@ document.addEventListener("alpine:init", () => {
     ttsSupertonicVoices: [],
     ttsSupertonicFemale: localStorage.getItem("skaldmate_tts_st_female_v1") || "F1",
     ttsSupertonicMale: localStorage.getItem("skaldmate_tts_st_male_v1") || "M1",
+    ttsPiperAvailable: false,
+    ttsPiperVoices: [],
+    ttsPiperFemale: localStorage.getItem("skaldmate_tts_piper_female_v1") || "de_DE-thorsten-medium",
+    ttsPiperMale: localStorage.getItem("skaldmate_tts_piper_male_v1") || "de_DE-thorsten-medium",
+    pronunciationEntries: [],
+    pronunciationScope: "global",
+    pronunciationStatus: "",
+    pronunciationValidation: {},
     ttsPrefetch: localStorage.getItem("skaldmate_tts_prefetch_v1") !== "false",
     ttsStopOnHide: localStorage.getItem("skaldmate_tts_stop_on_hide_v1") === "true",
     ttsPaused: false,
@@ -97,6 +105,8 @@ document.addEventListener("alpine:init", () => {
     ttsBufferCache: new Map(),
     ttsBufferInflight: new Map(),
     ttsPrefetchQueueRunning: false,
+    ttsPlaybackActive: false,
+    ttsAbortController: null,
     availableVoices: [],
     showCloneModal: false,
     cloneLoading: false,
@@ -180,6 +190,7 @@ document.addEventListener("alpine:init", () => {
       relationships: "",
       portraitPrompt: "",
       voiceGender: "",
+      ttsVoice: { engine: "", voice: "", speed: 1.0, pitch: 1.0 },
       modelId: "",
       portraitFile: "",
     },
@@ -187,7 +198,7 @@ document.addEventListener("alpine:init", () => {
     charTagInput: "",
     charInventoryInput: "",
     sceneInventoryInput: "",
-    personaForm: { id: "", name: "", role: "", appearance: "", traits: "", background: "", voiceGender: "", portraitFile: "", isDefault: false },
+    personaForm: { id: "", name: "", role: "", appearance: "", traits: "", background: "", voiceGender: "", ttsVoice: { engine: "", voice: "", speed: 1.0, pitch: 1.0 }, portraitFile: "", isDefault: false },
     locationForm: {
       id: "",
       name: "",
@@ -204,7 +215,7 @@ document.addEventListener("alpine:init", () => {
       mapPrompt: "",
       mapFile: "",
     },
-    gmForm: { id: "", name: "", style: "neutral", narrationFrequency: "dann_und_wann", systemPrompt: "", voiceGender: "", modelId: "" },
+    gmForm: { id: "", name: "", style: "neutral", narrationFrequency: "dann_und_wann", systemPrompt: "", voiceGender: "", ttsVoice: { engine: "", voice: "", speed: 1.0, pitch: 1.0 }, modelId: "" },
     sceneForm: {
       id: "",
       title: "",
@@ -852,11 +863,22 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    isLocalTtsEngine() {
+      return this.ttsEngine === "supertonic" || this.ttsEngine === "piper";
+    },
+
+    isActiveLocalTtsAvailable() {
+      if (this.ttsEngine === "piper") return this.ttsPiperAvailable;
+      if (this.ttsEngine === "supertonic") return this.ttsSupertonicAvailable;
+      return false;
+    },
+
     openSettingsModal() {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       this.refreshTtsVoices();
+      this.loadPronunciationEntries();
       this.refreshSupertonicStatus().then(() => {
-        if (this.ttsEngine === "supertonic" && this.ttsSupertonicAvailable && this.ttsPrefetch) {
+        if (this.isLocalTtsEngine() && this.isActiveLocalTtsAvailable() && this.ttsPrefetch) {
           this.prefetchSampleVoices();
         }
       });
@@ -886,19 +908,185 @@ document.addEventListener("alpine:init", () => {
         const res = await fetch("./api/tts/status");
         if (!res.ok) return;
         const data = await res.json();
-        this.ttsSupertonicAvailable = Boolean(data.available);
-        this.ttsSupertonicVoices = Array.isArray(data.voices) ? data.voices : [];
+        const st = data.engines?.supertonic;
+        const pi = data.engines?.piper;
+        this.ttsSupertonicAvailable = Boolean(st ? st.available : data.available);
+        this.ttsSupertonicVoices = Array.isArray(st?.voices) ? st.voices : (Array.isArray(data.voices) ? data.voices : []);
+        this.ttsPiperAvailable = Boolean(pi?.available);
+        this.ttsPiperVoices = Array.isArray(pi?.voices) ? pi.voices : [];
+        if (this.ttsPiperVoices.length > 0) {
+          const validIds = new Set(this.ttsPiperVoices.map((v) => v.id));
+          if (!validIds.has(this.ttsPiperFemale)) this.ttsPiperFemale = this.ttsPiperVoices[0].id;
+          if (!validIds.has(this.ttsPiperMale)) this.ttsPiperMale = this.ttsPiperVoices[0].id;
+        }
       } catch {
         this.ttsSupertonicAvailable = false;
+        this.ttsPiperAvailable = false;
       }
     },
 
     setTtsEngine(engine) {
-      this.ttsEngine = engine === "supertonic" ? "supertonic" : "browser";
+      this.ttsEngine = engine === "supertonic" || engine === "piper" ? engine : "browser";
       try {
         localStorage.setItem("skaldmate_tts_engine_v1", this.ttsEngine);
       } catch {
         // ignore storage errors
+      }
+    },
+
+    setPiperVoice(gender, voiceId) {
+      const fallback = this.ttsPiperVoices[0]?.id || "de_DE-thorsten-medium";
+      const val = String(voiceId || fallback);
+      const key = gender === "female" ? "skaldmate_tts_piper_female_v1" : "skaldmate_tts_piper_male_v1";
+      if (gender === "female") this.ttsPiperFemale = val;
+      else this.ttsPiperMale = val;
+      try {
+        localStorage.setItem(key, val);
+      } catch {
+        // ignore storage errors
+      }
+    },
+
+    async loadPronunciationEntries() {
+      try {
+        const scopeId = this.activeSession?.id ? `?scopeId=${encodeURIComponent(this.activeSession.id)}` : "";
+        const res = await fetch(`./api/tts/pronunciation${scopeId}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const all = Array.isArray(data.entries) ? data.entries : [];
+        this.pronunciationEntries = all.filter((e) =>
+          this.pronunciationScope === "session" ? e.scope === "session" : e.scope !== "session"
+        );
+      } catch {
+        // ignore
+      }
+    },
+
+    addPronunciationEntry() {
+      const id = `lex-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      this.pronunciationEntries.unshift({
+        id,
+        term: "",
+        language: "de",
+        ipa: "",
+        respelling: "",
+        caseSensitive: false,
+        scope: this.pronunciationScope,
+        scopeId: this.pronunciationScope === "session" ? (this.activeSession?.id || undefined) : undefined,
+      });
+    },
+
+    removePronunciationEntry(id) {
+      this.pronunciationEntries = this.pronunciationEntries.filter((e) => e.id !== id);
+    },
+
+    async savePronunciationEntries() {
+      const scope = this.pronunciationScope === "session" && this.activeSession?.id ? "session" : "global";
+      const cleanEntries = this.pronunciationEntries
+        .filter((e) => String(e.term || "").trim().length > 0)
+        .map((e) => ({
+          ...e,
+          term: String(e.term).trim(),
+          language: String(e.language || "de").trim(),
+          ipa: String(e.ipa || "").trim(),
+          respelling: String(e.respelling || "").trim(),
+          caseSensitive: Boolean(e.caseSensitive),
+          scope,
+          scopeId: scope === "session" ? this.activeSession?.id : undefined,
+        }));
+      try {
+        const res = await fetch("./api/tts/pronunciation", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            scope,
+            scopeId: scope === "session" ? this.activeSession?.id : undefined,
+            entries: cleanEntries,
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          this.pronunciationStatus = err.error || "Speichern fehlgeschlagen";
+          return;
+        }
+        const data = await res.json();
+        this.pronunciationEntries = Array.isArray(data.entries) ? data.entries : cleanEntries;
+        this.pronunciationStatus = "";
+        this.closeSettingsModal();
+      } catch {
+        this.pronunciationStatus = "Netzwerkfehler";
+      }
+    },
+
+    async lookupPronunciationIpa(entry) {
+      const term = String(entry?.term || "").trim();
+      if (!term) return;
+      this.pronunciationStatus = `Suche IPA für „${term}“…`;
+      try {
+        const lang = encodeURIComponent(entry.language || "de");
+        const res = await fetch(`./api/tts/ipa-lookup?term=${encodeURIComponent(term)}&language=${lang}`);
+        const data = await res.json().catch(() => ({}));
+        if (data?.ipa) {
+          entry.ipa = data.ipa;
+          this.pronunciationStatus = `IPA gefunden: ${data.ipa}`;
+          await this.validatePronunciationEntry(entry);
+        } else {
+          this.pronunciationStatus = `Kein Wiktionary-IPA für „${term}“ gefunden`;
+        }
+      } catch {
+        this.pronunciationStatus = "IPA-Lookup fehlgeschlagen";
+      }
+    },
+
+    async validatePronunciationEntry(entry) {
+      const ipa = String(entry?.ipa || "").trim();
+      if (!ipa) {
+        delete this.pronunciationValidation[entry.id];
+        return;
+      }
+      try {
+        const voice = this.ttsPiperMale || this.ttsPiperFemale || "de_DE-thorsten-medium";
+        const res = await fetch("./api/tts/pronunciation/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ipa, voice }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        this.pronunciationValidation = {
+          ...this.pronunciationValidation,
+          [entry.id]: data,
+        };
+      } catch {
+        // ignore validation error
+      }
+    },
+
+    async previewPronunciationEntry(entry) {
+      const term = String(entry?.term || "").trim();
+      if (!term) return;
+      const engine = this.isLocalTtsEngine()
+        ? this.ttsEngine
+        : (this.ttsPiperAvailable ? "piper" : "supertonic");
+      const voice = engine === "piper"
+        ? (this.ttsPiperMale || this.ttsPiperFemale || "de_DE-thorsten-medium")
+        : (this.ttsSupertonicMale || "M1");
+      const cleanIpa = String(entry.ipa || "").replace(/^\[+|\]+$/g, "").trim();
+      const sampleText = engine === "piper" && cleanIpa
+        ? `Aussprachetest: [[ ${cleanIpa} ]].`
+        : `Aussprachetest: ${entry.respelling || term}.`;
+      const ctx = this.unlockTtsAudioContext();
+      if (!ctx) return;
+      try {
+        const buf = await this.fetchLocalTtsRawBytes(engine, sampleText, voice, 1.0, false);
+        const audioBuffer = await ctx.decodeAudioData(buf.slice(0));
+        if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(ctx.destination);
+        source.start(0);
+      } catch (err) {
+        this.pronunciationStatus = err instanceof Error ? err.message : "Vorhören fehlgeschlagen";
       }
     },
 
@@ -1158,6 +1346,14 @@ document.addEventListener("alpine:init", () => {
     },
 
     stopSpeaking() {
+      if (this.ttsAbortController) {
+        try {
+          this.ttsAbortController.abort();
+        } catch {
+          // ignore
+        }
+        this.ttsAbortController = null;
+      }
       if (this.speechNextTimer) {
         clearTimeout(this.speechNextTimer);
         this.speechNextTimer = null;
@@ -1193,12 +1389,13 @@ document.addEventListener("alpine:init", () => {
         window.speechSynthesis.cancel();
       }
       this.ttsPaused = false;
+      this.ttsPlaybackActive = false;
       this.speakingMessageId = "";
     },
 
     async togglePauseSpeaking() {
       if (!this.speakingMessageId) return;
-      if (this.ttsEngine === "supertonic" && this.ttsAudioCtx) {
+      if (this.ttsAudioCtx) {
         if (this.ttsPaused) {
           this.ttsPaused = false;
           await this.ttsAudioCtx.resume().catch(() => {});
@@ -1219,13 +1416,26 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    isSceneStateMessage(msg) {
+      return msg?.kind === "narrator" && String(msg.content || "").trimStart().startsWith("Szenenzustand:");
+    },
+
+    isSpeakableMessage(msg) {
+      return Boolean(
+        msg &&
+          msg.kind !== "image" &&
+          !this.isSceneStateMessage(msg) &&
+          String(msg.content || "").trim(),
+      );
+    },
+
     findNextSpeakableMessage(afterMsgId) {
       const msgs = this.activeSession?.messages || [];
       const idx = msgs.findIndex((m) => m.id === afterMsgId);
       if (idx === -1) return null;
       for (let i = idx + 1; i < msgs.length; i++) {
         const candidate = msgs[i];
-        if (candidate && candidate.kind !== "image" && String(candidate.content || "").trim()) {
+        if (this.isSpeakableMessage(candidate)) {
           return candidate;
         }
       }
@@ -1322,21 +1532,34 @@ document.addEventListener("alpine:init", () => {
       return { voice, speedFactor };
     },
 
-    splitTtsChunks(text, maxLen = 220) {
-      const clean = String(text || "").replace(/\s+/g, " ").trim();
+    splitTtsChunks(text, maxWords = 40, maxChars = 240) {
+      const clean = String(text || "")
+        .replace(/\{\{\s*(?:sl|gm)\s*:[\s\S]*?\}\}/gi, " ")
+        .replace(/(?<!\[)\[[^\[\]\n]+\](?!\])/g, " ")
+        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+        .replace(/\*([^*\n]+)\*/g, "$1")
+        .replace(/\s+/g, " ")
+        .trim();
       if (!clean || !/[\p{L}\p{N}]/u.test(clean)) return [];
-      if (clean.length <= maxLen) return [clean];
-      const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
+      const wordCount = (s) => s.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
+      if (wordCount(clean) <= maxWords && clean.length <= maxChars) return [clean];
+      const sentences = clean.match(/[^.!?]+[.!?]+["'»”)]*|[^.!?]+$/g) || [clean];
       const chunks = [];
       let current = "";
+      let currentWords = 0;
       for (const rawSentence of sentences) {
         const s = rawSentence.trim();
         if (!s || !/[\p{L}\p{N}]/u.test(s)) continue;
-        if (current && current.length + 1 + s.length > maxLen) {
+        const sWords = wordCount(s);
+        const wouldExceedWords = currentWords + sWords > maxWords;
+        const wouldExceedChars = current.length + 1 + s.length > maxChars;
+        if (current && (wouldExceedWords || wouldExceedChars)) {
           chunks.push(current);
           current = s;
+          currentWords = sWords;
         } else {
           current = current ? `${current} ${s}` : s;
+          currentWords += sWords;
         }
       }
       if (current && /[\p{L}\p{N}]/u.test(current)) chunks.push(current);
@@ -1352,8 +1575,8 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    async fetchSupertonicRawBytes(text, voice, speed) {
-      const cacheKey = `${voice}|${text}`;
+    async fetchLocalTtsRawBytes(engine, text, voice, speed, applyLexicon = true, priority = "high", signal = undefined) {
+      const cacheKey = `${engine}|${voice}|${Number(speed || 1).toFixed(2)}|${applyLexicon ? "lex" : "raw"}|${text}`;
       const cached = this.ttsBufferCache.get(cacheKey);
       if (cached) {
         this.setTtsCacheBuffer(cacheKey, cached);
@@ -1365,11 +1588,20 @@ document.addEventListener("alpine:init", () => {
           const res = await fetch("./api/tts/speak", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text, voice, speed }),
+            signal,
+            body: JSON.stringify({
+              engine,
+              text,
+              voice,
+              speed,
+              priority,
+              sessionId: this.activeSession?.id || undefined,
+              applyLexicon,
+            }),
           });
           if (!res.ok) {
             const errData = await res.json().catch(() => ({}));
-            throw new Error(errData.error || `Supertonic-Fehler (${res.status})`);
+            throw new Error(errData.error || `${engine}-Fehler (${res.status})`);
           }
           const buf = await res.arrayBuffer();
           this.setTtsCacheBuffer(cacheKey, buf);
@@ -1382,9 +1614,19 @@ document.addEventListener("alpine:init", () => {
       return await inflight;
     },
 
-    async fetchSupertonicAudioBuffer(ctx, text, voice, speed) {
-      const rawBuf = await this.fetchSupertonicRawBytes(text, voice, speed);
+    async fetchLocalTtsAudioBuffer(ctx, engine, text, voice, speed, signal = undefined) {
+      const rawBuf = await this.fetchLocalTtsRawBytes(engine, text, voice, speed, true, "high", signal);
       return await ctx.decodeAudioData(rawBuf.slice(0));
+    },
+
+    resolveLocalVoiceForEngine(engine, msg, gender) {
+      if (engine === "piper") {
+        const voice = gender === "female"
+          ? (this.ttsPiperFemale || this.ttsPiperVoices[0]?.id || "de_DE-thorsten-medium")
+          : (this.ttsPiperMale || this.ttsPiperVoices[0]?.id || "de_DE-thorsten-medium");
+        return { voice, speedFactor: 1.0 };
+      }
+      return this.resolveSupertonicVoiceSlot(msg, gender);
     },
 
     async prefetchSampleVoices() {
@@ -1392,11 +1634,12 @@ document.addEventListener("alpine:init", () => {
         { gender: "female", text: "Hallo! So klinge ich als weibliche Stimme in deinen Szenen." },
         { gender: "male", text: "Hallo! So klinge ich als männliche Stimme in deinen Szenen." },
       ];
+      const engine = this.ttsEngine;
       for (const s of samples) {
-        if (this.ttsEngine !== "supertonic" || !this.ttsPrefetch) return;
-        const voice = s.gender === "female" ? (this.ttsSupertonicFemale || "F1") : (this.ttsSupertonicMale || "M1");
+        if (!this.isLocalTtsEngine() || !this.ttsPrefetch) return;
+        const { voice } = this.resolveLocalVoiceForEngine(engine, null, s.gender);
         try {
-          await this.fetchSupertonicRawBytes(s.text, voice, Number(this.ttsRate || 1));
+          await this.fetchLocalTtsRawBytes(engine, s.text, voice, Number(this.ttsRate || 1), true, "low");
         } catch {
           // ignore background prefetch errors
         }
@@ -1404,27 +1647,26 @@ document.addEventListener("alpine:init", () => {
     },
 
     async prefetchSupertonicMessages(messages) {
-      if (this.ttsEngine !== "supertonic" || !this.ttsSupertonicAvailable || !this.ttsPrefetch) return;
+      if (!this.ttsPrefetch || this.ttsPlaybackActive || this.speakingMessageId) return;
       if (!Array.isArray(messages) || messages.length === 0 || this.ttsPrefetchQueueRunning) return;
-      const speakable = messages.filter((m) => m && m.kind !== "user" && m.kind !== "image" && String(m.content || "").trim());
+      const speakable = messages.filter((m) => m && m.kind !== "user" && this.isSpeakableMessage(m));
       if (speakable.length === 0) return;
 
       this.ttsPrefetchQueueRunning = true;
       try {
         for (const msg of speakable) {
-          if (this.ttsEngine !== "supertonic" || !this.ttsPrefetch) break;
-          const cleanText = String(msg.content || "")
-            .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-            .replace(/\*([^*\n]+)\*/g, "$1")
-            .trim();
-          if (!cleanText) continue;
+          if (!this.ttsPrefetch || this.ttsPlaybackActive || this.speakingMessageId) break;
+          const cfg = this.resolveMessageTtsConfig(msg);
+          const engine = cfg.engine;
+          if (engine !== "piper" && engine !== "supertonic") continue;
           const gender = this.resolveMessageVoiceGender(msg);
-          const { voice } = this.resolveSupertonicVoiceSlot(msg, gender);
-          const chunks = this.splitTtsChunks(cleanText, 220);
+          const voice = cfg.voice || this.resolveLocalVoiceForEngine(engine, msg, gender).voice;
+          const speed = cfg.speed || Number(this.ttsRate || 1);
+          const chunks = this.splitTtsChunks(msg.content);
           for (const chunk of chunks) {
-            if (this.ttsEngine !== "supertonic" || !this.ttsPrefetch) break;
+            if (!this.ttsPrefetch || this.ttsPlaybackActive || this.speakingMessageId) break;
             try {
-              await this.fetchSupertonicRawBytes(chunk, voice, Number(this.ttsRate || 1));
+              await this.fetchLocalTtsRawBytes(engine, chunk, voice, speed, true, "low");
             } catch {
               break;
             }
@@ -1435,29 +1677,134 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    async speakViaSupertonic(text, gender, messageId = "", msg = null) {
-      const { voice, speedFactor } = this.resolveSupertonicVoiceSlot(msg, gender);
-      const speed = Math.max(0.5, Math.min(2.0, Number((Number(this.ttsRate || 1) * speedFactor).toFixed(2))));
+    normalizeTtsVoiceConfig(raw) {
+      if (!raw || typeof raw !== "object") {
+        return { engine: "", voice: "", speed: 1.0, pitch: 1.0 };
+      }
+      const engine = raw.engine === "piper" || raw.engine === "supertonic" || raw.engine === "browser" ? raw.engine : "";
+      const voice = String(raw.voice || "");
+      const speed = Math.max(0.5, Math.min(2.0, Number(raw.speed) || 1.0));
+      const pitch = Math.max(0.5, Math.min(2.0, Number(raw.pitch) || 1.0));
+      return { engine, voice, speed, pitch };
+    },
+
+    getVoiceSelectValue(form) {
+      const cfg = form?.ttsVoice;
+      if (!cfg || !cfg.engine || !cfg.voice) return "";
+      return `${cfg.engine}:${cfg.voice}`;
+    },
+
+    setVoiceSelectValue(form, rawValue) {
+      if (!form) return;
+      if (!form.ttsVoice) {
+        form.ttsVoice = { engine: "", voice: "", speed: 1.0, pitch: 1.0 };
+      }
+      const val = String(rawValue || "");
+      const sep = val.indexOf(":");
+      if (sep <= 0) {
+        form.ttsVoice.engine = "";
+        form.ttsVoice.voice = "";
+        return;
+      }
+      form.ttsVoice.engine = val.slice(0, sep);
+      form.ttsVoice.voice = val.slice(sep + 1);
+    },
+
+    setFormVoiceParam(form, field, rawVal) {
+      if (!form) return;
+      const current = this.normalizeTtsVoiceConfig(form.ttsVoice);
+      const num = Math.max(0.5, Math.min(2.0, Number(rawVal) || 1.0));
+      form.ttsVoice = { ...current, [field]: num };
+    },
+
+    resolveMessageTtsConfig(msg) {
+      let speaker = null;
+      if (msg?.kind === "user") {
+        const pid = msg.speakerId || this.activeSession?.personaId;
+        speaker = this.personas.find((p) => p.id === pid) || null;
+      } else if (msg?.kind === "narrator") {
+        const gmid = msg.speakerId || this.activeSession?.gameMasterId;
+        speaker = this.gameMasters.find((g) => g.id === gmid) || null;
+      } else if (msg?.kind === "character") {
+        const sid = msg.speakerId || "";
+        speaker = this.activeCast.find((c) => c.id === sid) ||
+          this.activeResidents.find((c) => c.id === sid) ||
+          this.characters.find((c) => c.id === sid) ||
+          null;
+      }
+      const cfg = this.normalizeTtsVoiceConfig(speaker?.ttsVoice);
+      if (cfg.engine && cfg.voice) {
+        return cfg;
+      }
+      return {
+        engine: this.ttsEngine || "browser",
+        voice: "",
+        speed: Number(this.ttsRate || 1.0),
+        pitch: 1.0,
+      };
+    },
+
+    previewFormVoice(form) {
+      this.stopSpeaking();
+      const cfg = this.normalizeTtsVoiceConfig(form?.ttsVoice);
+      const gender = form?.voiceGender || "";
+      const name = String(form?.name || "").trim() || "dein Charakter";
+      const sample = `Hallo! Ich bin ${name}. So klinge ich in deinen Szenen.`;
+      const engine = cfg.engine || this.ttsEngine || "browser";
+      if (engine === "piper" || engine === "supertonic") {
+        this.speakViaLocalEngine(engine, sample, gender, "", null, cfg.voice ? cfg : null);
+        return;
+      }
+      this.speakViaBrowser(sample, gender, cfg.voice, cfg.speed, cfg.pitch, "");
+    },
+
+    async speakViaLocalEngine(engine, text, gender, messageId = "", msg = null, overrideCfg = null) {
+      const slot = overrideCfg?.voice
+        ? { voice: overrideCfg.voice, speedFactor: 1.0 }
+        : this.resolveLocalVoiceForEngine(engine, msg, gender);
+      const voice = slot.voice;
+      const baseSpeed = overrideCfg?.speed ? Number(overrideCfg.speed) : Number(this.ttsRate || 1);
+      const speed = Math.max(0.5, Math.min(2.0, Number((baseSpeed * slot.speedFactor).toFixed(2))));
+      const pitch = Math.max(0.5, Math.min(2.0, Number(overrideCfg?.pitch || 1.0)));
       const ctx = this.unlockTtsAudioContext();
       if (!ctx) {
         this.error = "Web Audio API wird von diesem Browser nicht unterstützt.";
         return;
       }
-      const chunks = this.splitTtsChunks(text, 220);
+      const chunks = this.splitTtsChunks(text);
       if (chunks.length === 0) return;
 
+      const controller = new AbortController();
+      this.ttsAbortController = controller;
+      const signal = controller.signal;
+      this.ttsPlaybackActive = true;
       this.error = "";
       try {
-        let nextPromise = this.fetchSupertonicAudioBuffer(ctx, chunks[0], voice, speed);
+        let nextPromise = this.fetchLocalTtsAudioBuffer(ctx, engine, chunks[0], voice, speed, signal);
         for (let idx = 0; idx < chunks.length; idx++) {
           const audioBuffer = await nextPromise;
+          if (signal.aborted) return;
           if (typeof document !== "undefined" && document.hidden && this.ttsStopOnHide) {
             this.stopSpeaking();
             return;
           }
           if (messageId && this.speakingMessageId !== messageId) return;
           if (idx + 1 < chunks.length) {
-            nextPromise = this.fetchSupertonicAudioBuffer(ctx, chunks[idx + 1], voice, speed);
+            nextPromise = this.fetchLocalTtsAudioBuffer(ctx, engine, chunks[idx + 1], voice, speed, signal);
+          } else if (messageId) {
+            // Warm up first chunk of the next message while the last chunk plays
+            const upcoming = this.findNextSpeakableMessage(messageId);
+            if (upcoming) {
+              const upCfg = this.resolveMessageTtsConfig(upcoming);
+              if (upCfg.engine === "piper" || upCfg.engine === "supertonic") {
+                const upChunks = this.splitTtsChunks(upcoming.content);
+                if (upChunks.length > 0) {
+                  const upGender = this.resolveMessageVoiceGender(upcoming);
+                  const upVoice = upCfg.voice || this.resolveLocalVoiceForEngine(upCfg.engine, upcoming, upGender).voice;
+                  void this.fetchLocalTtsRawBytes(upCfg.engine, upChunks[0], upVoice, upCfg.speed || speed, true, "high", signal).catch(() => {});
+                }
+              }
+            }
           }
           if (ctx.state === "suspended") {
             await Promise.race([
@@ -1468,7 +1815,10 @@ document.addEventListener("alpine:init", () => {
           await new Promise((resolve) => {
             const source = ctx.createBufferSource();
             source.buffer = audioBuffer;
-            source.playbackRate.value = speed;
+            source.playbackRate.value = engine === "supertonic" ? speed : 1.0;
+            if (pitch !== 1.0 && typeof source.detune !== "undefined") {
+              source.detune.value = Math.round(1200 * Math.log2(pitch));
+            }
             source.connect(ctx.destination);
             this.ttsAudioSource = source;
             this.ttsAudioResolve = resolve;
@@ -1498,62 +1848,86 @@ document.addEventListener("alpine:init", () => {
           this.speakMessage(nextMsg);
         }, 450);
       } catch (err) {
+        if (err?.name === "AbortError" || signal.aborted) {
+          return;
+        }
         if (messageId && this.speakingMessageId === messageId) {
           this.speakingMessageId = "";
         }
-        this.error = err instanceof Error ? err.message : "Supertonic-Wiedergabe fehlgeschlagen";
+        this.error = err instanceof Error ? err.message : `${engine}-Wiedergabe fehlgeschlagen`;
+      } finally {
+        if (this.ttsAbortController === controller) {
+          this.ttsAbortController = null;
+        }
+        if (!messageId || this.speakingMessageId !== messageId) {
+          this.ttsPlaybackActive = false;
+        }
       }
     },
 
-    speakMessage(msg) {
-      if (!msg?.id) return;
-      this.stopSpeaking();
-      const cleanText = String(msg.content || "")
-        .replace(/\*\*([^*\n]+)\*\*/g, "$1")
-        .replace(/\*([^*\n]+)\*/g, "$1")
-        .trim();
-      if (!cleanText) return;
-
-      const gender = this.resolveMessageVoiceGender(msg);
-      this.headerHidden = false;
-      if (this.ttsEngine === "supertonic") {
-        this.speakingMessageId = msg.id;
-        this.speakViaSupertonic(cleanText, gender, msg.id, msg);
-        return;
-      }
-
+    speakViaBrowser(cleanText, gender, explicitVoiceUri = "", rate = 1.0, pitch = 1.0, messageId = "") {
       if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
       const utter = new SpeechSynthesisUtterance(cleanText);
       utter.lang = "de-DE";
-      const { voice, matchedGender } = this.pickGermanVoice(window.speechSynthesis.getVoices(), gender);
-      if (voice) {
-        utter.voice = voice;
-        if (voice.lang) utter.lang = voice.lang;
-      }
-      utter.rate = this.ttsRate || 1;
-      if (!matchedGender && gender) {
-        utter.pitch = gender === "female" ? 1.12 : 0.86;
-      }
-      utter.onend = () => {
-        if (this.speakingMessageId !== msg.id) return;
-        const nextMsg = this.findNextSpeakableMessage(msg.id);
-        if (!nextMsg) {
-          this.speakingMessageId = "";
-          return;
+      const allVoices = window.speechSynthesis.getVoices();
+      const explicitVoice = explicitVoiceUri ? allVoices.find((v) => v.uri === explicitVoiceUri) : null;
+      if (explicitVoice) {
+        utter.voice = explicitVoice;
+        if (explicitVoice.lang) utter.lang = explicitVoice.lang;
+      } else {
+        const { voice, matchedGender } = this.pickGermanVoice(allVoices, gender);
+        if (voice) {
+          utter.voice = voice;
+          if (voice.lang) utter.lang = voice.lang;
         }
-        this.speechNextTimer = setTimeout(() => {
-          this.speechNextTimer = null;
-          if (this.speakingMessageId !== msg.id) return;
-          this.speakMessage(nextMsg);
-        }, 450);
-      };
-      utter.onerror = () => {
-        if (this.speakingMessageId === msg.id) {
-          this.speakingMessageId = "";
+        if (pitch === 1.0 && !matchedGender && gender) {
+          utter.pitch = gender === "female" ? 1.12 : 0.86;
         }
-      };
-      this.speakingMessageId = msg.id;
+      }
+      utter.rate = rate || this.ttsRate || 1;
+      if (pitch !== 1.0) utter.pitch = pitch;
+      if (messageId) {
+        utter.onend = () => {
+          if (this.speakingMessageId !== messageId) return;
+          const nextMsg = this.findNextSpeakableMessage(messageId);
+          if (!nextMsg) {
+            this.speakingMessageId = "";
+            return;
+          }
+          this.speechNextTimer = setTimeout(() => {
+            this.speechNextTimer = null;
+            if (this.speakingMessageId !== messageId) return;
+            this.speakMessage(nextMsg);
+          }, 450);
+        };
+        utter.onerror = () => {
+          if (this.speakingMessageId === messageId) {
+            this.speakingMessageId = "";
+          }
+        };
+        this.speakingMessageId = messageId;
+      }
       window.speechSynthesis.speak(utter);
+    },
+
+    speakMessage(msg) {
+      if (!msg?.id || this.isSceneStateMessage(msg)) return;
+      this.stopSpeaking();
+      const rawText = String(msg.content || "").trim();
+      if (!rawText) return;
+
+      const gender = this.resolveMessageVoiceGender(msg);
+      const cfg = this.resolveMessageTtsConfig(msg);
+      this.headerHidden = false;
+      if (cfg.engine === "piper" || cfg.engine === "supertonic") {
+        this.speakingMessageId = msg.id;
+        this.speakViaLocalEngine(cfg.engine, rawText, gender, msg.id, msg, cfg.voice ? cfg : null);
+        return;
+      }
+
+      const cleanText = this.splitTtsChunks(rawText, 200).join(" ");
+      if (!cleanText) return;
+      this.speakViaBrowser(cleanText, gender, cfg.voice, cfg.speed, cfg.pitch, msg.id);
     },
 
     previewTtsVoice(gender) {
@@ -1561,8 +1935,8 @@ document.addEventListener("alpine:init", () => {
       const sample = gender === "female"
         ? "Hallo! So klinge ich als weibliche Stimme in deinen Szenen."
         : "Hallo! So klinge ich als männliche Stimme in deinen Szenen.";
-      if (this.ttsEngine === "supertonic") {
-        this.speakViaSupertonic(sample, gender);
+      if (this.isLocalTtsEngine()) {
+        this.speakViaLocalEngine(this.ttsEngine, sample, gender);
         return;
       }
       if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
@@ -2212,6 +2586,7 @@ document.addEventListener("alpine:init", () => {
         relationships: "",
         portraitPrompt: "",
         voiceGender: "",
+        ttsVoice: this.normalizeTtsVoiceConfig(null),
         modelId: "",
         portraitFile: "",
       };
@@ -2233,6 +2608,7 @@ document.addEventListener("alpine:init", () => {
         relationships: c.relationships || "",
         portraitPrompt: c.portraitPrompt || "",
         voiceGender: c.voiceGender || "",
+        ttsVoice: this.normalizeTtsVoiceConfig(c.ttsVoice),
         modelId: c.modelId || "",
         portraitFile: c.portraitFile || "",
       };
@@ -2342,7 +2718,7 @@ document.addEventListener("alpine:init", () => {
 
     // Persona CRUD
     newPersonaForm() {
-      this.personaForm = { id: "", name: "", role: "", appearance: "", traits: "", background: "", voiceGender: "", portraitFile: "", isDefault: false };
+      this.personaForm = { id: "", name: "", role: "", appearance: "", traits: "", background: "", voiceGender: "", ttsVoice: this.normalizeTtsVoiceConfig(null), portraitFile: "", isDefault: false };
       this.editorType = "persona";
       this.viewMode = "editor";
       this.mobileMenuOpen = false;
@@ -2351,7 +2727,7 @@ document.addEventListener("alpine:init", () => {
       const id = event?.currentTarget?.dataset?.id;
       const p = this.personas.find((x) => x.id === id);
       if (!p) return;
-      this.personaForm = { ...p, voiceGender: p.voiceGender || "", portraitFile: p.portraitFile || "", isDefault: Boolean(p.isDefault) };
+      this.personaForm = { ...p, voiceGender: p.voiceGender || "", ttsVoice: this.normalizeTtsVoiceConfig(p.ttsVoice), portraitFile: p.portraitFile || "", isDefault: Boolean(p.isDefault) };
       this.editorType = "persona";
       this.viewMode = "editor";
       this.mobileMenuOpen = false;
@@ -2618,6 +2994,7 @@ document.addEventListener("alpine:init", () => {
         narrationFrequency: "dann_und_wann",
         systemPrompt: "",
         voiceGender: "",
+        ttsVoice: this.normalizeTtsVoiceConfig(null),
         modelId: "",
         allowExtras: true,
       };
@@ -2633,6 +3010,7 @@ document.addEventListener("alpine:init", () => {
         ...g,
         narrationFrequency: g.narrationFrequency || "dann_und_wann",
         voiceGender: g.voiceGender || "",
+        ttsVoice: this.normalizeTtsVoiceConfig(g.ttsVoice),
         modelId: g.modelId || "",
         allowExtras: g.allowExtras !== false,
       };
@@ -2898,6 +3276,11 @@ document.addEventListener("alpine:init", () => {
       try {
         const startRes = await fetch(`./api/sessions/${encodeURIComponent(sessionId)}/export-audio`, {
           method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            engine: this.ttsEngine === "piper" ? "piper" : "supertonic",
+            piperVoice: this.ttsPiperMale || this.ttsPiperFemale || "de_DE-thorsten-medium",
+          }),
         });
         const startData = await startRes.json().catch(() => ({}));
         if (!startRes.ok || !startData.jobId) {

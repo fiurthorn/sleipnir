@@ -6,20 +6,8 @@
  */
 
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
+import { loadSharedProvidersConfig } from "@sleipnir/core";
 import { generateText } from "ai";
-
-interface ConfigModelItem {
-  id: string;
-  name: string;
-}
-
-interface ProviderConfig {
-  id: string;
-  name: string;
-  baseUrl: string;
-  apiKey?: string;
-  textModels?: ConfigModelItem[];
-}
 
 export interface StudioTextModelInfo {
   id: string;
@@ -28,54 +16,16 @@ export interface StudioTextModelInfo {
   providerName: string;
 }
 
-let envLoaded = false;
-
-function ensureEnvLoaded(): void {
-  if (envLoaded) return;
-  envLoaded = true;
-
-  const candidates = [
-    new URL("../../../.env", import.meta.url).pathname,
-    new URL("../../../../../.env", import.meta.url).pathname,
-  ];
-  for (const envPath of candidates) {
-    try {
-      const content = Deno.readTextFileSync(envPath);
-      for (const line of content.split("\n")) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith("#")) continue;
-        const eqIdx = trimmed.indexOf("=");
-        if (eqIdx === -1) continue;
-        const key = trimmed.slice(0, eqIdx).trim();
-        let val = trimmed.slice(eqIdx + 1).trim();
-        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
-          val = val.slice(1, -1);
-        }
-        if (!Deno.env.get(key)) Deno.env.set(key, val);
-      }
-    } catch {
-      // ignore missing .env
-    }
-  }
-}
-
-function resolveEnvValue(value?: string): string {
-  if (!value) return "";
-  ensureEnvLoaded();
-  return value.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, k: string) => Deno.env.get(k) ?? "");
-}
-
-function loadProviders(): { id: string; name: string; baseUrl: string; apiKey: string; textModels: ConfigModelItem[] }[] {
-  const configPath = new URL("../../../providers.json", import.meta.url).pathname;
-  const raw = Deno.readTextFileSync(configPath);
-  const parsed = JSON.parse(raw) as { providers?: ProviderConfig[] };
-  return (parsed.providers ?? [])
-    .map((p) => ({
+function loadProviders(): { id: string; name: string; baseUrl: string; apiKey: string; textModels: { id: string; name: string }[] }[] {
+  return loadSharedProvidersConfig({
+    fallbackPath: new URL("../../../providers.json", import.meta.url).pathname,
+  })
+    .providers.map((p) => ({
       id: p.id,
       name: p.name,
-      baseUrl: resolveEnvValue(p.baseUrl),
-      apiKey: resolveEnvValue(p.apiKey),
-      textModels: p.textModels ?? [],
+      baseUrl: p.baseUrl,
+      apiKey: p.apiKey,
+      textModels: p.textModels,
     }))
     .filter((p) => Boolean(p.baseUrl) && Boolean(p.apiKey));
 }

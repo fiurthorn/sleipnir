@@ -40,7 +40,9 @@ const directorPlanSchema = z.object({
   narrationBefore: z
     .string()
     .optional()
-    .describe("Optionaler kurzer Erzähler-/Umgebungseinschub vor den Charakter-Antworten (nur wenn etwas passiert)"),
+    .describe(
+      "Optionaler kurzer Erzähler-/Umgebungseinschub vor den Charakter-Antworten (nur Umgebung/Atmosphäre, KEINE Dialoge oder Handlungen von Spieler oder Charakteren)",
+    ),
   speakers: z
     .array(z.string())
     .default([])
@@ -53,7 +55,9 @@ const directorPlanSchema = z.object({
   narrationAfter: z
     .string()
     .optional()
-    .describe("Optionaler kurzer Abschluss-Hinweis des Spielleiters falls die Szene sich danach weiterentwickelt"),
+    .describe(
+      "Optionaler kurzer Abschluss-Hinweis des Spielleiters falls die Szene sich danach weiterentwickelt (nur Umgebung/Atmosphäre, KEINE Dialoge oder Handlungen von Spieler oder Charakteren)",
+    ),
   nextLocationId: z
     .string()
     .optional()
@@ -850,8 +854,9 @@ async function runGameMasterDirector(
     extrasRule,
     narrationRule,
     "7. Nutze in `speakers` ausschließlich exakte IDs aus REISEGRUPPE oder ORTS-BEWOHNER.",
-    "8. Pflege `inventoryAdd` / `inventoryRemove`, wenn die Gruppe oder der Spieler Gegenstände findet, erhält, abgibt oder verbraucht.",
+    "8. Berücksichtige das mitgeführte Inventar (TASCHE / GEPÄCK des Spielers sowie das Inventar der Charaktere) aktiv bei Aktionen, Zugängen und Problemlösungen, und pflege `inventoryAdd` / `inventoryRemove`, wenn Gegenstände gefunden, erhalten, abgegeben oder verbraucht werden.",
     "9. Nutze `gmNotesUpdate` (kompakt), um dir verdeckte Hinweise, offene Plot-Fäden oder geplante Konsequenzen für spätere Züge zu merken.",
+    "10. WICHTIG: Sprich und handle in `narrationBefore` und `narrationAfter` NIEMALS für den Spieler oder für Charaktere aus REISEGRUPPE / ORTS-BEWOHNER (keine wörtliche Rede, keine Gedanken, keine eigenmächtigen Aktionen von ihnen). Dafür sind ausschließlich `speakers` bzw. der Spieler selbst zuständig.",
     DEFAULT_TONE_AND_WORLD_PROMPT,
   ].join("\n");
 
@@ -955,6 +960,7 @@ async function generateCharacterReply(
     char.role ? `Rolle: ${char.role}` : "",
     char.clan ? `Clan / Zugehörigkeit: ${char.clan}` : "",
     char.tags?.length ? `Tags: ${char.tags.join(", ")}` : "",
+    char.inventory?.length ? `Dein mitgeführtes Inventar: ${char.inventory.join(", ")}` : "",
     char.appearance ? `Aussehen: ${char.appearance}` : "",
     char.personality ? `Charakterzüge & Persönlichkeit: ${char.personality}` : "",
     char.goals ? `Ziele & Motivation: ${char.goals}` : "",
@@ -962,7 +968,7 @@ async function generateCharacterReply(
     char.exampleDialogue ? `Typische Beispielsätze:\n${char.exampleDialogue}` : "",
     char.relationships ? `Beziehungen zu anderen: ${char.relationships}` : "",
     "Regeln: Antworte auf Deutsch direkt aus der Perspektive von " + char.name +
-    " (Dialog und kurze Handlungen/Gesten, z. B. *sieht sich um*). Text in runden Klammern (...) in Nachrichten des Spielers oder anderer Figuren sind stille, unausgesprochene Gedanken – du kannst sie nicht hören und darfst nicht auf sie reagieren, als wären sie laut gesagt worden. Sprich niemals für den Spieler oder andere Charaktere. Beginne deine Antwort nicht mit deinem eigenen Namen.",
+    " (Dialog und kurze Handlungen/Gesten, z. B. *sieht sich um*). Berücksichtige dein mitgeführtes Inventar und TASCHE / GEPÄCK des Spielers plausibel. Text in runden Klammern (...) in Nachrichten des Spielers oder anderer Figuren sind stille, unausgesprochene Gedanken – du kannst sie nicht hören und darfst nicht auf sie reagieren, als wären sie laut gesagt worden. Sprich niemals für den Spieler oder andere Charaktere. Beginne deine Antwort nicht mit deinem eigenen Namen.",
     DEFAULT_TONE_AND_WORLD_PROMPT,
   ]
     .filter(Boolean)
@@ -1172,7 +1178,25 @@ export async function runStoryTurn(options: {
     plan.nextLocationId = portalReturnId;
   }
 
+  // Helper for separate Game Master protocol entries (read aloud by GM voice)
+  const pushNarratorNote = (content: string) => {
+    const trimmed = content.trim();
+    if (!trimmed) return;
+    const msg: SessionMessage = {
+      id: crypto.randomUUID(),
+      kind: "narrator",
+      speakerId: gm?.id,
+      speakerName: gm?.name || "Spielleiter",
+      content: trimmed,
+      createdAt: now(),
+    };
+    session.messages.push(msg);
+    addedMessages.push(msg);
+  };
+
   // Apply location transition if Game Master decided the party moved, or re-cache if invalidated
+  let locationTransitionNote = "";
+  let spawnedCharactersNote = "";
   if (plan.nextLocationId && plan.nextLocationId !== session.locationId) {
     const prevLocation = currentLocation;
     const nextLocation = allLocations.find((l) => l.id === plan.nextLocationId) ?? null;
@@ -1201,7 +1225,13 @@ export async function runStoryTurn(options: {
     locationChain = resolveLocationChain(session.locationId, allLocations);
     currentLocation = locationChain[locationChain.length - 1] ?? null;
 
+    if (currentLocation) {
+      const atmo = currentLocation.atmosphere?.trim();
+      locationTransitionNote = atmo ? `Ortswechsel: ${currentLocation.name}. ${atmo}` : `Ortswechsel: ${currentLocation.name}.`;
+    }
+
     if (currentLocation && !session.variables[`spawned_loc_${currentLocation.id}`]) {
+      const beforeIds = new Set((session.sessionCharacters ?? []).map((c) => c.id));
       await spawnSessionCharactersFromTexts({
         session,
         texts: [currentLocation.description, currentLocation.openingMessage, currentLocation.mapPrompt],
@@ -1212,6 +1242,11 @@ export async function runStoryTurn(options: {
         modelId: gm?.modelId || session.modelId,
       });
       session.variables[`spawned_loc_${currentLocation.id}`] = "1";
+      const newlySpawned = (session.sessionCharacters ?? []).filter((c) => !beforeIds.has(c.id));
+      if (newlySpawned.length > 0) {
+        const labels = newlySpawned.map((c) => c.role ? `${c.name} (${c.role})` : c.name);
+        spawnedCharactersNote = `Anwesend am neuen Ort: ${labels.join(", ")}.`;
+      }
     }
 
     const mergedAfterMove = mergeSessionCharacters(
@@ -1240,17 +1275,15 @@ export async function runStoryTurn(options: {
     );
   }
 
+  if (locationTransitionNote) {
+    pushNarratorNote(locationTransitionNote);
+  }
+  if (spawnedCharactersNote) {
+    pushNarratorNote(spawnedCharactersNote);
+  }
+
   if (plan.narrationBefore?.trim()) {
-    const narMsg: SessionMessage = {
-      id: crypto.randomUUID(),
-      kind: "narrator",
-      speakerId: gm?.id,
-      speakerName: gm?.name || "Spielleiter",
-      content: plan.narrationBefore.trim(),
-      createdAt: now(),
-    };
-    session.messages.push(narMsg);
-    addedMessages.push(narMsg);
+    pushNarratorNote(plan.narrationBefore);
   }
 
   for (const speakerId of plan.speakers) {
@@ -1280,10 +1313,17 @@ export async function runStoryTurn(options: {
   }
 
   for (const extra of plan.extras) {
+    const speakerLabel = extra.role ? `${extra.name} (${extra.role})` : extra.name;
+    const alreadyAppeared = session.messages.some(
+      (m) => m.speakerName === speakerLabel || m.speakerName === extra.name,
+    );
+    if (!alreadyAppeared) {
+      pushNarratorNote(`Neu in der Szene: ${speakerLabel}.`);
+    }
     const extraMsg: SessionMessage = {
       id: crypto.randomUUID(),
       kind: "character",
-      speakerName: extra.role ? `${extra.name} (${extra.role})` : extra.name,
+      speakerName: speakerLabel,
       content: extra.dialogue,
       createdAt: now(),
     };
@@ -1292,20 +1332,16 @@ export async function runStoryTurn(options: {
   }
 
   if (plan.narrationAfter?.trim()) {
-    const narAfterMsg: SessionMessage = {
-      id: crypto.randomUUID(),
-      kind: "narrator",
-      speakerId: gm?.id,
-      speakerName: gm?.name || "Spielleiter",
-      content: plan.narrationAfter.trim(),
-      createdAt: now(),
-    };
-    session.messages.push(narAfterMsg);
-    addedMessages.push(narAfterMsg);
+    pushNarratorNote(plan.narrationAfter);
   }
 
   if (plan.sceneStateUpdate?.trim()) {
-    session.sceneState = plan.sceneStateUpdate.trim();
+    const prevSceneState = (session.sceneState || "").trim();
+    const nextSceneState = plan.sceneStateUpdate.trim();
+    session.sceneState = nextSceneState;
+    if (nextSceneState !== prevSceneState) {
+      pushNarratorNote(`Szenenzustand: ${nextSceneState}`);
+    }
     session.resolvedContext = expandMacros(
       buildContextHeader(
         locationChain,

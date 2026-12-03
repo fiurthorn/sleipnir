@@ -112,6 +112,7 @@ services:
       - PORT=3006
       - BASE_PATH=
       - DENO_DIR=/deno-dir
+      - PIPER_URL=http://piper:5000
     command:
       [
         "sh",
@@ -129,6 +130,7 @@ services:
       - "3006:3006"
     networks:
       - sleipnir-net
+      - hermes-net
     restart: unless-stopped
 
   schattenbild:
@@ -170,3 +172,6 @@ networks:
   sleipnir-net:
     name: sleipnir-network
     driver: bridge
+  hermes-net:
+    name: hermes_network
+    external: true

@@ -7,6 +7,96 @@
 
 import { LOGO_WORDMARK, LOGO_WORDMARK_LIGHT, MateSwitcher, ModelSelect, ThemeToggle } from "@sleipnir/core";
 
+const VoiceConfigFields = ({ form }: { form: string }) => (
+  <div class="flex flex-col gap-2 p-2.5 rounded-lg bg-base-100/60 border border-base-content/10">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+      <label class="flex flex-col gap-1">
+        <span class="label-text text-xs">Geschlecht (Fallback)</span>
+        <select class="select select-xs select-bordered w-full" x-model={`${form}.voiceGender`}>
+          <option value="">(Automatisch)</option>
+          <option value="female">Weiblich</option>
+          <option value="male">Männlich</option>
+        </select>
+      </label>
+      <div class="flex flex-col gap-1">
+        <span class="label-text text-xs">Stimme (alle Engines)</span>
+        <div class="flex items-center gap-1">
+          <select
+            class="select select-xs select-bordered flex-1 min-w-0"
+            x-bind:value={`getVoiceSelectValue(${form})`}
+            x-on:change={`setVoiceSelectValue(${form}, $event.target.value)`}
+          >
+            <option value="">Standard (Browser / Global)</option>
+            <optgroup label="Piper (Lokal, IPA)" x-show="ttsPiperVoices.length > 0">
+              <template x-for="v in ttsPiperVoices" x-bind:key="'vc-pi-' + v.id">
+                <option
+                  x-bind:value="'piper:' + v.id"
+                  x-bind:selected={`getVoiceSelectValue(${form}) === 'piper:' + v.id`}
+                  x-text="v.name"
+                />
+              </template>
+            </optgroup>
+            <optgroup label="Supertonic (Lokal)" x-show="ttsSupertonicVoices.length > 0">
+              <template x-for="v in ttsSupertonicVoices" x-bind:key="'vc-st-' + v.id">
+                <option
+                  x-bind:value="'supertonic:' + v.id"
+                  x-bind:selected={`getVoiceSelectValue(${form}) === 'supertonic:' + v.id`}
+                  x-text="v.name"
+                />
+              </template>
+            </optgroup>
+            <optgroup label="Browser (System)" x-show="availableVoices.length > 0">
+              <template x-for="v in availableVoices" x-bind:key="'vc-br-' + v.uri">
+                <option
+                  x-bind:value="'browser:' + v.uri"
+                  x-bind:selected={`getVoiceSelectValue(${form}) === 'browser:' + v.uri`}
+                  x-text="v.name + (v.lang ? ' (' + v.lang + ')' : '')"
+                />
+              </template>
+            </optgroup>
+          </select>
+          <button
+            type="button"
+            class="btn btn-xs btn-outline shrink-0"
+            title="Stimme testen"
+            x-on:click={`previewFormVoice(${form})`}
+          >
+            🔊
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-0.5">
+      <label class="flex items-center gap-2">
+        <span class="text-[11px] opacity-75 shrink-0 w-11">Tempo</span>
+        <input
+          type="range"
+          min="0.6"
+          max="1.5"
+          step="0.05"
+          class="range range-xs flex-1"
+          x-bind:value={`Number(${form}.ttsVoice?.speed || 1)`}
+          x-on:input={`setFormVoiceParam(${form}, 'speed', $event.target.value)`}
+        />
+        <span class="text-[11px] font-mono w-10 text-right shrink-0" x-text={`Number(${form}.ttsVoice?.speed || 1).toFixed(2) + 'x'`} />
+      </label>
+      <label class="flex items-center gap-2">
+        <span class="text-[11px] opacity-75 shrink-0 w-11">Höhe</span>
+        <input
+          type="range"
+          min="0.7"
+          max="1.4"
+          step="0.05"
+          class="range range-xs flex-1"
+          x-bind:value={`Number(${form}.ttsVoice?.pitch || 1)`}
+          x-on:input={`setFormVoiceParam(${form}, 'pitch', $event.target.value)`}
+        />
+        <span class="text-[11px] font-mono w-10 text-right shrink-0" x-text={`Number(${form}.ttsVoice?.pitch || 1).toFixed(2) + 'x'`} />
+      </label>
+    </div>
+  </div>
+);
+
 export const SkaldPage = () => {
   return (
     <div x-data="skaldmate" class="flex flex-col h-dvh overflow-hidden bg-base-100">
@@ -851,14 +941,7 @@ export const SkaldPage = () => {
                         <button type="button" class="btn btn-sm btn-outline" x-on:click="addCharInventoryFromInput">+</button>
                       </div>
                     </div>
-                    <label class="flex flex-col gap-1 w-full">
-                      <span class="label-text text-xs mb-1">Vorlesestimme (Browser-TTS)</span>
-                      <select class="select select-sm select-bordered w-full" x-model="charForm.voiceGender">
-                        <option value="">(Automatisch / Standard)</option>
-                        <option value="female">Weiblich</option>
-                        <option value="male">Männlich</option>
-                      </select>
-                    </label>
+                    <VoiceConfigFields form="charForm" />
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Erster Auftritt / Begrüßung (optional)</span>
                       <textarea
@@ -1004,14 +1087,7 @@ export const SkaldPage = () => {
                         x-model="personaForm.background"
                       />
                     </label>
-                    <label class="flex flex-col gap-1 w-full">
-                      <span class="label-text text-xs mb-1">Vorlesestimme (Browser-TTS)</span>
-                      <select class="select select-sm select-bordered w-full" x-model="personaForm.voiceGender">
-                        <option value="">(Automatisch / Standard)</option>
-                        <option value="female">Weiblich</option>
-                        <option value="male">Männlich</option>
-                      </select>
-                    </label>
+                    <VoiceConfigFields form="personaForm" />
                     <label class="label cursor-pointer justify-start gap-2 pt-1">
                       <input type="checkbox" class="checkbox checkbox-xs checkbox-primary" x-model="personaForm.isDefault" />
                       <span class="label-text text-xs">Als Standard-Persona für neue Szenen verwenden</span>
@@ -1281,14 +1357,7 @@ export const SkaldPage = () => {
                         <option value="nur_bei_aenderungen">Nur bei Ereignissen / Änderungen</option>
                       </select>
                     </label>
-                    <label class="flex flex-col gap-1 w-full">
-                      <span class="label-text text-xs mb-1">Vorlesestimme (Browser-TTS)</span>
-                      <select class="select select-sm select-bordered w-full" x-model="gmForm.voiceGender">
-                        <option value="">(Automatisch / Standard)</option>
-                        <option value="female">Weiblich</option>
-                        <option value="male">Männlich</option>
-                      </select>
-                    </label>
+                    <VoiceConfigFields form="gmForm" />
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Regie-Anweisung / System-Prompt</span>
                       <textarea
@@ -1985,7 +2054,7 @@ export const SkaldPage = () => {
                   </template>
 
                   {/* Narrator / Game Master */}
-                  <template x-if="msg.kind === 'narrator'">
+                  <template x-if="msg.kind === 'narrator' && !isSceneStateMessage(msg)">
                     <div
                       class="my-2 px-3 sm:px-4 py-2.5 rounded-xl bg-base-200/80 border border-base-content/10 italic text-base-content/85"
                       x-bind:class="chatFontSizeClass"
@@ -2039,6 +2108,62 @@ export const SkaldPage = () => {
                         </div>
                       </template>
                     </div>
+                  </template>
+
+                  {/* Scene State (collapsible, excluded from TTS) */}
+                  <template x-if="isSceneStateMessage(msg)">
+                    <details class="my-1.5 rounded-lg bg-base-200/50 border border-base-content/10 text-base-content/75">
+                      <summary class="px-3 py-1.5 cursor-pointer select-none flex items-center justify-between gap-2 text-xs hover:text-base-content">
+                        <span class="font-medium opacity-80">🎬 Szenenzustand</span>
+                        <span
+                          class="inline-flex items-center gap-1 opacity-75 sm:opacity-35 sm:group-hover:opacity-100 transition-opacity"
+                          x-on:click="$event.stopPropagation(); $event.preventDefault();"
+                        >
+                          <button
+                            type="button"
+                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
+                            title="Bearbeiten"
+                            x-on:click="$event.stopPropagation(); $event.preventDefault(); startEditMessage(msg); $el.closest('details').open = true;"
+                          >
+                            ✎
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
+                            title="Nur diese Nachricht löschen"
+                            x-on:click="$event.stopPropagation(); $event.preventDefault(); deleteChatMessage(msg.id, false);"
+                          >
+                            🗑
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
+                            title="Diese und alle folgenden Nachrichten entfernen"
+                            x-on:click="$event.stopPropagation(); $event.preventDefault(); deleteChatMessage(msg.id, true);"
+                          >
+                            ✂
+                          </button>
+                        </span>
+                      </summary>
+                      <div class="px-3 pb-2.5 pt-1.5 border-t border-base-content/10 italic text-base-content/85" x-bind:class="chatFontSizeClass">
+                        <template x-if="editingMessageId !== msg.id">
+                          <div x-html="formatChatText(msg.content)" />
+                        </template>
+                        <template x-if="editingMessageId === msg.id">
+                          <div class="not-italic flex flex-col gap-2 mt-1">
+                            <textarea
+                              rows={3}
+                              class="textarea textarea-bordered w-full text-base sm:text-sm leading-snug"
+                              x-model="editingMessageContent"
+                            />
+                            <div class="flex justify-end gap-1.5">
+                              <button type="button" class="btn btn-xs btn-ghost" x-on:click="cancelEditMessage">Abbrechen</button>
+                              <button type="button" class="btn btn-xs btn-primary" x-on:click="saveEditedMessage">Speichern</button>
+                            </div>
+                          </div>
+                        </template>
+                      </div>
+                    </details>
                   </template>
 
                   {/* Character */}
@@ -2544,11 +2669,11 @@ export const SkaldPage = () => {
         <div
           x-show="showSettingsModal"
           x-on:click="if ($event.target === $event.currentTarget) closeSettingsModal()"
-          class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
+          class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 overflow-y-auto"
           style="display: none;"
         >
-          <div class="card bg-base-200 border border-base-content/15 max-w-md w-full shadow-2xl">
-            <div class="card-body gap-4">
+          <div class="card bg-base-200 border border-base-content/15 max-w-md w-full max-h-[90vh] flex flex-col shadow-2xl">
+            <div class="card-body gap-4 overflow-y-auto min-h-0">
               <div class="flex justify-between items-center border-b border-base-content/10 pb-2">
                 <h3 class="font-bold text-base">🛠 Einstellungen</h3>
                 <button type="button" class="btn btn-xs btn-ghost" x-on:click="closeSettingsModal">✕</button>
@@ -2601,22 +2726,31 @@ export const SkaldPage = () => {
               <div class="flex flex-col gap-2 border-t border-base-content/10 pt-3">
                 <div class="flex items-center justify-between gap-2">
                   <span class="label-text text-xs font-semibold">Sprachausgabe (TTS-Stimmen)</span>
-                  <span
-                    x-show="ttsEngine === 'supertonic'"
-                    class="badge badge-xs"
-                    x-bind:class="ttsSupertonicAvailable ? 'badge-success' : 'badge-warning'"
-                    x-text="ttsSupertonicAvailable ? '✓ Supertonic lokal aktiv' : '○ Supertonic offline'"
-                    style="display: none;"
-                  />
+                  <div class="flex items-center gap-1">
+                    <span
+                      x-show="ttsEngine === 'supertonic'"
+                      class="badge badge-xs"
+                      x-bind:class="ttsSupertonicAvailable ? 'badge-success' : 'badge-warning'"
+                      x-text="ttsSupertonicAvailable ? '✓ Supertonic lokal aktiv' : '○ Supertonic offline'"
+                      style="display: none;"
+                    />
+                    <span
+                      x-show="ttsEngine === 'piper'"
+                      class="badge badge-xs"
+                      x-bind:class="ttsPiperAvailable ? 'badge-success' : 'badge-warning'"
+                      x-text="ttsPiperAvailable ? '✓ Piper lokal aktiv' : '○ Piper offline'"
+                      style="display: none;"
+                    />
+                  </div>
                 </div>
-                <div class="grid grid-cols-2 gap-1.5">
+                <div class="grid grid-cols-3 gap-1.5">
                   <button
                     type="button"
                     class="btn btn-xs"
                     x-bind:class="ttsEngine === 'browser' ? 'btn-primary' : 'btn-outline'"
                     x-on:click="setTtsEngine('browser')"
                   >
-                    Browser (Standard)
+                    Browser
                   </button>
                   <button
                     type="button"
@@ -2624,7 +2758,15 @@ export const SkaldPage = () => {
                     x-bind:class="ttsEngine === 'supertonic' ? 'btn-primary' : 'btn-outline'"
                     x-on:click="setTtsEngine('supertonic')"
                   >
-                    Supertonic (Lokal)
+                    Supertonic
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-xs"
+                    x-bind:class="ttsEngine === 'piper' ? 'btn-primary' : 'btn-outline'"
+                    x-on:click="setTtsEngine('piper')"
+                  >
+                    Piper (IPA)
                   </button>
                 </div>
                 <div class="flex flex-col gap-1">
@@ -2654,6 +2796,17 @@ export const SkaldPage = () => {
                     >
                       <template x-for="v in ttsSupertonicVoices" x-bind:key="'st-f-' + v.id">
                         <option x-bind:value="v.id" x-bind:selected="v.id === ttsSupertonicFemale" x-text="v.name" />
+                      </template>
+                    </select>
+                    <select
+                      x-show="ttsEngine === 'piper'"
+                      class="select select-xs select-bordered flex-1 min-w-0"
+                      x-bind:value="ttsPiperFemale"
+                      x-on:change="setPiperVoice('female', $event.target.value)"
+                      style="display: none;"
+                    >
+                      <template x-for="v in ttsPiperVoices" x-bind:key="'pi-f-' + v.id">
+                        <option x-bind:value="v.id" x-bind:selected="v.id === ttsPiperFemale" x-text="v.name" />
                       </template>
                     </select>
                     <button type="button" class="btn btn-xs btn-outline shrink-0" x-on:click="previewTtsVoice('female')">
@@ -2690,6 +2843,17 @@ export const SkaldPage = () => {
                         <option x-bind:value="v.id" x-bind:selected="v.id === ttsSupertonicMale" x-text="v.name" />
                       </template>
                     </select>
+                    <select
+                      x-show="ttsEngine === 'piper'"
+                      class="select select-xs select-bordered flex-1 min-w-0"
+                      x-bind:value="ttsPiperMale"
+                      x-on:change="setPiperVoice('male', $event.target.value)"
+                      style="display: none;"
+                    >
+                      <template x-for="v in ttsPiperVoices" x-bind:key="'pi-m-' + v.id">
+                        <option x-bind:value="v.id" x-bind:selected="v.id === ttsPiperMale" x-text="v.name" />
+                      </template>
+                    </select>
                     <button type="button" class="btn btn-xs btn-outline shrink-0" x-on:click="previewTtsVoice('male')">
                       🔊 Hörprobe
                     </button>
@@ -2708,7 +2872,11 @@ export const SkaldPage = () => {
                   />
                   <span class="text-[11px] font-mono w-10 text-right" x-text="Number(ttsRate || 1).toFixed(2) + 'x'" />
                 </div>
-                <label x-show="ttsEngine === 'supertonic'" class="flex items-center gap-2 pt-1 cursor-pointer" style="display: none;">
+                <label
+                  x-show="ttsEngine === 'supertonic' || ttsEngine === 'piper'"
+                  class="flex items-center gap-2 pt-1 cursor-pointer"
+                  style="display: none;"
+                >
                   <input
                     type="checkbox"
                     class="checkbox checkbox-xs checkbox-primary"
@@ -2717,6 +2885,118 @@ export const SkaldPage = () => {
                   />
                   <span class="text-[11px] opacity-80">Im Hintergrund vorladen (WLAN-Cache vor dem Vorlesen)</span>
                 </label>
+
+                <details class="collapse collapse-arrow border border-base-content/10 bg-base-200/40 rounded-lg mt-1">
+                  <summary class="collapse-title text-xs font-semibold py-2 min-h-0">
+                    Aussprache-Lexikon (IPA / Respelling)
+                  </summary>
+                  <div class="collapse-content flex flex-col gap-2 pt-1">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                      <div class="join">
+                        <button
+                          type="button"
+                          class="btn btn-xs join-item"
+                          x-bind:class="pronunciationScope === 'global' ? 'btn-primary' : 'btn-outline'"
+                          x-on:click="pronunciationScope = 'global'; loadPronunciationEntries()"
+                        >
+                          Global
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-xs join-item"
+                          x-bind:disabled="!activeSession?.id"
+                          x-bind:class="pronunciationScope === 'session' ? 'btn-primary' : 'btn-outline'"
+                          x-on:click="pronunciationScope = 'session'; loadPronunciationEntries()"
+                        >
+                          Aktuelles Buch
+                        </button>
+                      </div>
+                      <div class="flex items-center gap-1.5">
+                        <button type="button" class="btn btn-xs btn-outline" x-on:click="addPronunciationEntry()">
+                          + Begriff
+                        </button>
+                        <button type="button" class="btn btn-xs btn-primary" x-on:click="savePronunciationEntries()">
+                          Speichern
+                        </button>
+                      </div>
+                    </div>
+                    <p x-show="pronunciationStatus" class="text-[11px] text-info" x-text="pronunciationStatus" style="display: none;" />
+                    <div class="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-0.5">
+                      <template x-for="entry in pronunciationEntries" x-bind:key="entry.id">
+                        <div class="flex flex-col gap-1 p-2 rounded border border-base-content/10 bg-base-100/70">
+                          <div class="grid grid-cols-12 gap-1 items-center">
+                            <input
+                              type="text"
+                              placeholder="Begriff"
+                              class="input input-xs input-bordered col-span-4"
+                              x-model="entry.term"
+                            />
+                            <input
+                              type="text"
+                              placeholder="IPA (z. B. ˈskalt)"
+                              class="input input-xs input-bordered col-span-4 font-mono"
+                              x-model="entry.ipa"
+                              x-on:blur="validatePronunciationEntry(entry)"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Respelling"
+                              class="input input-xs input-bordered col-span-4"
+                              x-model="entry.respelling"
+                            />
+                          </div>
+                          <div class="flex items-center justify-between gap-1 text-[10px]">
+                            <div class="flex items-center gap-2">
+                              <select class="select select-xs select-bordered h-6 min-h-0" x-model="entry.language">
+                                <option value="de">de</option>
+                                <option value="en">en</option>
+                              </select>
+                              <label class="flex items-center gap-1 cursor-pointer">
+                                <input type="checkbox" class="checkbox checkbox-xs" x-model="entry.caseSensitive" />
+                                <span>Groß/Klein</span>
+                              </label>
+                            </div>
+                            <div class="flex items-center gap-1">
+                              <button
+                                type="button"
+                                class="btn btn-xs btn-ghost px-1.5"
+                                title="IPA über Wiktionary nachschlagen"
+                                x-on:click="lookupPronunciationIpa(entry)"
+                              >
+                                🔍 IPA
+                              </button>
+                              <button
+                                type="button"
+                                class="btn btn-xs btn-ghost px-1.5"
+                                title="Mit aktiver Engine vorhören"
+                                x-on:click="previewPronunciationEntry(entry)"
+                              >
+                                🔊
+                              </button>
+                              <button
+                                type="button"
+                                class="btn btn-xs btn-ghost text-error px-1.5"
+                                title="Eintrag entfernen"
+                                x-on:click="removePronunciationEntry(entry.id)"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+                          <p
+                            x-show="pronunciationValidation[entry.id] && !pronunciationValidation[entry.id].valid"
+                            class="text-[10px] text-warning font-mono"
+                            x-text="'Unbekannte Phoneme für aktive Piper-Stimme: ' + (pronunciationValidation[entry.id]?.unknownPhonemes || []).join(', ')"
+                            style="display: none;"
+                          />
+                        </div>
+                      </template>
+                      <p x-show="pronunciationEntries.length === 0" class="text-[11px] opacity-60 py-1">
+                        Noch keine Einträge in diesem Scope.
+                      </p>
+                    </div>
+                  </div>
+                </details>
                 <label class="flex items-center gap-2 pt-1 cursor-pointer">
                   <input
                     type="checkbox"

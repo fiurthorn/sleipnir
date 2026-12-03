@@ -16,6 +16,7 @@ export * from "./src/components/ThemeToggle.tsx";
 export * from "./src/cors.ts";
 export * from "./src/hsts.ts";
 export * from "./src/jsonpath.ts";
+export * from "./src/providers.ts";
 export * from "./src/sleipnir.ts";
 export * from "./src/utils.ts";
 export * from "./src/version.g.ts";

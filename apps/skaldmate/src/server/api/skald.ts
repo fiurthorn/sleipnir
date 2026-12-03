@@ -5,8 +5,8 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import { generateText, Output, stepCountIs } from "ai";
 import { stringify as stringifyYaml } from "@std/yaml";
+import { generateText, Output, stepCountIs } from "ai";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { createSkaldmateWorkshopTools, SKALD_MUTATING_TOOL_NAMES } from "../mcp.ts";
@@ -18,15 +18,6 @@ import {
   resolveTextModel,
   runStoryTurn,
 } from "../services/director.ts";
-import { expandMacros } from "../services/macros.ts";
-import {
-  computeTtsCacheHash,
-  readSessionAudioExportFile,
-  readSessionAudioExportMeta,
-  readTtsDiskCache,
-  saveSessionAudioExport,
-  writeTtsDiskCache,
-} from "../services/tts-cache.ts";
 import {
   buildCharacterPortraitPrompt,
   buildLocationImagePrompt,
@@ -35,6 +26,15 @@ import {
   buildSceneImagePrompt,
   generateAndSaveImage,
 } from "../services/image.ts";
+import { expandMacros } from "../services/macros.ts";
+import {
+  applyPronunciationLexicon,
+  loadPronunciationEntries,
+  lookupWiktionaryIpa,
+  pronunciationEntrySchema,
+  savePronunciationEntries,
+  validateIpaAgainstPhonemeMap,
+} from "../services/pronunciation.ts";
 import {
   deleteCharacter,
   deleteGameMaster,
@@ -64,6 +64,24 @@ import {
   saveSession,
   slugifyName,
 } from "../services/storage.ts";
+import {
+  computeTtsCacheHash,
+  readSessionAudioExportFile,
+  readSessionAudioExportMeta,
+  readTtsDiskCache,
+  saveSessionAudioExport,
+  writeTtsDiskCache,
+} from "../services/tts-cache.ts";
+import {
+  getAllTtsStatuses,
+  getPiperProvider,
+  getTtsProvider,
+  splitTtsTextChunks,
+  stripDirectorInstructionsAndMarkdown,
+  type TtsEngineId,
+  type TtsQueuePriority,
+} from "../services/tts.ts";
+import { type TtsVoiceConfig, ttsVoiceConfigSchema } from "../services/types.ts";
 
 export const skaldApi = new Hono();
 
@@ -83,13 +101,16 @@ const personaBody = z.object({
   traits: z.string().default(""),
   background: z.string().default(""),
   voiceGender: z.enum(["", "female", "male"]).optional().default(""),
+  ttsVoice: ttsVoiceConfigSchema.optional(),
   portraitFile: z.string().optional(),
   isDefault: z.boolean().optional().default(false),
 });
 
 skaldApi.get("/personas", async (c) => c.json({ items: await listPersonas() }));
 skaldApi.post("/personas", async (c) => {
-  const parsed = personaBody.safeParse(await c.req.json().catch(() => undefined));
+  const parsed = personaBody.safeParse(
+    await c.req.json().catch(() => undefined),
+  );
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
   const item = await savePersona({
     ...parsed.data,
@@ -97,7 +118,10 @@ skaldApi.post("/personas", async (c) => {
   });
   return c.json({ item });
 });
-async function handleDeleteEntity(c: Context, deleter: (id: string) => Promise<boolean>) {
+async function handleDeleteEntity(
+  c: Context,
+  deleter: (id: string) => Promise<boolean>,
+) {
   try {
     const id = c.req.param("id") ?? "";
     const ok = await deleter(id);
@@ -117,9 +141,9 @@ const imagePromptBody = z.object({
   imageModelId: z.string().optional(),
 });
 
-async function parseOptionalJsonBody(c: { req: { text: () => Promise<string> } }): Promise<
-  { ok: true; data: unknown } | { ok: false }
-> {
+async function parseOptionalJsonBody(c: {
+  req: { text: () => Promise<string> };
+}): Promise<{ ok: true; data: unknown } | { ok: false }> {
   try {
     const text = await c.req.text();
     return { ok: true, data: text.trim() ? JSON.parse(text) : {} };
@@ -147,7 +171,10 @@ skaldApi.post("/personas/:id/portrait", async (c) => {
     const updated = await savePersona({ ...persona, portraitFile: fileName });
     return c.json({ item: updated, fileName });
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "Bildfehler" }, 500);
+    return c.json(
+      { error: err instanceof Error ? err.message : "Bildfehler" },
+      500,
+    );
   }
 });
 
@@ -175,13 +202,16 @@ const characterBody = z.object({
   relationships: z.string().default(""),
   portraitPrompt: z.string().default(""),
   voiceGender: z.enum(["", "female", "male"]).optional().default(""),
+  ttsVoice: ttsVoiceConfigSchema.optional(),
   modelId: z.string().optional(),
   portraitFile: z.string().optional(),
 });
 
 skaldApi.get("/characters", async (c) => c.json({ items: await listCharacters() }));
 skaldApi.post("/characters", async (c) => {
-  const parsed = characterBody.safeParse(await c.req.json().catch(() => undefined));
+  const parsed = characterBody.safeParse(
+    await c.req.json().catch(() => undefined),
+  );
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
   const item = await saveCharacter({
     ...parsed.data,
@@ -198,7 +228,9 @@ skaldApi.post("/characters/:id/portrait", async (c) => {
   if (!raw.ok) return c.json({ error: "Ungültiger JSON-Body" }, 400);
   const parsed = imagePromptBody.safeParse(raw.data);
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-  const prompt = parsed.data.prompt?.trim() || char.portraitPrompt?.trim() || buildCharacterPortraitPrompt(char);
+  const prompt = parsed.data.prompt?.trim() ||
+    char.portraitPrompt?.trim() ||
+    buildCharacterPortraitPrompt(char);
 
   try {
     const fileName = await generateAndSaveImage({
@@ -214,7 +246,10 @@ skaldApi.post("/characters/:id/portrait", async (c) => {
     });
     return c.json({ item: updated, fileName });
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "Bildfehler" }, 500);
+    return c.json(
+      { error: err instanceof Error ? err.message : "Bildfehler" },
+      500,
+    );
   }
 });
 
@@ -245,7 +280,9 @@ const locationBody = z.object({
 
 skaldApi.get("/locations", async (c) => c.json({ items: await listLocations() }));
 skaldApi.post("/locations", async (c) => {
-  const parsed = locationBody.safeParse(await c.req.json().catch(() => undefined));
+  const parsed = locationBody.safeParse(
+    await c.req.json().catch(() => undefined),
+  );
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
   const item = await saveLocation({
     ...parsed.data,
@@ -262,7 +299,9 @@ skaldApi.post("/locations/:id/image", async (c) => {
   if (!raw.ok) return c.json({ error: "Ungültiger JSON-Body" }, 400);
   const parsed = imagePromptBody.safeParse(raw.data);
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
-  const prompt = parsed.data.prompt?.trim() || loc.imagePrompt?.trim() || buildLocationImagePrompt(loc);
+  const prompt = parsed.data.prompt?.trim() ||
+    loc.imagePrompt?.trim() ||
+    buildLocationImagePrompt(loc);
 
   try {
     const fileName = await generateAndSaveImage({
@@ -278,7 +317,10 @@ skaldApi.post("/locations/:id/image", async (c) => {
     });
     return c.json({ item: updated, fileName });
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "Bildfehler" }, 500);
+    return c.json(
+      { error: err instanceof Error ? err.message : "Bildfehler" },
+      500,
+    );
   }
 });
 
@@ -290,8 +332,12 @@ skaldApi.post("/locations/:id/map", async (c) => {
   const parsed = imagePromptBody.safeParse(raw.data);
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
   const allLocations = await listLocations();
-  const childLocations = allLocations.filter((item) => item.parentId === loc.id);
-  const prompt = parsed.data.prompt?.trim() || loc.mapPrompt?.trim() || buildLocationMapPrompt(loc, childLocations);
+  const childLocations = allLocations.filter(
+    (item) => item.parentId === loc.id,
+  );
+  const prompt = parsed.data.prompt?.trim() ||
+    loc.mapPrompt?.trim() ||
+    buildLocationMapPrompt(loc, childLocations);
 
   try {
     const fileName = await generateAndSaveImage({
@@ -307,7 +353,10 @@ skaldApi.post("/locations/:id/map", async (c) => {
     });
     return c.json({ item: updated, fileName });
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "Kartenfehler" }, 500);
+    return c.json(
+      { error: err instanceof Error ? err.message : "Kartenfehler" },
+      500,
+    );
   }
 });
 
@@ -322,24 +371,37 @@ const elaborateLocationBody = z.object({
 });
 
 skaldApi.post("/locations/elaborate-map", async (c) => {
-  const parsed = elaborateLocationBody.safeParse(await c.req.json().catch(() => undefined));
+  const parsed = elaborateLocationBody.safeParse(
+    await c.req.json().catch(() => undefined),
+  );
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
 
   const input = parsed.data;
   const allLocations = await listLocations();
   const childLocations = input.id ? allLocations.filter((item) => item.parentId === input.id) : [];
   const childSummary = childLocations.length > 0
-    ? childLocations.map((ch) => `- ${ch.name}${ch.description ? `: ${ch.description}` : ""}`).join("\n")
+    ? childLocations
+      .map(
+        (ch) => `- ${ch.name}${ch.description ? `: ${ch.description}` : ""}`,
+      )
+      .join("\n")
     : "Keine expliziten Unter-Orte angelegt.";
 
   try {
     const model = resolveTextModel(input.modelId);
     const elaborateSchema = z.object({
-      description: z.string().min(1).describe("Lebendige, räumlich klare Ortsbeschreibung auf Deutsch (3-5 Sätze)"),
+      description: z
+        .string()
+        .min(1)
+        .describe(
+          "Lebendige, räumlich klare Ortsbeschreibung auf Deutsch (3-5 Sätze)",
+        ),
       mapPrompt: z
         .string()
         .min(1)
-        .describe("Präziser englischer Bild-Prompt für eine Top-Down-Landkarte oder einen Grundriss dieses Ortes"),
+        .describe(
+          "Präziser englischer Bild-Prompt für eine Top-Down-Landkarte oder einen Grundriss dieses Ortes",
+        ),
     });
     const elaborateSystem =
       "Du bist ein präziser Weltenbauer und Kartograph für ein deutschsprachiges Rollenspiel. Erstelle aus den Ortsdaten sowohl eine atmosphärische, räumlich nachvollziehbare Ortsbeschreibung (Deutsch) als auch einen klaren, bildlichen Top-Down-Karten-/Grundriss-Prompt (Englisch, ohne Textlabels-Spam, ohne Personen).";
@@ -376,7 +438,12 @@ skaldApi.post("/locations/elaborate-map", async (c) => {
       return c.json(parsedFallback);
     }
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "KI-Ausarbeitung fehlgeschlagen" }, 500);
+    return c.json(
+      {
+        error: err instanceof Error ? err.message : "KI-Ausarbeitung fehlgeschlagen",
+      },
+      500,
+    );
   }
 });
 
@@ -385,9 +452,12 @@ const gmBody = z.object({
   id: z.string().optional(),
   name: z.string().min(1),
   style: z.string().default("neutral"),
-  narrationFrequency: z.enum(["immer", "dann_und_wann", "nur_bei_aenderungen"]).default("dann_und_wann"),
+  narrationFrequency: z
+    .enum(["immer", "dann_und_wann", "nur_bei_aenderungen"])
+    .default("dann_und_wann"),
   systemPrompt: z.string().default(""),
   voiceGender: z.enum(["", "female", "male"]).optional().default(""),
+  ttsVoice: ttsVoiceConfigSchema.optional(),
   modelId: z.string().optional(),
   allowExtras: z.boolean().default(true),
 });
@@ -445,8 +515,13 @@ skaldApi.post("/scenes/:id/start", async (c) => {
     listSessions(),
   ]);
   const variables: Record<string, string> = {};
-  const baseTitle = expandMacros(scene.title.trim(), { userName: persona?.name, vars: variables }) || scene.title.trim();
-  const samePrefixCount = existingSessions.filter((s) => s.title === baseTitle || s.title.startsWith(`${baseTitle} #`)).length;
+  const baseTitle = expandMacros(scene.title.trim(), {
+    userName: persona?.name,
+    vars: variables,
+  }) || scene.title.trim();
+  const samePrefixCount = existingSessions.filter(
+    (s) => s.title === baseTitle || s.title.startsWith(`${baseTitle} #`),
+  ).length;
   const chatTitle = samePrefixCount === 0 ? baseTitle : `${baseTitle} #${samePrefixCount + 1}`;
   const now = new Date().toISOString();
   const created = await saveSession({
@@ -470,7 +545,10 @@ skaldApi.post("/scenes/:id/start", async (c) => {
     createdAt: now,
     updatedAt: now,
   });
-  const initialized = await initializeSceneSession(created, scene.openingMessage || undefined);
+  const initialized = await initializeSceneSession(
+    created,
+    scene.openingMessage || undefined,
+  );
   return c.json({ item: initialized }, 201);
 });
 
@@ -503,7 +581,9 @@ skaldApi.get("/sessions/:id/prompt-preview", async (c) => {
 });
 
 skaldApi.post("/sessions", async (c) => {
-  const parsed = createSessionBody.safeParse(await c.req.json().catch(() => undefined));
+  const parsed = createSessionBody.safeParse(
+    await c.req.json().catch(() => undefined),
+  );
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
   const [loc, persona] = await Promise.all([
     getLocation(parsed.data.locationId),
@@ -512,7 +592,10 @@ skaldApi.post("/sessions", async (c) => {
   const now = new Date().toISOString();
   const { openingMessage, ...sessionData } = parsed.data;
   const variables: Record<string, string> = {};
-  const expandedTitle = expandMacros(sessionData.title.trim(), { userName: persona?.name, vars: variables }) || sessionData.title.trim();
+  const expandedTitle = expandMacros(sessionData.title.trim(), {
+    userName: persona?.name,
+    vars: variables,
+  }) || sessionData.title.trim();
   const created = await saveSession({
     ...sessionData,
     allowExtras: sessionData.allowExtras ?? undefined,
@@ -572,7 +655,9 @@ skaldApi.post("/sessions/:id/clone", async (c) => {
   return c.json({ item: initialized }, 201);
 });
 
-async function buildSessionMarkdown(sessionId: string): Promise<{ title: string; markdown: string } | null> {
+async function buildSessionMarkdown(
+  sessionId: string,
+): Promise<{ title: string; markdown: string } | null> {
   const session = await getSession(sessionId);
   if (!session) return null;
 
@@ -659,10 +744,17 @@ async function buildSessionMarkdown(sessionId: string): Promise<{ title: string;
     presentCharacters.length > 0 ? `- **Charaktere:** ${presentCharacters.map((c) => c.name).join(", ")}` : "",
     session.sceneState ? `- **Zustand:** ${session.sceneState}` : "",
     "",
-  ].filter((line, idx, arr) => !(line === "" && arr[idx - 1] === "") && line !== undefined);
+  ].filter(
+    (line, idx, arr) => !(line === "" && arr[idx - 1] === "") && line !== undefined,
+  );
 
   if (session.compressedSummary?.trim()) {
-    lines.push("## Bisherige Handlung", "", session.compressedSummary.trim(), "");
+    lines.push(
+      "## Bisherige Handlung",
+      "",
+      session.compressedSummary.trim(),
+      "",
+    );
   }
 
   lines.push("## Geschichte", "");
@@ -670,7 +762,10 @@ async function buildSessionMarkdown(sessionId: string): Promise<{ title: string;
     if (msg.kind === "narrator") {
       lines.push(`> *${msg.speakerName}:* ${msg.content}`, "");
     } else if (msg.kind === "image") {
-      lines.push(`*(Szenenbild: ${msg.imagePrompt || msg.imageFile || "Bild"})*`, "");
+      lines.push(
+        `*(Szenenbild: ${msg.imagePrompt || msg.imageFile || "Bild"})*`,
+        "",
+      );
     } else {
       lines.push(`**${msg.speakerName}:** ${msg.content}`, "");
     }
@@ -679,7 +774,10 @@ async function buildSessionMarkdown(sessionId: string): Promise<{ title: string;
   return { title: session.title, markdown: lines.join("\n").trim() + "\n" };
 }
 
-async function postNoteToNotemate(path: string, content: string): Promise<{ ok: boolean; path: string; note?: unknown }> {
+async function postNoteToNotemate(
+  path: string,
+  content: string,
+): Promise<{ ok: boolean; path: string; note?: unknown }> {
   const configured = Deno.env.get("NOTEMATE_URL")?.trim();
   const candidates = configured ? [configured.replace(/\/$/, "")] : ["http://notemate:3003", "http://localhost:3003"];
 
@@ -691,7 +789,10 @@ async function postNoteToNotemate(path: string, content: string): Promise<{ ok: 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path, content }),
       });
-      const data = await res.json().catch(() => ({})) as Record<string, unknown>;
+      const data = (await res.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
       if (!res.ok) {
         lastError = typeof data.error === "string" ? data.error : `HTTP ${res.status}`;
         continue;
@@ -711,10 +812,15 @@ skaldApi.get("/sessions/:id/markdown", async (c) => {
 });
 
 const exportNotemateBody = z.object({
-  path: z.string().trim().min(1).refine(
-    (val) => !val.startsWith("/") && !val.includes("..") && !val.includes("\0"),
-    "Ungültiger Zielpfad",
-  ).optional(),
+  path: z
+    .string()
+    .trim()
+    .min(1)
+    .refine(
+      (val) => !val.startsWith("/") && !val.includes("..") && !val.includes("\0"),
+      "Ungültiger Zielpfad",
+    )
+    .optional(),
 });
 
 skaldApi.post("/sessions/:id/export-notemate", async (c) => {
@@ -736,7 +842,12 @@ skaldApi.post("/sessions/:id/export-notemate", async (c) => {
     const result = await postNoteToNotemate(targetPath, doc.markdown);
     return c.json(result);
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "NoteMate-Export fehlgeschlagen" }, 502);
+    return c.json(
+      {
+        error: err instanceof Error ? err.message : "NoteMate-Export fehlgeschlagen",
+      },
+      502,
+    );
   }
 });
 
@@ -773,7 +884,8 @@ skaldApi.patch("/sessions/:id", async (c) => {
   const contextChanged = nextLocationId !== existing.locationId ||
     nextPersonaId !== existing.personaId ||
     nextSceneState !== existing.sceneState ||
-    JSON.stringify(nextCharacterIds) !== JSON.stringify(existing.characterIds) ||
+    JSON.stringify(nextCharacterIds) !==
+      JSON.stringify(existing.characterIds) ||
     JSON.stringify(nextInventory) !== JSON.stringify(existing.inventory);
 
   const updated = await saveSession({
@@ -808,14 +920,16 @@ skaldApi.patch("/sessions/:id/messages/:messageId", async (c) => {
   const existing = await getSession(c.req.param("id"));
   if (!existing) return c.json({ error: "Szene nicht gefunden" }, 404);
 
-  const parsed = editMessageBody.safeParse(await c.req.json().catch(() => undefined));
+  const parsed = editMessageBody.safeParse(
+    await c.req.json().catch(() => undefined),
+  );
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
 
   const messageId = c.req.param("messageId");
   const idx = existing.messages.findIndex((m) => m.id === messageId);
   if (idx === -1) return c.json({ error: "Nachricht nicht gefunden" }, 404);
 
-  const nextMessages = existing.messages.map((m, i) => (i === idx ? { ...m, content: parsed.data.content } : m));
+  const nextMessages = existing.messages.map((m, i) => i === idx ? { ...m, content: parsed.data.content } : m);
   const updated = await saveSession({
     ...existing,
     messages: nextMessages,
@@ -836,7 +950,10 @@ skaldApi.delete("/sessions/:id/messages/:messageId", async (c) => {
   const updated = await saveSession({
     ...existing,
     messages: nextMessages,
-    compressedUntilIndex: Math.min(existing.compressedUntilIndex, nextMessages.length),
+    compressedUntilIndex: Math.min(
+      existing.compressedUntilIndex,
+      nextMessages.length,
+    ),
   });
   return c.json({ item: updated });
 });
@@ -862,7 +979,10 @@ skaldApi.post("/sessions/:id/turn", async (c) => {
     });
     return c.json(result);
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "Turn fehlgeschlagen" }, 500);
+    return c.json(
+      { error: err instanceof Error ? err.message : "Turn fehlgeschlagen" },
+      500,
+    );
   }
 });
 
@@ -885,7 +1005,8 @@ skaldApi.post("/sessions/:id/scene-image", async (c) => {
       listCharacters(),
     ]);
     const activeChars = allChars.filter((ch) => session.characterIds.includes(ch.id));
-    const prompt = parsed.data.customPrompt?.trim() || buildSceneImagePrompt(session, location, activeChars);
+    const prompt = parsed.data.customPrompt?.trim() ||
+      buildSceneImagePrompt(session, location, activeChars);
     const fileName = await generateAndSaveImage({
       prompt,
       modelId: parsed.data.imageModelId || session.imageModelId,
@@ -908,7 +1029,12 @@ skaldApi.post("/sessions/:id/scene-image", async (c) => {
     });
     return c.json({ session: updated, message: imgMsg });
   } catch (err) {
-    return c.json({ error: err instanceof Error ? err.message : "Bildgenerierung fehlgeschlagen" }, 500);
+    return c.json(
+      {
+        error: err instanceof Error ? err.message : "Bildgenerierung fehlgeschlagen",
+      },
+      500,
+    );
   }
 });
 
@@ -924,34 +1050,45 @@ const workshopImageSchema = z
 const workshopBody = z.object({
   modelId: z.string().optional(),
   customSystemPrompt: z.string().max(4000).optional(),
-  context: z.object({
-    activeSessionId: z.string().optional(),
-    activeSessionTitle: z.string().optional(),
-    activeLocationId: z.string().optional(),
-    sidebarTab: z.string().optional(),
-    viewMode: z.string().optional(),
-  }).optional(),
-  messages: z.array(
-    z.object({
-      role: z.enum(["user", "assistant"]),
-      content: z.string(),
-      image: workshopImageSchema.optional(),
-    }).refine(
-      (m) => m.content.trim().length > 0 || Boolean(m.image),
-      "Nachricht darf nicht leer sein",
-    ),
-  ).min(1),
+  context: z
+    .object({
+      activeSessionId: z.string().optional(),
+      activeSessionTitle: z.string().optional(),
+      activeLocationId: z.string().optional(),
+      sidebarTab: z.string().optional(),
+      viewMode: z.string().optional(),
+    })
+    .optional(),
+  messages: z
+    .array(
+      z
+        .object({
+          role: z.enum(["user", "assistant"]),
+          content: z.string(),
+          image: workshopImageSchema.optional(),
+        })
+        .refine(
+          (m) => m.content.trim().length > 0 || Boolean(m.image),
+          "Nachricht darf nicht leer sein",
+        ),
+    )
+    .min(1),
 });
 
 skaldApi.post("/workshop", async (c) => {
-  const parsed = workshopBody.safeParse(await c.req.json().catch(() => undefined));
+  const parsed = workshopBody.safeParse(
+    await c.req.json().catch(() => undefined),
+  );
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
 
   try {
     const model = resolveTextModel(parsed.data.modelId);
     let latestUploadedImage: string | undefined;
     for (let i = parsed.data.messages.length - 1; i >= 0; i--) {
-      if (parsed.data.messages[i].role === "user" && parsed.data.messages[i].image) {
+      if (
+        parsed.data.messages[i].role === "user" &&
+        parsed.data.messages[i].image
+      ) {
         latestUploadedImage = parsed.data.messages[i].image;
         break;
       }
@@ -966,7 +1103,9 @@ skaldApi.post("/workshop", async (c) => {
           ctx.activeLocationId ?? "unbekannt"
         })`
         : "Kein aktiver Chat geöffnet.",
-    ].filter(Boolean).join(" | ");
+    ]
+      .filter(Boolean)
+      .join(" | ");
 
     const toneGuidance = parsed.data.customSystemPrompt !== undefined ? parsed.data.customSystemPrompt.trim() : DEFAULT_TONE_AND_WORLD_PROMPT;
 
@@ -992,7 +1131,10 @@ skaldApi.post("/workshop", async (c) => {
         return {
           role: "user" as const,
           content: [
-            { type: "text" as const, text: m.content || "Bitte analysiere dieses Bild." },
+            {
+              type: "text" as const,
+              text: m.content || "Bitte analysiere dieses Bild.",
+            },
             { type: "image" as const, image: m.image },
           ],
         };
@@ -1019,7 +1161,10 @@ skaldApi.post("/workshop", async (c) => {
       if (!isBadRequest) {
         throw toolErr;
       }
-      console.warn("[Skaldmate Workshop] Modell unterstützt keine Tools, Fallback ohne Tools:", msg);
+      console.warn(
+        "[Skaldmate Workshop] Modell unterstützt keine Tools, Fallback ohne Tools:",
+        msg,
+      );
       result = await generateText({
         model,
         system: systemPrompt,
@@ -1031,7 +1176,9 @@ skaldApi.post("/workshop", async (c) => {
     const collectTools = (resObj: typeof result) => {
       const resSteps = resObj.steps ?? [];
       const used = Array.from(
-        new Set(resSteps.flatMap((step) => (step.toolCalls ?? []).map((call) => call.toolName))),
+        new Set(
+          resSteps.flatMap((step) => (step.toolCalls ?? []).map((call) => call.toolName)),
+        ),
       );
       const errs = resSteps.flatMap((step) =>
         (step.toolResults ?? [])
@@ -1050,13 +1197,24 @@ skaldApi.post("/workshop", async (c) => {
     const SAVE_HALLUCINATION_RE =
       /(?:habe|wurde|wurden|ist|sind)\s+(?:ich\s+)?(?:jetzt\s+|nun\s+|soeben\s+)?(?:entsprechend\s+|alle[sn]?\s+)?(?:gespeichert|aktualisiert|geändert|angepasst|angelegt|erstellt|eingetragen|gelöscht)/i;
 
-    let { resSteps: steps, used: toolsUsed, errs: toolErrors } = collectTools(result);
+    let {
+      resSteps: steps,
+      used: toolsUsed,
+      errs: toolErrors,
+    } = collectTools(result);
     let mutated = toolsUsed.some((name) => SKALD_MUTATING_TOOL_NAMES.has(name));
-    let replyText = result.text.trim() || (toolsUsed.length > 0 ? "Werkstatt-Aktion ausgeführt." : "Keine Antwort erhalten.");
+    let replyText = result.text.trim() ||
+      (toolsUsed.length > 0 ? "Werkstatt-Aktion ausgeführt." : "Keine Antwort erhalten.");
 
     // Auto-retry once if the model claimed to have saved/updated without calling any mutating tool
-    if (!toolsFallbackNote && !mutated && SAVE_HALLUCINATION_RE.test(replyText)) {
-      console.warn("[Skaldmate Workshop] Modell behauptete Save ohne mutierendes Tool -> Auto-Retry...");
+    if (
+      !toolsFallbackNote &&
+      !mutated &&
+      SAVE_HALLUCINATION_RE.test(replyText)
+    ) {
+      console.warn(
+        "[Skaldmate Workshop] Modell behauptete Save ohne mutierendes Tool -> Auto-Retry...",
+      );
       try {
         const retryResult = await generateText({
           model,
@@ -1084,7 +1242,10 @@ skaldApi.post("/workshop", async (c) => {
           replyText = "Werkstatt-Änderungen per Tool gespeichert.";
         }
       } catch (retryErr) {
-        console.warn("[Skaldmate Workshop] Auto-Retry fehlgeschlagen:", retryErr);
+        console.warn(
+          "[Skaldmate Workshop] Auto-Retry fehlgeschlagen:",
+          retryErr,
+        );
       }
     }
 
@@ -1106,78 +1267,112 @@ skaldApi.post("/workshop", async (c) => {
     });
   } catch (err) {
     console.error("[Skaldmate Workshop Error]", err);
-    return c.json({ error: err instanceof Error ? err.message : "Werkstatt-Fehler" }, 500);
+    return c.json(
+      { error: err instanceof Error ? err.message : "Werkstatt-Fehler" },
+      500,
+    );
   }
 });
 
-// Local Supertonic TTS Proxy (no external reverse proxy needed)
-const DEFAULT_SUPERTONIC_VOICES = [
-  { id: "F1", name: "F1 (Weiblich 1)", gender: "female" },
-  { id: "F2", name: "F2 (Weiblich 2)", gender: "female" },
-  { id: "F3", name: "F3 (Weiblich 3)", gender: "female" },
-  { id: "F4", name: "F4 (Weiblich 4)", gender: "female" },
-  { id: "F5", name: "F5 (Weiblich 5)", gender: "female" },
-  { id: "M1", name: "M1 (Männlich 1)", gender: "male" },
-  { id: "M2", name: "M2 (Männlich 2)", gender: "male" },
-  { id: "M3", name: "M3 (Männlich 3)", gender: "male" },
-  { id: "M4", name: "M4 (Männlich 4)", gender: "male" },
-  { id: "M5", name: "M5 (Männlich 5)", gender: "male" },
-];
-
-let cachedSupertonicUrl = "";
-
-async function resolveSupertonicBaseUrl(forceProbe = false): Promise<{ url: string; available: boolean }> {
-  const explicit = Deno.env.get("SUPERTONIC_URL")?.trim();
-  if (explicit) {
-    const clean = explicit.replace(/\/+$/, "");
-    if (!forceProbe) return { url: clean, available: true };
-    try {
-      const res = await fetch(`${clean}/health`, { signal: AbortSignal.timeout(1500) });
-      return { url: clean, available: res.ok };
-    } catch {
-      return { url: clean, available: false };
-    }
-  }
-
-  const candidates = [
-    cachedSupertonicUrl,
-    "http://127.0.0.1:8088",
-    "http://host.containers.internal:8088",
-    "http://host.docker.internal:8088",
-    "http://supertonic:8088",
-  ].filter((v, i, arr) => Boolean(v) && arr.indexOf(v) === i);
-
-  for (const url of candidates) {
-    try {
-      const res = await fetch(`${url}/health`, { signal: AbortSignal.timeout(1200) });
-      if (res.ok) {
-        cachedSupertonicUrl = url;
-        return { url, available: true };
-      }
-    } catch {
-      // try next candidate
-    }
-  }
-
-  return { url: cachedSupertonicUrl || "http://127.0.0.1:8088", available: false };
-}
-
+// Local TTS Proxy (Supertonic + Piper via sequential queue)
 skaldApi.get("/tts/status", async (c) => {
-  const { available, url } = await resolveSupertonicBaseUrl(true);
-  return c.json({ available, url, voices: DEFAULT_SUPERTONIC_VOICES });
+  const engines = await getAllTtsStatuses(true);
+  return c.json({
+    available: engines.supertonic.available,
+    url: engines.supertonic.url,
+    voices: engines.supertonic.voices,
+    engines,
+  });
+});
+
+skaldApi.get("/tts/pronunciation", async (c) => {
+  const scopeId = c.req.query("scopeId")?.trim() || undefined;
+  const entries = await loadPronunciationEntries(scopeId);
+  return c.json({ entries });
+});
+
+const savePronunciationBodySchema = z.object({
+  scope: z.enum(["global", "session"]).default("global"),
+  scopeId: z.string().trim().max(120).optional(),
+  entries: z.array(pronunciationEntrySchema),
+});
+
+skaldApi.put("/tts/pronunciation", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = savePronunciationBodySchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Ungültige Aussprache-Einträge" }, 400);
+  }
+  try {
+    const saved = await savePronunciationEntries(
+      parsed.data.entries,
+      parsed.data.scope,
+      parsed.data.scopeId,
+    );
+    return c.json({ entries: saved });
+  } catch (err) {
+    return c.json(
+      {
+        error: err instanceof Error ? err.message : "Speichern fehlgeschlagen",
+      },
+      400,
+    );
+  }
+});
+
+const validateIpaBodySchema = z.object({
+  ipa: z.string().trim().min(1).max(240),
+  voice: z.string().trim().max(120).optional(),
+});
+
+skaldApi.post("/tts/pronunciation/validate", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = validateIpaBodySchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Ungültige IPA-Anfrage" }, 400);
+  }
+  const inventory = await getPiperProvider().getPhonemeInventory(
+    parsed.data.voice,
+  );
+  const result = validateIpaAgainstPhonemeMap(parsed.data.ipa, inventory);
+  return c.json({
+    ...result,
+    phonemeMapAvailable: Boolean(inventory),
+  });
+});
+
+skaldApi.get("/tts/ipa-lookup", async (c) => {
+  const term = c.req.query("term")?.trim() || "";
+  const language = c.req.query("language")?.trim() || "de";
+  if (!term) return c.json({ error: "Suchbegriff fehlt" }, 400);
+  const result = await lookupWiktionaryIpa(term, language);
+  return c.json(result);
 });
 
 const ttsSpeakBodySchema = z.object({
   text: z.string().trim().min(1).max(4000),
-  voice: z.string().trim().min(1).max(64).default("F1"),
+  engine: z.enum(["supertonic", "piper"]).default("supertonic"),
+  voice: z.string().trim().min(1).max(120).default("F1"),
   speed: z.number().min(0.5).max(2.0).default(1.0),
+  priority: z.enum(["high", "low"]).default("high"),
+  sessionId: z.string().trim().max(120).optional(),
+  applyLexicon: z.boolean().default(true),
 });
 
 const MAX_TTS_CACHE_ENTRIES = 30;
-const ttsAudioCache = new Map<string, { bytes: Uint8Array; contentType: string }>();
-const ttsInflight = new Map<string, Promise<{ bytes: Uint8Array; contentType: string }>>();
+const ttsAudioCache = new Map<
+  string,
+  { bytes: Uint8Array; contentType: string }
+>();
+const ttsInflight = new Map<
+  string,
+  Promise<{ bytes: Uint8Array; contentType: string }>
+>();
 
-function setTtsCacheEntry(key: string, value: { bytes: Uint8Array; contentType: string }): void {
+function setTtsCacheEntry(
+  key: string,
+  value: { bytes: Uint8Array; contentType: string },
+): void {
   if (ttsAudioCache.has(key)) ttsAudioCache.delete(key);
   ttsAudioCache.set(key, value);
   if (ttsAudioCache.size > MAX_TTS_CACHE_ENTRIES) {
@@ -1186,83 +1381,23 @@ function setTtsCacheEntry(key: string, value: { bytes: Uint8Array; contentType: 
   }
 }
 
-async function synthesizeWithSupertonic(
-  baseUrl: string,
-  text: string,
-  voice: string,
-  speed: number,
-): Promise<{ bytes: Uint8Array; contentType: string }> {
-  let res = await fetch(`${baseUrl}/synthesize`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      text,
-      lang: "de",
-      voice,
-      normalize: true,
-    }),
-    signal: AbortSignal.timeout(30000),
-  });
-
-  if (res.status === 404) {
-    res = await fetch(`${baseUrl}/v1/audio/speech`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "supertonic",
-        input: text,
-        voice,
-        response_format: "wav",
-        speed,
-      }),
-      signal: AbortSignal.timeout(30000),
-    });
-  }
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Supertonic-Fehler (${res.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const resType = (res.headers.get("Content-Type") || "").toLowerCase();
-  if (resType.includes("application/json")) {
-    const meta = await res.json().catch(() => null) as { output_file?: string } | null;
-    const rawFile = meta?.output_file ? String(meta.output_file).replace(/^\/+/, "") : "";
-    if (!rawFile || rawFile.includes("..") || rawFile.includes("/")) {
-      throw new Error("Supertonic lieferte keine gültige Audio-Datei zurück.");
-    }
-    const audioRes = await fetch(`${baseUrl}/${encodeURIComponent(rawFile)}`, {
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!audioRes.ok) {
-      throw new Error(`Audio-Download fehlgeschlagen (${audioRes.status})`);
-    }
-    return {
-      bytes: new Uint8Array(await audioRes.arrayBuffer()),
-      contentType: audioRes.headers.get("Content-Type") || "audio/wav",
-    };
-  }
-
-  return {
-    bytes: new Uint8Array(await res.arrayBuffer()),
-    contentType: res.headers.get("Content-Type") || "audio/wav",
-  };
-}
-
 async function getOrSynthesizeTts(
-  baseUrl: string,
+  engine: TtsEngineId,
   text: string,
   voice: string,
   speed: number,
+  priority: TtsQueuePriority = "high",
+  signal: AbortSignal | undefined = undefined,
 ): Promise<{ bytes: Uint8Array; contentType: string; cacheHit: boolean }> {
-  const cacheKey = `${voice}|${text}`;
+  const cacheScope = `${engine}|${voice}|${speed.toFixed(2)}`;
+  const cacheKey = `${cacheScope}|${text}`;
   const cached = ttsAudioCache.get(cacheKey);
   if (cached) {
     setTtsCacheEntry(cacheKey, cached);
     return { ...cached, cacheHit: true };
   }
 
-  const diskHash = await computeTtsCacheHash(voice, text);
+  const diskHash = await computeTtsCacheHash(cacheScope, text);
   const diskBytes = await readTtsDiskCache(diskHash);
   if (diskBytes) {
     const entry = { bytes: diskBytes, contentType: "audio/wav" };
@@ -1272,7 +1407,8 @@ async function getOrSynthesizeTts(
 
   let inflight = ttsInflight.get(cacheKey);
   if (!inflight) {
-    inflight = synthesizeWithSupertonic(baseUrl, text, voice, speed)
+    inflight = getTtsProvider(engine)
+      .synthesize({ text, voice, speed, priority, signal })
       .then(async (result) => {
         setTtsCacheEntry(cacheKey, result);
         await writeTtsDiskCache(diskHash, result.bytes).catch(() => {});
@@ -1287,27 +1423,6 @@ async function getOrSynthesizeTts(
   return { ...audio, cacheHit: false };
 }
 
-function splitTtsTextChunks(text: string, maxLen = 220): string[] {
-  const clean = text.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/\*([^*\n]+)\*/g, "$1").replace(/\s+/g, " ").trim();
-  if (!clean) return [];
-  if (clean.length <= maxLen) return [clean];
-  const sentences = clean.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [clean];
-  const chunks: string[] = [];
-  let current = "";
-  for (const rawSentence of sentences) {
-    const s = rawSentence.trim();
-    if (!s || !/[\p{L}\p{N}]/u.test(s)) continue;
-    if (current && current.length + 1 + s.length > maxLen) {
-      chunks.push(current);
-      current = s;
-    } else {
-      current = current ? `${current} ${s}` : s;
-    }
-  }
-  if (current && /[\p{L}\p{N}]/u.test(current)) chunks.push(current);
-  return chunks;
-}
-
 function extractWavPcmData(wavBytes: Uint8Array): {
   sampleRate: number;
   numChannels: number;
@@ -1315,8 +1430,15 @@ function extractWavPcmData(wavBytes: Uint8Array): {
   pcm: Uint8Array;
 } | null {
   if (wavBytes.length < 44) return null;
-  const view = new DataView(wavBytes.buffer, wavBytes.byteOffset, wavBytes.byteLength);
-  if (view.getUint32(0, false) !== 0x52494646 || view.getUint32(8, false) !== 0x57415645) {
+  const view = new DataView(
+    wavBytes.buffer,
+    wavBytes.byteOffset,
+    wavBytes.byteLength,
+  );
+  if (
+    view.getUint32(0, false) !== 0x52494646 ||
+    view.getUint32(8, false) !== 0x57415645
+  ) {
     return null;
   }
   let sampleRate = 44100;
@@ -1391,9 +1513,17 @@ function buildStitchedWav(
   return out;
 }
 
-async function convertWavToMp3(wavBytes: Uint8Array): Promise<Uint8Array | null> {
-  const tmpWav = await Deno.makeTempFile({ prefix: "skald-tts-", suffix: ".wav" }).catch(() => "");
-  const tmpMp3 = await Deno.makeTempFile({ prefix: "skald-tts-", suffix: ".mp3" }).catch(() => "");
+async function convertWavToMp3(
+  wavBytes: Uint8Array,
+): Promise<Uint8Array | null> {
+  const tmpWav = await Deno.makeTempFile({
+    prefix: "skald-tts-",
+    suffix: ".wav",
+  }).catch(() => "");
+  const tmpMp3 = await Deno.makeTempFile({
+    prefix: "skald-tts-",
+    suffix: ".mp3",
+  }).catch(() => "");
   if (!tmpWav || !tmpMp3) {
     if (tmpWav) await Deno.remove(tmpWav).catch(() => {});
     if (tmpMp3) await Deno.remove(tmpMp3).catch(() => {});
@@ -1441,18 +1571,70 @@ function pruneExpiredAudioExportJobs(): void {
   }
 }
 
+function resamplePcm16Mono(
+  pcm: Uint8Array,
+  srcRate: number,
+  srcChannels: number,
+  dstRate: number,
+): Uint8Array {
+  if (srcRate === dstRate && srcChannels === 1) return pcm;
+  const bytesPerFrame = 2 * Math.max(1, srcChannels);
+  const srcFrames = Math.floor(pcm.length / bytesPerFrame);
+  if (srcFrames === 0) return new Uint8Array(0);
+
+  const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  const readMono = (frameIdx: number): number => {
+    const clamped = Math.min(srcFrames - 1, Math.max(0, frameIdx));
+    if (srcChannels === 1) return view.getInt16(clamped * 2, true);
+    let sum = 0;
+    for (let ch = 0; ch < srcChannels; ch++) {
+      sum += view.getInt16(clamped * bytesPerFrame + ch * 2, true);
+    }
+    return sum / srcChannels;
+  };
+
+  const dstFrames = Math.max(1, Math.round((srcFrames * dstRate) / srcRate));
+  const out = new Uint8Array(dstFrames * 2);
+  const outView = new DataView(out.buffer);
+  const ratio = srcRate / dstRate;
+
+  for (let i = 0; i < dstFrames; i++) {
+    const srcPos = i * ratio;
+    const i0 = Math.floor(srcPos);
+    const frac = srcPos - i0;
+    const s0 = readMono(i0);
+    const s1 = readMono(i0 + 1);
+    const sample = Math.max(
+      -32768,
+      Math.min(32767, Math.round(s0 + (s1 - s0) * frac)),
+    );
+    outView.setInt16(i * 2, sample, true);
+  }
+  return out;
+}
+
 skaldApi.post("/sessions/:id/export-audio", async (c) => {
   pruneExpiredAudioExportJobs();
   const session = await getSession(c.req.param("id"));
   if (!session) return c.json({ error: "Session nicht gefunden" }, 404);
 
-  const { url: baseUrl, available } = await resolveSupertonicBaseUrl(true);
-  if (!available) {
-    return c.json({ error: "Supertonic TTS ist lokal nicht erreichbar (Port 8088)." }, 502);
-  }
+  const reqBody = (await c.req.json().catch(() => ({}))) as {
+    engine?: string;
+    piperVoice?: string;
+  };
+  const fallbackEngine: TtsEngineId = reqBody?.engine === "piper" ? "piper" : "supertonic";
 
-  const [allChars, allGms] = await Promise.all([listCharacters(), listGameMasters()]);
-  const charById = new Map<string, { voiceGender?: string }>();
+  const [allChars, allGms, persona, lexicon, piperVoices] = await Promise.all([
+    listCharacters(),
+    listGameMasters(),
+    session.personaId ? getPersona(session.personaId) : Promise.resolve(null),
+    loadPronunciationEntries(session.id),
+    getTtsProvider("piper").listVoices(false),
+  ]);
+  const charById = new Map<
+    string,
+    { voiceGender?: string; ttsVoice?: TtsVoiceConfig }
+  >();
   for (const ch of [...allChars, ...(session.sessionCharacters ?? [])]) {
     charById.set(ch.id, ch);
   }
@@ -1463,38 +1645,86 @@ skaldApi.post("/sessions/:id/export-audio", async (c) => {
   const assignedVoice = new Map<string, string>();
   let femaleIdx = 0;
   let maleIdx = 0;
+  const defaultPiperVoice = reqBody?.piperVoice?.trim() ||
+    piperVoices[0]?.id ||
+    "de_DE-thorsten-medium";
 
-  const pickVoiceForMsg = (msg: { kind: string; speakerId?: string; speakerName: string }): string => {
+  const pickSpeakerConfig = (msg: {
+    kind: string;
+    speakerId?: string;
+    speakerName: string;
+  }): {
+    engine: TtsEngineId;
+    voice: string;
+    speed: number;
+  } => {
+    let explicit: TtsVoiceConfig | undefined;
+    let gender = "male";
+    if (msg.kind === "narrator") {
+      const gm = gmById.get(msg.speakerId || session.gameMasterId);
+      explicit = gm?.ttsVoice;
+      gender = gm?.voiceGender || "male";
+    } else if (msg.kind === "user") {
+      explicit = persona?.ttsVoice;
+      gender = persona?.voiceGender || "male";
+    } else {
+      const ch = charById.get(msg.speakerId || "");
+      explicit = ch?.ttsVoice;
+      gender = ch?.voiceGender || "female";
+    }
+
+    if (
+      explicit &&
+      (explicit.engine === "piper" || explicit.engine === "supertonic") &&
+      explicit.voice
+    ) {
+      return {
+        engine: explicit.engine,
+        voice: explicit.voice,
+        speed: explicit.speed || 1.0,
+      };
+    }
+
+    if (fallbackEngine === "piper") {
+      return { engine: "piper", voice: defaultPiperVoice, speed: 1.0 };
+    }
+
     const key = msg.kind === "narrator"
       ? `gm:${msg.speakerId || session.gameMasterId}`
       : msg.kind === "user"
       ? `user:${msg.speakerId || "player"}`
       : `char:${msg.speakerId || msg.speakerName}`;
     const existing = assignedVoice.get(key);
-    if (existing) return existing;
+    if (existing) return { engine: "supertonic", voice: existing, speed: 1.0 };
 
-    let gender = "male";
-    if (msg.kind === "narrator") {
-      gender = gmById.get(msg.speakerId || session.gameMasterId)?.voiceGender || "male";
-    } else if (msg.kind === "character") {
-      gender = charById.get(msg.speakerId || "")?.voiceGender || "female";
-    }
     const voice = gender === "female" ? femalePool[femaleIdx++ % femalePool.length] : malePool[maleIdx++ % malePool.length];
     assignedVoice.set(key, voice);
-    return voice;
+    return { engine: "supertonic", voice, speed: 1.0 };
   };
 
-  const speakable = session.messages.filter((m) => m.kind !== "image" && m.content.trim().length > 0);
+  const isSceneStateNote = (m: { kind: string; content: string }) => m.kind === "narrator" && m.content.trimStart().startsWith("Szenenzustand:");
+  const speakable = session.messages.filter(
+    (m) => m.kind !== "image" && !isSceneStateNote(m) && m.content.trim().length > 0,
+  );
   if (speakable.length === 0) {
-    return c.json({ error: "Keine vorlesbaren Nachrichten in dieser Session." }, 400);
+    return c.json(
+      { error: "Keine vorlesbaren Nachrichten in dieser Session." },
+      400,
+    );
   }
 
-  const tasks: { text: string; voice: string; pauseAfterMs: number }[] = [];
+  const tasks: {
+    engine: TtsEngineId;
+    text: string;
+    voice: string;
+    speed: number;
+    pauseAfterMs: number;
+  }[] = [];
   for (let mIdx = 0; mIdx < speakable.length; mIdx++) {
     const msg = speakable[mIdx];
     const nextMsg = speakable[mIdx + 1];
-    const voice = pickVoiceForMsg(msg);
-    const chunks = splitTtsTextChunks(msg.content, 220);
+    const cfg = pickSpeakerConfig(msg);
+    const chunks = splitTtsTextChunks(msg.content, 200);
     for (let cIdx = 0; cIdx < chunks.length; cIdx++) {
       const isLastChunkOfMsg = cIdx === chunks.length - 1;
       let pauseAfterMs = 180;
@@ -1503,12 +1733,35 @@ skaldApi.post("/sessions/:id/export-audio", async (c) => {
         else if (nextMsg.speakerName === msg.speakerName) pauseAfterMs = 350;
         else pauseAfterMs = 650;
       }
-      tasks.push({ text: chunks[cIdx], voice, pauseAfterMs });
+      const spokenChunk = applyPronunciationLexicon(
+        chunks[cIdx],
+        lexicon,
+        cfg.engine,
+      );
+      tasks.push({
+        engine: cfg.engine,
+        text: spokenChunk,
+        voice: cfg.voice,
+        speed: cfg.speed,
+        pauseAfterMs,
+      });
     }
   }
 
   if (tasks.length === 0) {
     return c.json({ error: "Keine vorlesbaren Text-Blöcke gefunden." }, 400);
+  }
+
+  const usedEngines = Array.from(new Set(tasks.map((t) => t.engine)));
+  for (const eng of usedEngines) {
+    const prov = getTtsProvider(eng);
+    const { available } = await prov.checkHealth(true);
+    if (!available) {
+      return c.json(
+        { error: `${prov.label} ist lokal nicht erreichbar.` },
+        502,
+      );
+    }
   }
 
   const jobId = crypto.randomUUID().slice(0, 12);
@@ -1527,30 +1780,59 @@ skaldApi.post("/sessions/:id/export-audio", async (c) => {
   audioExportJobs.set(jobId, job);
 
   (async () => {
-    const pcmSegments: { pcm: Uint8Array; pauseAfterMs: number }[] = [];
-    let sampleRate = 44100;
-    let numChannels = 1;
-    let bitsPerSample = 16;
+    const rawSegments: {
+      pcm: Uint8Array;
+      sampleRate: number;
+      numChannels: number;
+      bitsPerSample: number;
+      pauseAfterMs: number;
+    }[] = [];
 
     try {
       for (const task of tasks) {
-        const audio = await getOrSynthesizeTts(baseUrl, task.text, task.voice, 1.0);
+        const audio = await getOrSynthesizeTts(
+          task.engine,
+          task.text,
+          task.voice,
+          task.speed,
+          "low",
+        );
         const parsedWav = extractWavPcmData(audio.bytes);
         if (parsedWav) {
-          sampleRate = parsedWav.sampleRate;
-          numChannels = parsedWav.numChannels;
-          bitsPerSample = parsedWav.bitsPerSample;
-          pcmSegments.push({ pcm: parsedWav.pcm, pauseAfterMs: task.pauseAfterMs });
+          rawSegments.push({ ...parsedWav, pauseAfterMs: task.pauseAfterMs });
         }
         job.doneChunks += 1;
       }
 
-      if (pcmSegments.length === 0) {
+      if (rawSegments.length === 0) {
         throw new Error("Konnte keine gültigen Audio-Segmente erzeugen.");
       }
 
+      const targetRate = Math.max(...rawSegments.map((s) => s.sampleRate));
+      const allSameFormat = rawSegments.every(
+        (s) =>
+          s.sampleRate === targetRate &&
+          s.numChannels === rawSegments[0].numChannels &&
+          s.bitsPerSample === 16,
+      );
+      const pcmSegments = allSameFormat ? rawSegments.map((s) => ({ pcm: s.pcm, pauseAfterMs: s.pauseAfterMs })) : rawSegments.map((s) => ({
+        pcm: resamplePcm16Mono(
+          s.pcm,
+          s.sampleRate,
+          s.numChannels,
+          targetRate,
+        ),
+        pauseAfterMs: s.pauseAfterMs,
+      }));
+      const outChannels = allSameFormat ? rawSegments[0].numChannels : 1;
+
       job.phase = "encoding";
-      const stitchedWav = buildStitchedWav(pcmSegments, sampleRate, numChannels, bitsPerSample);
+      const stitchedWav = buildStitchedWav(
+        pcmSegments,
+        targetRate,
+        outChannels,
+        16,
+      );
       const mp3Bytes = await convertWavToMp3(stitchedWav);
       if (mp3Bytes) {
         job.bytes = mp3Bytes;
@@ -1561,7 +1843,12 @@ skaldApi.post("/sessions/:id/export-audio", async (c) => {
         job.contentType = "audio/wav";
         job.fileName = `${safeBaseName}.wav`;
       }
-      await saveSessionAudioExport(session.id, job.fileName, job.contentType, job.bytes);
+      await saveSessionAudioExport(
+        session.id,
+        job.fileName,
+        job.contentType,
+        job.bytes,
+      );
       job.phase = "done";
       job.status = "done";
     } catch (err) {
@@ -1582,7 +1869,12 @@ skaldApi.get("/sessions/:id/export-audio/latest", async (c) => {
     return c.json({ available: true, ...meta });
   }
   const exported = await readSessionAudioExportFile(sessionId);
-  if (!exported) return c.json({ error: "Noch kein gespeicherter Audio-Export vorhanden" }, 404);
+  if (!exported) {
+    return c.json(
+      { error: "Noch kein gespeicherter Audio-Export vorhanden" },
+      404,
+    );
+  }
   return new Response(exported.bytes as unknown as BodyInit, {
     status: 200,
     headers: {
@@ -1638,24 +1930,44 @@ skaldApi.post("/tts/speak", async (c) => {
     return c.json({ error: "Ungültige TTS-Anfrage" }, 400);
   }
 
-  const { url: baseUrl, available } = await resolveSupertonicBaseUrl(false);
-  if (!available && !Deno.env.get("SUPERTONIC_URL")?.trim()) {
-    return c.json({ error: "Supertonic ist lokal nicht erreichbar (Port 8088)." }, 502);
+  const { text, engine, voice, speed, priority, sessionId, applyLexicon } = parsed.data;
+  const cleaned = stripDirectorInstructionsAndMarkdown(text);
+  if (!cleaned) {
+    return c.json({ error: "Kein vorlesbarer Text nach Bereinigung" }, 400);
   }
-  const { text, voice, speed } = parsed.data;
+
+  let spokenText = cleaned;
+  if (applyLexicon) {
+    const lexicon = await loadPronunciationEntries(sessionId);
+    spokenText = applyPronunciationLexicon(cleaned, lexicon, engine);
+  }
+
   try {
-    const audio = await getOrSynthesizeTts(baseUrl, text, voice, speed);
+    const audio = await getOrSynthesizeTts(
+      engine,
+      spokenText,
+      voice,
+      speed,
+      priority,
+      c.req.raw.signal,
+    );
     return new Response(audio.bytes as unknown as BodyInit, {
       status: 200,
       headers: {
         "Content-Type": audio.contentType,
         "Cache-Control": "public, max-age=3600",
         "X-TTS-Cache": audio.cacheHit ? "HIT" : "MISS",
+        "X-TTS-Engine": engine,
       },
     });
   } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      return c.body(null, 499 as unknown as 400);
+    }
     return c.json(
-      { error: err instanceof Error ? err.message : "Supertonic nicht erreichbar" },
+      {
+        error: err instanceof Error ? err.message : `${engine} nicht erreichbar`,
+      },
       502,
     );
   }
