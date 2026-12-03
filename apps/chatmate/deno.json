@@ -1,12 +1,15 @@
 {
   "tasks": {
     "dev": "deno run -P=app --watch main.ts",
-    "check": "deno check main.ts",
+    "check": "deno check main.ts src/client/main.ts",
+    "build:client": "deno run -A npm:esbuild src/client/main.ts --bundle --format=iife --alias:@sleipnir/client=../../packages/sleipnir/src/client/mod.ts --outfile=static/chatmate.js --minify",
+    "watch:client": "deno run -A npm:esbuild src/client/main.ts --bundle --format=iife --alias:@sleipnir/client=../../packages/sleipnir/src/client/mod.ts --outfile=static/chatmate.js --watch",
     "build:css": "deno run -A npm:@tailwindcss/cli -i ./src/input.css -o ./static/styles.css",
     "watch:css": "deno run -A npm:@tailwindcss/cli -i ./src/input.css -o ./static/styles.css --watch"
   },
   "imports": {
     "@sleipnir/core": "./../../packages/sleipnir/mod.ts",
+    "@sleipnir/client": "./../../packages/sleipnir/src/client/mod.ts",
     "@std/assert": "jsr:@std/assert@^1.0.19",
     "@tailwindcss/cli": "npm:@tailwindcss/cli@^4.3.3",
     "daisyui": "npm:daisyui@^5.7.46",

@@ -31,7 +31,6 @@ export const Index = ({
         <link href={`./static/styles.css?v=${ASSET_BUSTER}`} rel="stylesheet" />
 
         <script defer src="./static/vendor/alpine-persist.min.js"></script>
-        <script defer src="./static/sleipnir-client.min.js"></script>
         <script defer src={`./static/client.js?v=${ASSET_BUSTER}`}></script>
         <script defer src="./static/vendor/alpine.min.js"></script>
 

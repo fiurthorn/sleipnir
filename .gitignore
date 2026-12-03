@@ -8,3 +8,13 @@ doc/*draft*.md
 test.ts
 .env
 .env.*
+static/vendor/
+static/styles.css
+static/sleipnir-client.min.js
+apps/agentmate/static/client.js
+apps/chatmate/static/chatmate.js
+apps/notemate/static/notemate.js
+apps/scanmate/static/client.js
+apps/schattenbild/static/client.js
+apps/skaldmate/static/client.js
+

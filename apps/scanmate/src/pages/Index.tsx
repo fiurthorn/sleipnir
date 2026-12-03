@@ -41,7 +41,6 @@ export const Index = ({
         <script defer src="./static/vendor/alpine-focus.min.js"></script>
         <script defer src="./static/vendor/alpine-mask.min.js"></script>
         <script defer src="./static/vendor/alpine-persist.min.js"></script>
-        <script defer src="./static/sleipnir-client.min.js"></script>
         <script defer src="./static/client.js"></script>
         <script defer src="./static/vendor/alpine.min.js"></script>
 

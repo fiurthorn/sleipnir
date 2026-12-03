@@ -35,7 +35,7 @@ export interface ThemeStore {
 export interface AlpineInstance {
   data(
     name: string,
-    callback: (...args: unknown[]) => Record<string, unknown>,
+    callback: (...args: unknown[]) => object,
   ): void;
   store(name: string, value: unknown): unknown;
   store(name: "theme"): ThemeStore;

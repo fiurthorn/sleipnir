@@ -11,7 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { z } from "zod";
 import { LOGO, LOGO_WORDMARK, LOGO_WORDMARK_LIGHT } from "./assets/icon.ts";
-import { proxyRedirect, themeInit } from "./utils.ts";
+import { proxyRedirect, themeInit, themeStoreInit } from "./utils.ts";
 import { VERSION } from "./version.g.ts";
 
 export { McpServer, z };
@@ -253,9 +253,8 @@ function renderMcpOverviewHtml(
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="icon" type="image/svg+xml" href="${LOGO}" />
   <link href="./static/styles.css" rel="stylesheet" />
-  <script defer src="./static/sleipnir-client.min.js"></script>
   <script defer src="./static/vendor/alpine.min.js"></script>
-  <script>(${proxyRedirect})();(${themeInit})();</script>
+  <script>(${proxyRedirect})();(${themeInit})();(${themeStoreInit})();</script>
   <title>${title} · MCP Übersicht</title>
 </head>
 <body class="bg-base-200 text-base-content min-h-screen antialiased">

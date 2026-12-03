@@ -10,7 +10,8 @@
     "./cors": "./src/cors.ts",
     "./hsts": "./src/hsts.ts",
     "./mcp": "./src/mcp.ts",
-    "./search": "./src/search.ts"
+    "./search": "./src/search.ts",
+    "./client": "./src/client/mod.ts"
   },
   "imports": {
     "@hono/deno": "npm:@hono/deno@^1.0.2",

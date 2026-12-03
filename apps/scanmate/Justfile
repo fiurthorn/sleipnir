@@ -5,12 +5,20 @@ default:
 export APP_ENV:="development"
 
 [doc('Startet den Scanmate Dev-Server mit Live-Reload (Port 3004)')]
-serve:
+serve: watch-client
     deno run -P=app --watch main.ts
 
 [doc('TypeScript Typ-Prüfung für Scanmate')]
 check:
-    deno check main.ts
+    deno check main.ts src/client/main.ts
+
+[doc('Bündelt den Scanmate TypeScript-Client nach static/client.js')]
+build-client:
+    deno task build:client
+
+[doc('Watch-Modus für den Scanmate TypeScript-Client')]
+watch-client:
+    deno task watch:client
 
 [doc('Kompiliert Tailwind & DaisyUI CSS')]
 build-css:

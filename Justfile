@@ -70,25 +70,25 @@ build-css:
     @just schattenbild build-css
 
 [group('lifecycle')]
+build-client:
+    @just chatmate build-client
+    @just notemate build-client
+    @just scanmate build-client
+    @just agentmate build-client
+    @just skaldmate build-client
+    @just schattenbild build-client
+
+[group('lifecycle')]
 generate-version:
     @rm -f "packages/sleipnir/src/version.g.ts"
     echo "// Automatisch generiert - nicht editieren" > "packages/sleipnir/src/version.g.ts"
     echo "export const VERSION = \"{{version}}\";" >> "packages/sleipnir/src/version.g.ts"
     @echo "✅ version.ts mit Version {{version}} erstellt."
 
-[group('lifecycle')]
-build-client: generate-version update-libs
-    deno run -A npm:esbuild packages/sleipnir/src/client/main.ts --bundle --format=iife --outfile=packages/sleipnir/static/sleipnir-client.min.js --minify
-    @cp packages/sleipnir/static/sleipnir-client.min.js apps/notemate/static/sleipnir-client.min.js
-    @cp packages/sleipnir/static/sleipnir-client.min.js apps/chatmate/static/sleipnir-client.min.js
-    @cp packages/sleipnir/static/sleipnir-client.min.js apps/scanmate/static/sleipnir-client.min.js
-    @cp packages/sleipnir/static/sleipnir-client.min.js apps/agentmate/static/sleipnir-client.min.js
-    @cp packages/sleipnir/static/sleipnir-client.min.js apps/skaldmate/static/sleipnir-client.min.js
-    @cp packages/sleipnir/static/sleipnir-client.min.js apps/schattenbild/static/sleipnir-client.min.js
-    @echo "✅ Sleipnir Client gebündelt und verteilt."
 
 [group('lifecycle')]
-build: build-client build-css sync-hub
+build: build-css build-client sync-hub
+    @just theme package
 
 [group('lifecycle')]
 sync-hub:

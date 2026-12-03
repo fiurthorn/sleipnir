@@ -1,4 +1,5 @@
-.env
-static/styles.css
-static/sleipnir-client.min.js
 static/vendor/
+static/*.gz
+static/*.bz
+static/*.js
+static/styles.css

@@ -35,7 +35,6 @@ export const Index = ({
         <script defer src="./static/vendor/alpine-focus.min.js"></script>
         <script defer src="./static/vendor/alpine-mask.min.js"></script>
         <script defer src="./static/vendor/alpine-persist.min.js"></script>
-        <script defer src="./static/sleipnir-client.min.js"></script>
         <script defer src="./static/vendor/marked.min.js"></script>
         <script defer src="./static/vendor/highlight.min.js"></script>
         <script defer src={`./static/notemate.js?v=${ASSET_BUSTER}`}></script>

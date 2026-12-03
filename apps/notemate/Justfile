@@ -5,12 +5,20 @@ default:
 export APP_ENV:="development"
 
 [doc('Startet den Notemate Dev-Server mit Live-Reload (Port 3003)')]
-serve:
+serve: watch-client
     deno run -P=app --watch main.ts
 
 [doc('TypeScript Typ-Prüfung für Notemate')]
 check:
-    deno check main.ts
+    deno check main.ts src/client/main.ts
+
+[doc('Bündelt den Notemate TypeScript-Client nach static/notemate.js')]
+build-client:
+    deno task build:client
+
+[doc('Watch-Modus für den Notemate TypeScript-Client')]
+watch-client:
+    deno task watch:client
 
 [doc('Kompiliert Tailwind & DaisyUI CSS')]
 build-css:

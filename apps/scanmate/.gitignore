@@ -1,4 +1,5 @@
 static/vendor/
 static/*.gz
 static/*.bz
+static/*.js
 static/styles.css

@@ -7,6 +7,7 @@
 
 /// <reference path="./global.d.ts" />
 import { randomBytes } from "node:crypto";
+import type { ThemeStore } from "./client/types.ts";
 
 export const proxyRedirect: string = function () {
   const path = globalThis.location.pathname;
@@ -36,6 +37,39 @@ export const themeInit: string = function () {
   } catch (_) {
     // ignore
   }
+}.toString();
+
+export const themeStoreInit: string = function () {
+  document.addEventListener("alpine:init", () => {
+    const alpine = (globalThis as unknown as {
+      Alpine?: { store(name: string, val: unknown): void };
+    }).Alpine;
+    if (!alpine) return;
+    const store: ThemeStore = {
+      mode: "light",
+      init() {
+        const saved = localStorage.getItem("sleipnir_theme");
+        if (saved === "dark" || saved === "corvus-dark") {
+          this.mode = "dark";
+        } else if (saved === "light" || saved === "corvus") {
+          this.mode = "light";
+        } else if (globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches) {
+          this.mode = "dark";
+        }
+        this.apply();
+      },
+      toggle() {
+        this.mode = this.mode === "light" ? "dark" : "light";
+        this.apply();
+      },
+      apply() {
+        const themeName = this.mode === "dark" ? "corvus-dark" : "corvus";
+        document.documentElement.setAttribute("data-theme", themeName);
+        localStorage.setItem("sleipnir_theme", this.mode);
+      },
+    };
+    alpine.store("theme", store);
+  });
 }.toString();
 
 export function parseInteger(input: string | undefined = "0"): number {

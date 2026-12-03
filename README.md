@@ -107,7 +107,7 @@ Alle drei Apps teilen sich `@sleipnir/core`:
 - **`sleipnir.ts` & Middleware:** `Sleipnir`-Router (Hono-Wrapper mit `BASE_PATH`), `hsts.ts`, `cors.ts`, `csp.ts`, `assets.ts` (ETag & Cache-Control).
 - **`search.ts`:** `PersistentSearchIndex` auf Basis von `MiniSearch` mit `.search-index.json`-Persistenz und `mtime`-Delta-Sync beim Start.
 - **`mcp.ts`:** `mountMcp()` stellt pro App einen Streamable-HTTP-MCP-Endpunkt unter `/mcp` sowie eine HTML-Übersichtsseite bereit.
-- **`client/` & `components/`:** Gemeinsamer Client (`sleipnir-client.min.js`) für Theme-Persistenz (`ThemeToggle`) und Toast-Alerts (`Alerts`).
+- **`client/` (`@sleipnir/client`) & `components/`:** Gemeinsame Client-Module und Alpine-Helpers (per `esbuild` mit Tree-Shaking in die App-Bundles kompiliert) für Theme-Persistenz (`ThemeToggle`), Toast-Alerts (`Alerts`), Dialoge und `MateSwitcher`.
 
 ---
 

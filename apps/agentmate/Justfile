@@ -5,12 +5,20 @@ default:
 export APP_ENV:="development"
 
 [doc('Startet den Agentmate Dev-Server mit Live-Reload (Port 3005)')]
-serve:
+serve: watch-client
     deno run -P=app --unstable-cron --watch main.ts
 
 [doc('TypeScript Typ-Prüfung für Agentmate')]
 check:
-    deno check main.ts
+    deno check main.ts src/client/main.ts
+
+[doc('Bündelt den Agentmate TypeScript-Client nach static/client.js')]
+build-client:
+    deno task build:client
+
+[doc('Watch-Modus für den Agentmate TypeScript-Client')]
+watch-client:
+    deno task watch:client
 
 [doc('Kompiliert Tailwind & DaisyUI CSS')]
 build-css:
