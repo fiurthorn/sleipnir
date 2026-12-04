@@ -60,7 +60,12 @@ services:
       - PORT=3004
       - BASE_PATH=
       - DENO_DIR=/deno-dir
-    command: ["run", "-P=app", "--watch", "main.ts"]
+    command:
+      [
+        "sh",
+        "-c",
+        "(command -v pdftoppm >/dev/null 2>&1 || apk add --no-cache poppler-utils) && exec deno run -P=app --watch main.ts",
+      ]
     env_file:
       - path: .env
         required: false
@@ -112,7 +117,6 @@ services:
       - PORT=3006
       - BASE_PATH=
       - DENO_DIR=/deno-dir
-      - PIPER_URL=http://piper:5000
     command:
       [
         "sh",

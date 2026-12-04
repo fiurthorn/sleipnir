@@ -33,7 +33,7 @@ Skaldmate ist eine interaktive Story- & RPG-Engine mit Weltbaum, Spielleiter-Reg
 
 - Steuert Erzählstimme, Tempo (`immer`, `dann_und_wann`, `nur_bei_aenderungen`), Regie-Anweisungen und ob standardmäßig spontane Nebenfiguren (`allowExtras`) auftreten dürfen.
 - **Wichtig:** In Szenen und Chats muss bei `Spielleiter` immer ein echter Spielleiter eingetragen sein (keine Charakter-ID).
-- **Modell-Unabhängigkeit:** Auch unzensierte Modelle ohne natives JSON-Schema (z. B. `gemma-4-uncensored`) werden in der Regie per automatischem Text-JSON-Fallback voll unterstützt (inkl. Nebenfiguren, Ortswechsel, Inventar und Merkzettel).
+- **Modell-Unabhängigkeit:** Auch unzensierte Modelle ohne natives JSON-Schema (z. B. `google/gemma-4-31b-it`) werden in der Regie per automatischem Text-JSON-Fallback voll unterstützt (inkl. Nebenfiguren, Ortswechsel, Inventar und Merkzettel).
 
 ### 📖 Szene (Vorlage) vs. 💬 Chat (Laufende Session)
 
@@ -77,7 +77,7 @@ Die Werkstatt ist dein kontextsensitiver KI-Assistent mit direktem Zugriff auf a
 
 - **Empfohlene Modell-Aufteilung:**
   - **Werkstatt:** Ein Tool-starkes Modell wie **`Grok 4.20 (Tools + Unfiltered)`** (oder `DeepSeek V4 Flash` / `Gemma 4 31B`).
-  - **Live-Spielen:** **`Gemma 4 (uncensored)`** für günstige, unzensierte Rollenspiel-Dialoge.
+  - **Live-Spielen:** **`google-gemma-4-31b-it`** für günstige, unzensierte Rollenspiel-Dialoge.
 - **Praxis-Tipp:** Für Änderungen an einer _Vorlage_ aktualisiert die Werkstatt die Szene; für Änderungen an deinem _gerade geöffneten Chat_ nutzt sie `skaldmate_update_session`.
 
 ---

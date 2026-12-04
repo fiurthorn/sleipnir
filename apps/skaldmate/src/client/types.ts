@@ -26,7 +26,7 @@ export interface ModelGroup {
 }
 
 export interface TtsVoiceConfig {
-  engine: "" | "browser" | "supertonic" | "piper";
+  engine: "" | "browser" | "supertonic";
   voice: string;
   speed: number;
   pitch: number;
@@ -259,15 +259,10 @@ export interface SkaldStore extends SkaldAlpineMagics {
   ttsSupertonicVoices: TtsVoiceItem[];
   ttsSupertonicFemale: string;
   ttsSupertonicMale: string;
-  ttsPiperAvailable: boolean;
-  ttsPiperVoices: TtsVoiceItem[];
-  ttsPiperFemale: string;
-  ttsPiperMale: string;
   pronunciationEntries: PronunciationEntry[];
   pronunciationScope: "global" | "session";
   pronunciationStatus: string;
   pronunciationValidation: Record<string, PronunciationValidationResult>;
-  ttsPrefetch: boolean;
   ttsStopOnHide: boolean;
   ttsPaused: boolean;
   ttsAudioCtx: AudioContext | null;
@@ -276,7 +271,6 @@ export interface SkaldStore extends SkaldAlpineMagics {
   ttsAudioDeviceDirty: boolean;
   ttsBufferCache: Map<string, ArrayBuffer>;
   ttsBufferInflight: Map<string, Promise<ArrayBuffer>>;
-  ttsPrefetchQueueRunning: boolean;
   ttsPlaybackActive: boolean;
   ttsAbortController: AbortController | null;
   availableVoices: BrowserVoiceItem[];
@@ -489,11 +483,9 @@ export interface SkaldStore extends SkaldAlpineMagics {
   isLocalTtsEngine(): boolean;
   isActiveLocalTtsAvailable(): boolean;
   openSettingsModal(): void;
-  setTtsPrefetch(enabled: boolean): void;
   setTtsStopOnHide(enabled: boolean): void;
   refreshSupertonicStatus(): Promise<void>;
   setTtsEngine(engine: string): void;
-  setPiperVoice(gender: "female" | "male", voiceId: string): void;
   loadPronunciationEntries(): Promise<void>;
   addPronunciationEntry(): void;
   removePronunciationEntry(id: string): void;
@@ -537,8 +529,6 @@ export interface SkaldStore extends SkaldAlpineMagics {
     signal?: AbortSignal,
   ): Promise<AudioBuffer>;
   resolveLocalVoiceForEngine(engine: string, msg: SessionMessage | null, gender: string): { voice: string; speedFactor: number };
-  prefetchSampleVoices(): Promise<void>;
-  prefetchSupertonicMessages(messages: SessionMessage[]): Promise<void>;
   normalizeTtsVoiceConfig(raw: unknown): TtsVoiceConfig;
   getVoiceSelectValue(form: VoiceFormTarget): string;
   setVoiceSelectValue(form: VoiceFormTarget, rawValue: string): void;

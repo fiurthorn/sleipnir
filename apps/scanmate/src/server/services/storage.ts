@@ -9,7 +9,7 @@ import type { DocumentMetadata, SaveDocumentPayload } from "./types.ts";
 
 import { PersistentSearchIndex } from "@sleipnir/core/search";
 import { ensureDir } from "@std/fs";
-import { join, normalize, relative, resolve } from "@std/path";
+import { basename, dirname, join, normalize, relative, resolve } from "@std/path";
 import { parse as parseYaml, stringify as stringifyYaml } from "@std/yaml";
 import { PDFDocument } from "pdf-lib";
 import { createPdfFromImages } from "./pdf.ts";
@@ -124,6 +124,129 @@ export async function createFolder(subpath: string): Promise<string> {
   const full = join(DOCUMENTS_DIR, safe);
   await ensureDir(full);
   return safe;
+}
+
+function replaceRelPathPrefix(relPath: string, oldPrefix: string, newPrefix: string): string {
+  const normalized = relPath.replace(/\\/g, "/");
+  if (normalized === oldPrefix) return newPrefix;
+  if (normalized.startsWith(`${oldPrefix}/`)) {
+    return `${newPrefix}${normalized.slice(oldPrefix.length)}`;
+  }
+  return normalized;
+}
+
+async function moveDirContentsMerge(srcDir: string, destDir: string): Promise<void> {
+  await ensureDir(destDir);
+  for await (const entry of Deno.readDir(srcDir)) {
+    const srcPath = join(srcDir, entry.name);
+    const destPath = join(destDir, entry.name);
+    if (entry.isDirectory) {
+      await moveDirContentsMerge(srcPath, destPath);
+      await Deno.remove(srcPath);
+    } else {
+      await Deno.rename(srcPath, destPath);
+    }
+  }
+}
+
+async function updateSidecarsAfterFolderRename(dir: string, oldPrefix: string, newPrefix: string): Promise<number> {
+  let updatedCount = 0;
+  for await (const entry of Deno.readDir(dir)) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory && !entry.name.startsWith(".")) {
+      updatedCount += await updateSidecarsAfterFolderRename(fullPath, oldPrefix, newPrefix);
+      continue;
+    }
+    if (!entry.isFile) continue;
+
+    const isYaml = entry.name.endsWith(".yaml") || entry.name.endsWith(".yml");
+    const isJson = entry.name.endsWith(".json");
+    if (!isYaml && !isJson) continue;
+
+    try {
+      const content = await Deno.readTextFile(fullPath);
+      const parsed = isYaml ? parseYaml(content) : JSON.parse(content);
+      const validated = documentMetadataSchema.safeParse(parsed);
+      if (!validated.success) continue;
+
+      const doc = validated.data;
+      const updatedDoc: DocumentMetadata = {
+        ...doc,
+        targetPath: doc.targetPath ? replaceRelPathPrefix(doc.targetPath, oldPrefix, newPrefix) : newPrefix,
+        fileNamePdf: replaceRelPathPrefix(doc.fileNamePdf, oldPrefix, newPrefix),
+        fileNameYaml: doc.fileNameYaml ? replaceRelPathPrefix(doc.fileNameYaml, oldPrefix, newPrefix) : undefined,
+        fileNameJson: doc.fileNameJson ? replaceRelPathPrefix(doc.fileNameJson, oldPrefix, newPrefix) : undefined,
+      };
+      await Deno.writeTextFile(fullPath, serializeMetadataYaml(documentMetadataSchema.parse(updatedDoc)));
+      updatedCount++;
+    } catch {
+      // defekte Sidecar-Datei überspringen
+    }
+  }
+  return updatedCount;
+}
+
+/**
+ * Benennt einen Archiv-Ordner um (oder führt ihn mit einem bestehenden Zielordner zusammen)
+ * und aktualisiert alle betroffenen Dokument-Sidecars.
+ */
+export async function renameFolder(
+  oldSubpath: string,
+  newSubpath: string,
+): Promise<{ path: string; updatedDocs: number }> {
+  await initStorage();
+  const oldSafe = sanitizeSubpath(oldSubpath);
+  const newSafe = sanitizeSubpath(newSubpath);
+
+  if (!oldSafe || !newSafe) {
+    throw new Error("Ungültiger Ordnerpfad");
+  }
+  if (oldSafe === newSafe) {
+    return { path: newSafe, updatedDocs: 0 };
+  }
+  if (newSafe.startsWith(`${oldSafe}/`)) {
+    throw new Error("Zielordner darf nicht innerhalb des Quellordners liegen");
+  }
+
+  const oldFull = resolveDocPathSafe(oldSafe);
+  const newFull = resolveDocPathSafe(newSafe);
+  if (!oldFull || !newFull) {
+    throw new Error("Ungültiger Ordnerpfad");
+  }
+
+  let oldStat: Deno.FileInfo;
+  try {
+    oldStat = await Deno.stat(oldFull);
+  } catch {
+    throw new Error("Quellordner existiert nicht");
+  }
+  if (!oldStat.isDirectory) {
+    throw new Error("Quellpfad ist kein Ordner");
+  }
+
+  let targetExists = false;
+  try {
+    const destStat = await Deno.stat(newFull);
+    if (!destStat.isDirectory) {
+      throw new Error("Zielpfad existiert bereits und ist kein Ordner");
+    }
+    targetExists = true;
+  } catch (err) {
+    if (!(err instanceof Deno.errors.NotFound)) {
+      throw err;
+    }
+  }
+
+  if (targetExists) {
+    await moveDirContentsMerge(oldFull, newFull);
+    await Deno.remove(oldFull);
+  } else {
+    await ensureDir(dirname(newFull));
+    await Deno.rename(oldFull, newFull);
+  }
+
+  const updatedDocs = await updateSidecarsAfterFolderRename(newFull, oldSafe, newSafe);
+  return { path: newSafe, updatedDocs };
 }
 
 function getSidecarRelPath(doc: DocumentMetadata): string {
@@ -269,6 +392,20 @@ function resolveDocPathSafe(relPath: string): string | null {
   return full;
 }
 
+async function moveFileIfExists(oldRelPath: string, newRelPath: string): Promise<void> {
+  if (oldRelPath === newRelPath) return;
+  const oldFull = resolveDocPathSafe(oldRelPath);
+  const newFull = resolveDocPathSafe(newRelPath);
+  if (!oldFull || !newFull) return;
+  try {
+    await Deno.stat(oldFull);
+  } catch {
+    return;
+  }
+  await ensureDir(dirname(newFull));
+  await Deno.rename(oldFull, newFull);
+}
+
 export async function updateDocumentMetadata(
   id: string,
   updatedData: Partial<DocumentMetadata>,
@@ -276,25 +413,69 @@ export async function updateDocumentMetadata(
   const existing = await getDocumentById(id);
   if (!existing) return null;
 
-  const yamlRelPath = existing.fileNameYaml ||
+  const oldYamlRelPath = existing.fileNameYaml ||
     (existing.fileNameJson ? existing.fileNameJson.replace(/\.json$/i, ".yaml") : getSidecarRelPath(existing));
 
-  const yamlFullPath = resolveDocPathSafe(yamlRelPath);
-  if (!yamlFullPath) {
+  const currentTargetPath = sanitizeSubpath(existing.targetPath ?? "");
+  const hasTargetChange = updatedData.targetPath !== undefined &&
+    sanitizeSubpath(updatedData.targetPath) !== currentTargetPath;
+  const nextTargetPath = hasTargetChange ? sanitizeSubpath(updatedData.targetPath) : existing.targetPath;
+
+  let nextPdfRelPath = existing.fileNamePdf;
+  let nextYamlRelPath = oldYamlRelPath;
+
+  if (hasTargetChange) {
+    const cleanTarget = nextTargetPath ?? "";
+    const pdfName = basename(existing.fileNamePdf);
+    const yamlName = basename(oldYamlRelPath);
+    nextPdfRelPath = cleanTarget ? `${cleanTarget}/${pdfName}` : pdfName;
+    nextYamlRelPath = cleanTarget ? `${cleanTarget}/${yamlName}` : yamlName;
+
+    const oldPdfFull = resolveDocPathSafe(existing.fileNamePdf);
+    const nextPdfFull = resolveDocPathSafe(nextPdfRelPath);
+    if (!oldPdfFull || !nextPdfFull) {
+      throw new Error("Ungültiger Zielpfad");
+    }
+    await ensureDir(dirname(nextPdfFull));
+    await Deno.rename(oldPdfFull, nextPdfFull);
+
+    for (const ext of [".preview.jpg", ".preview.png"]) {
+      await moveFileIfExists(
+        existing.fileNamePdf.replace(/\.pdf$/i, ext),
+        nextPdfRelPath.replace(/\.pdf$/i, ext),
+      );
+    }
+  }
+
+  const nextYamlFullPath = resolveDocPathSafe(nextYamlRelPath);
+  if (!nextYamlFullPath) {
     throw new Error("Ungültiger Sidecar-Dateipfad");
   }
 
   const merged: DocumentMetadata = {
     ...existing,
     ...updatedData,
-    fileNameYaml: yamlRelPath,
+    targetPath: nextTargetPath,
+    fileNamePdf: nextPdfRelPath,
+    fileNameYaml: nextYamlRelPath,
     fileNameJson: undefined,
   };
   const validated = documentMetadataSchema.parse(merged);
 
-  await Deno.writeTextFile(yamlFullPath, serializeMetadataYaml(validated));
+  await Deno.writeTextFile(nextYamlFullPath, serializeMetadataYaml(validated));
 
-  if (existing.fileNameJson && existing.fileNameJson !== yamlRelPath) {
+  if (hasTargetChange && oldYamlRelPath !== nextYamlRelPath) {
+    const oldYamlFull = resolveDocPathSafe(oldYamlRelPath);
+    if (oldYamlFull) {
+      try {
+        await Deno.remove(oldYamlFull);
+      } catch {
+        // ignoriere falls altes YAML nicht mehr existiert
+      }
+    }
+  }
+
+  if (existing.fileNameJson && existing.fileNameJson !== nextYamlRelPath) {
     const oldJsonFull = resolveDocPathSafe(existing.fileNameJson);
     if (oldJsonFull) {
       try {
@@ -359,6 +540,23 @@ async function saveFirstPagePreview(
   await Deno.writeFile(join(targetDir, `${baseName}${ext}`), raw);
 }
 
+async function generatePdfPreviewJpeg(pdfFullPath: string, previewPrefix: string): Promise<Uint8Array | null> {
+  try {
+    const cmd = new Deno.Command("pdftoppm", {
+      args: ["-jpeg", "-f", "1", "-l", "1", "-scale-to", "1200", "-singlefile", pdfFullPath, previewPrefix],
+      stdout: "null",
+      stderr: "piped",
+    });
+    const output = await cmd.output();
+    if (!output.success) {
+      return null;
+    }
+    return await Deno.readFile(`${previewPrefix}.jpg`);
+  } catch {
+    return null;
+  }
+}
+
 export async function getDocumentPreviewBytes(
   relPdfPath: string,
 ): Promise<{ data: Uint8Array; contentType: string } | null> {
@@ -380,6 +578,15 @@ export async function getDocumentPreviewBytes(
       return { data, contentType };
     } catch {
       // next candidate
+    }
+  }
+
+  if (normalized.toLowerCase().endsWith(".pdf")) {
+    const pdfFullPath = join(DOCUMENTS_DIR, normalized);
+    const previewPrefix = join(DOCUMENTS_DIR, `${base}.preview`);
+    const generated = await generatePdfPreviewJpeg(pdfFullPath, previewPrefix);
+    if (generated) {
+      return { data: generated, contentType: "image/jpeg" };
     }
   }
 
@@ -556,6 +763,26 @@ export async function deletePendingScan(id: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Löscht alle offenen Roh-Scans aus der Agent-Inbox (ohne Scan-Sessions anzufassen).
+ */
+export async function clearPendingScans(): Promise<number> {
+  await ensureDir(PENDING_DIR);
+  let deleted = 0;
+
+  for await (const entry of Deno.readDir(PENDING_DIR)) {
+    if (!entry.isFile || !entry.name.endsWith(".json") || entry.name.startsWith("session_")) continue;
+    try {
+      await Deno.remove(join(PENDING_DIR, entry.name));
+      deleted++;
+    } catch {
+      // bereits gelöscht oder nicht zugreifbar
+    }
+  }
+
+  return deleted;
 }
 
 /**

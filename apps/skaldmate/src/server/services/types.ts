@@ -10,7 +10,10 @@ import { z } from "zod";
 export const voiceGenderSchema = z.enum(["", "female", "male"]).default("");
 
 export const ttsVoiceConfigSchema = z.object({
-  engine: z.enum(["", "browser", "supertonic", "piper"]).default(""),
+  engine: z.preprocess(
+    (v) => (v === "piper" ? "" : v),
+    z.enum(["", "browser", "supertonic"]).default(""),
+  ),
   voice: z.string().default(""),
   speed: z.coerce.number().min(0.5).max(2.0).default(1.0),
   pitch: z.coerce.number().min(0.5).max(2.0).default(1.0),

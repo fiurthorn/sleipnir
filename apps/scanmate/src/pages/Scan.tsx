@@ -197,6 +197,17 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
                     </span>
                   </div>
 
+                  <template x-if="item.type === 'directory'">
+                    <button
+                      type="button"
+                      {...{ "x-on:click.stop": "renameFolderPrompt(item.path)" }}
+                      class="opacity-0 group-hover:opacity-100 btn btn-ghost btn-xs px-1 h-5 min-h-0 shrink-0"
+                      title="Ordner umbenennen / verschieben"
+                    >
+                      ✎
+                    </button>
+                  </template>
+
                   <template x-if="item.type === 'doc' && item.doc.totalAmount">
                     <span
                       class="text-[10px] font-mono opacity-75 shrink-0 ml-1"
@@ -351,6 +362,14 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
                       title="Metadaten bearbeiten"
                     >
                       <span>✎ Bearbeiten</span>
+                    </button>
+                    <button
+                      type="button"
+                      x-on:click="moveDocumentPrompt(activeDoc)"
+                      class="btn btn-outline btn-xs sm:btn-sm gap-1"
+                      title="Dokument in anderen Ordner verschieben"
+                    >
+                      <span>📁 Verschieben</span>
                     </button>
                     <button
                       type="button"
@@ -698,17 +717,29 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
 
                   {/* Offene Queue */}
                   <div class="bg-base-200 border border-base-content/10 rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
-                    <div class="flex items-center justify-between border-b border-base-content/10 pb-2">
+                    <div class="flex items-center justify-between border-b border-base-content/10 pb-2 gap-2">
                       <span class="text-xs font-bold uppercase tracking-wider opacity-70">
                         Offene Agent-Queue (<span x-text="pendingScans.length"></span>)
                       </span>
-                      <button
-                        type="button"
-                        x-on:click="loadPendingScans()"
-                        class="btn btn-ghost btn-xs font-mono"
-                      >
-                        ↻
-                      </button>
+                      <div class="flex items-center gap-1">
+                        <button
+                          type="button"
+                          x-show="pendingScans.length > 0"
+                          x-bind:disabled="isClearingQueue"
+                          x-on:click="clearAllPendingScans()"
+                          class="btn btn-ghost btn-xs text-error"
+                          title="Gesamte Queue leeren"
+                        >
+                          <span x-text="isClearingQueue ? 'Löscht…' : 'Alles löschen'"></span>
+                        </button>
+                        <button
+                          type="button"
+                          x-on:click="loadPendingScans()"
+                          class="btn btn-ghost btn-xs font-mono"
+                        >
+                          ↻
+                        </button>
+                      </div>
                     </div>
 
                     <template x-if="pendingScans.length === 0">
@@ -785,6 +816,24 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
                   <span class="label-text text-xs font-bold">Titel *</span>
                 </div>
                 <input type="text" x-model="editForm.title" required class="input input-bordered input-sm w-full" />
+              </label>
+
+              <label class="form-control w-full">
+                <div class="label py-1">
+                  <span class="label-text text-xs font-bold">Ablage-Ordner</span>
+                </div>
+                <input
+                  type="text"
+                  x-model="editForm.targetPath"
+                  list="edit-folder-options"
+                  placeholder="z. B. Finanzen/intex_Informations-Systeme_GmbH/2018"
+                  class="input input-bordered input-sm w-full font-mono"
+                />
+                <datalist id="edit-folder-options">
+                  <template x-for="folder in $store.scanmate.folders" {...{ ":key": "folder" }}>
+                    <option x-bind:value="folder"></option>
+                  </template>
+                </datalist>
               </label>
 
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

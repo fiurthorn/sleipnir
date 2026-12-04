@@ -69,12 +69,6 @@ Deno.test("pronunciation - single-pass in-place replace handles hyphens, phrases
 
   const source = "Skald und Jean-Luc reisen nach New York. [Skald flüstert] {{sl: Jean-Luc}} [[ ˈskalt ]]";
 
-  const piperOut = applyPronunciationLexicon(source, entries, "piper");
-  assertEquals(
-    piperOut,
-    "[[ ˈskalt ]] und [[ ʒɑ̃ˈlyk ]] reisen nach [[ njuː ˈjɔːk ]]. [Skald flüstert] {{sl: Jean-Luc}} [[ ˈskalt ]]",
-  );
-
   const supertonicOut = applyPronunciationLexicon(source, entries, "supertonic");
   assertEquals(
     supertonicOut,

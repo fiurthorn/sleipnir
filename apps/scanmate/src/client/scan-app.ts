@@ -36,6 +36,7 @@ interface ScanEditForm {
   tagsText: string;
   summary: string;
   ocrText: string;
+  targetPath: string;
 }
 
 interface ScanAppStore {
@@ -56,6 +57,7 @@ interface ScanAppStore {
   metadata: ScanAppMetadata;
   queueLabel: string;
   pendingScans: PendingScanItem[];
+  isClearingQueue: boolean;
   editModalOpen: boolean;
   editSaving: boolean;
   editForm: ScanEditForm;
@@ -72,6 +74,7 @@ interface ScanAppStore {
   loadModels(): Promise<void>;
   loadDocuments(): Promise<void>;
   filteredDocuments(): ScanDocument[];
+  matchesSearchAndReview(doc: ScanDocument): boolean;
   readonly unreviewedCount: number;
   toggleUnreviewedFilter(): void;
   markDocumentReviewed(doc: ScanDocument): Promise<void>;
@@ -106,6 +109,9 @@ interface ScanAppStore {
   loadPendingScans(): Promise<void>;
   queueCurrentScan(): Promise<void>;
   deletePendingScanItem(id: string): Promise<void>;
+  clearAllPendingScans(): Promise<void>;
+  renameFolderPrompt(oldPath: string): Promise<void>;
+  moveDocumentPrompt(doc: ScanDocument): Promise<void>;
   openEditModal(doc: ScanDocument): void;
   closeEditModal(): void;
   getEditTagsList(): string[];
@@ -218,6 +224,7 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
       },
       queueLabel: "",
       pendingScans: [],
+      isClearingQueue: false,
       editModalOpen: false,
       editSaving: false,
       editForm: {
@@ -232,6 +239,7 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
         tagsText: "",
         summary: "",
         ocrText: "",
+        targetPath: "",
       },
 
       async init() {
@@ -316,11 +324,7 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
 
       filteredDocuments(): ScanDocument[] {
         const gmStore = Alpine.store("scanmate");
-        let list = gmStore.documents;
-
-        if (this.onlyUnreviewed) {
-          list = list.filter((d) => d.reviewed === false);
-        }
+        let list = gmStore.documents.filter((d) => this.matchesSearchAndReview(d));
 
         if (this.selectedTag) {
           const target = this.selectedTag.toLowerCase();
@@ -331,22 +335,27 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
           );
         }
 
+        return list;
+      },
+
+      matchesSearchAndReview(d: ScanDocument): boolean {
+        const gmStore = Alpine.store("scanmate");
+        if (this.onlyUnreviewed && d.reviewed !== false) return false;
+
         if (gmStore.searchQuery && gmStore.searchQuery.trim().length > 0) {
           const q = gmStore.searchQuery.toLowerCase().trim();
-          list = list.filter((d) =>
-            Boolean(
-              (d.title && d.title.toLowerCase().includes(q)) ||
-                (d.sender && d.sender.toLowerCase().includes(q)) ||
-                (d.category && d.category.toLowerCase().includes(q)) ||
-                (d.targetPath && d.targetPath.toLowerCase().includes(q)) ||
-                (d.summary && d.summary.toLowerCase().includes(q)) ||
-                (d.ocrText && d.ocrText.toLowerCase().includes(q)) ||
-                (d.tags && d.tags.some((t) => t.toLowerCase().includes(q))),
-            )
+          return Boolean(
+            (d.title && d.title.toLowerCase().includes(q)) ||
+              (d.sender && d.sender.toLowerCase().includes(q)) ||
+              (d.category && d.category.toLowerCase().includes(q)) ||
+              (d.targetPath && d.targetPath.toLowerCase().includes(q)) ||
+              (d.summary && d.summary.toLowerCase().includes(q)) ||
+              (d.ocrText && d.ocrText.toLowerCase().includes(q)) ||
+              (d.tags && d.tags.some((t) => t.toLowerCase().includes(q))),
           );
         }
 
-        return list;
+        return true;
       },
 
       get unreviewedCount(): number {
@@ -385,7 +394,7 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
       get availableTags(): { tag: string; count: number }[] {
         const gmStore = Alpine.store("scanmate");
         const counts = new Map<string, { tag: string; count: number }>();
-        for (const doc of gmStore.documents || []) {
+        for (const doc of (gmStore.documents || []).filter((d) => this.matchesSearchAndReview(d))) {
           for (const raw of doc.tags || []) {
             const tag = String(raw).trim();
             if (!tag) continue;
@@ -808,6 +817,20 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
 
       async deletePendingScanItem(id: string) {
         if (!id) return;
+        const item = this.pendingScans.find((entry) => entry.id === id);
+        const label = item?.label || id;
+
+        if (!confirm(`Eintrag "${label}" wirklich aus der Queue löschen?`)) {
+          return;
+        }
+        if (
+          !confirm(
+            `Zweite Bestätigung: "${label}" wird unwiderruflich aus der Queue entfernt. Fortfahren?`,
+          )
+        ) {
+          return;
+        }
+
         try {
           const res = await fetch(`./api/pending/${encodeURIComponent(id)}`, { method: "DELETE" });
           if (res.ok) {
@@ -815,6 +838,65 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
           }
         } catch (err) {
           console.error("Fehler beim Löschen aus Queue:", err);
+        }
+      },
+
+      async clearAllPendingScans() {
+        const count = this.pendingScans.length;
+        if (count === 0 || this.isClearingQueue) return;
+
+        if (!confirm(`Wirklich alle ${count} Einträge aus der Agent-Queue löschen?`)) {
+          return;
+        }
+        if (
+          !confirm(
+            `Zweite Bestätigung: Alle ${count} offenen Scans/PDFs werden unwiderruflich aus der Queue entfernt. Fortfahren?`,
+          )
+        ) {
+          return;
+        }
+
+        this.isClearingQueue = true;
+        try {
+          const res = await fetch("./api/pending", { method: "DELETE" });
+          if (res.ok) {
+            await this.loadPendingScans();
+          } else {
+            alert("Fehler beim Leeren der Queue.");
+          }
+        } catch (err) {
+          console.error("Fehler beim Leeren der Queue:", err);
+          alert(`Verbindungsfehler: ${err instanceof Error ? err.message : "Unbekannt"}`);
+        } finally {
+          this.isClearingQueue = false;
+        }
+      },
+
+      async renameFolderPrompt(oldPath: string) {
+        if (!oldPath) return;
+        const input = prompt("Ordner umbenennen / verschieben nach:", oldPath);
+        if (input === null) return;
+        const newPath = input.trim().replace(/^\/+|\/+$/g, "");
+        if (!newPath || newPath === oldPath) return;
+
+        try {
+          const res = await fetch("./api/folders/rename", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ oldPath, newPath }),
+          });
+          const data = (await res.json()) as { ok?: boolean; error?: string; path?: string };
+          if (!res.ok || !data.ok) {
+            alert(`Fehler: ${data.error || "Ordner konnte nicht umbenannt werden"}`);
+            return;
+          }
+          await this.loadFolders();
+          await this.loadDocuments();
+          if (data.path) {
+            this.expandPathParents(data.path);
+          }
+        } catch (err) {
+          alert(`Verbindungsfehler: ${err instanceof Error ? err.message : "Unbekannt"}`);
         }
       },
 
@@ -832,6 +914,7 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
           tagsText: Array.isArray(doc.tags) ? doc.tags.join(", ") : "",
           summary: doc.summary ?? "",
           ocrText: doc.ocrText ?? "",
+          targetPath: doc.targetPath ?? "",
         };
         this.editModalOpen = true;
       },
@@ -896,6 +979,7 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
           tags,
           summary: this.editForm.summary.trim() || undefined,
           ocrText: this.editForm.ocrText.trim() || undefined,
+          targetPath: this.editForm.targetPath.trim(),
         };
 
         this.editSaving = true;
@@ -916,11 +1000,44 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
           if (gmStore.activeDoc?.id === updatedDoc.id) {
             gmStore.activeDoc = updatedDoc;
           }
+          await this.loadFolders();
+          this.expandPathParents(updatedDoc.targetPath);
           this.editModalOpen = false;
         } catch (err) {
           alert(`Verbindungsfehler: ${err instanceof Error ? err.message : "Unbekannt"}`);
         } finally {
           this.editSaving = false;
+        }
+      },
+
+      async moveDocumentPrompt(doc: ScanDocument) {
+        if (!doc?.id) return;
+        const input = prompt("Dokument verschieben nach (Ordnerpfad):", doc.targetPath ?? "");
+        if (input === null) return;
+        const targetPath = input.trim().replace(/^\/+|\/+$/g, "");
+        if (targetPath === (doc.targetPath ?? "")) return;
+
+        try {
+          const res = await fetch(`./api/documents/${encodeURIComponent(doc.id)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ targetPath }),
+          });
+          const data = (await res.json()) as { ok?: boolean; error?: string; document?: ScanDocument };
+          if (!res.ok || !data.ok || !data.document) {
+            alert(`Fehler: ${data.error || "Dokument konnte nicht verschoben werden"}`);
+            return;
+          }
+          const updatedDoc = data.document;
+          const gmStore = Alpine.store("scanmate");
+          gmStore.documents = gmStore.documents.map((d) => (d.id === updatedDoc.id ? updatedDoc : d));
+          if (gmStore.activeDoc?.id === updatedDoc.id) {
+            gmStore.activeDoc = updatedDoc;
+          }
+          await this.loadFolders();
+          this.expandPathParents(updatedDoc.targetPath);
+        } catch (err) {
+          alert(`Verbindungsfehler: ${err instanceof Error ? err.message : "Unbekannt"}`);
         }
       },
 

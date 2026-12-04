@@ -107,14 +107,9 @@ function escapeRegExp(str: string): string {
 
 function renderEntryForEngine(
   entry: PronunciationEntry,
-  engine: TtsEngineId,
+  _engine: TtsEngineId,
   fallbackWord: string,
 ): string {
-  if (engine === "piper") {
-    const cleanIpa = entry.ipa.replace(/^\[+|\]+$/g, "").trim();
-    if (cleanIpa) return `[[ ${cleanIpa} ]]`;
-    return entry.respelling.trim() || fallbackWord;
-  }
   return entry.respelling.trim() || fallbackWord;
 }
 

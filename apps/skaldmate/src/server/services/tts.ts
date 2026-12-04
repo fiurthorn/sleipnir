@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-export type TtsEngineId = "supertonic" | "piper";
+export type TtsEngineId = "supertonic";
 
 export interface TtsVoiceInfo {
   id: string;
@@ -31,6 +31,7 @@ export interface TtsProviderStatus {
   id: TtsEngineId;
   label: string;
   url: string;
+  enabled?: boolean;
   available: boolean;
   voices: TtsVoiceInfo[];
 }
@@ -58,21 +59,12 @@ export const DEFAULT_SUPERTONIC_VOICES: TtsVoiceInfo[] = [
   { id: "M5", name: "M5 (Männlich 5)", gender: "male", language: "de" },
 ];
 
-export const DEFAULT_PIPER_VOICES: TtsVoiceInfo[] = [
-  {
-    id: "de_DE-thorsten-medium",
-    name: "Thorsten (Deutsch, Medium)",
-    gender: "male",
-    language: "de_DE",
-  },
-];
-
 export type TtsQueuePriority = "high" | "low";
 
 /**
- * Global sequential priority queue shared across all local TTS engines
- * so Piper and Supertonic never synthesize concurrently under full CPU load,
- * while interactive playback ("high") always preempts background prefetch/export ("low").
+ * Global sequential priority queue for local TTS synthesis so requests never
+ * run concurrently under full CPU load, while interactive playback ("high")
+ * always preempts background export ("low").
  */
 interface QueuedTtsJob<T> {
   priority: TtsQueuePriority;
@@ -280,215 +272,18 @@ class SupertonicProvider implements TtsProvider {
   }
 }
 
-interface PiperVoiceMetadata {
-  language?: { code?: string; name_native?: string };
-  audio?: { quality?: string; sample_rate?: number };
-  num_speakers?: number;
-  speaker_id_map?: Record<string, number>;
-  phoneme_id_map?: Record<string, number[]>;
-}
-
-function inferPiperGender(voiceId: string): "female" | "male" | "neutral" {
-  const lower = voiceId.toLowerCase();
-  if (
-    /(kerstin|ramona|eva|lila|dii|lessac|amy|jenny|cori|alba|fem)/.test(lower)
-  ) {
-    return "female";
-  }
-  if (
-    /(thorsten|karlsson|pavoque|jarvis|kantodel|ryan|alan|joe|male)/.test(lower)
-  ) {
-    return "male";
-  }
-  return "neutral";
-}
-
-function formatPiperVoiceName(
-  voiceId: string,
-  meta?: PiperVoiceMetadata,
-): string {
-  const parts = voiceId.split("-");
-  const speakerRaw = parts[1] || voiceId;
-  const speaker = speakerRaw.charAt(0).toUpperCase() + speakerRaw.slice(1);
-  const quality = meta?.audio?.quality || parts[2] || "";
-  const lang = meta?.language?.code || parts[0] || "";
-  const details = [lang, quality].filter(Boolean).join(", ");
-  return details ? `${speaker} (${details})` : speaker;
-}
-
-class PiperProvider implements TtsProvider {
-  readonly id: TtsEngineId = "piper";
-  readonly label = "Piper (Lokal, IPA)";
-  private cachedUrl = "";
-  private phonemeMapCache = new Map<string, Set<string>>();
-
-  async checkHealth(
-    forceProbe = false,
-  ): Promise<{ url: string; available: boolean }> {
-    const res = await probeCandidateUrls(
-      "PIPER_URL",
-      [
-        "http://127.0.0.1:5000",
-        "http://host.containers.internal:5000",
-        "http://host.docker.internal:5000",
-        "http://piper:5000",
-      ],
-      "/info",
-      this.cachedUrl,
-      forceProbe,
-    );
-    if (res.available) this.cachedUrl = res.url;
-    return res;
-  }
-
-  private async fetchVoicesMetadata(
-    baseUrl: string,
-  ): Promise<Record<string, PiperVoiceMetadata>> {
-    const res = await fetch(`${baseUrl}/voices`, {
-      signal: AbortSignal.timeout(2500),
-    });
-    if (!res.ok) return {};
-    const parsed = (await res.json().catch(() => ({}))) as Record<
-      string,
-      PiperVoiceMetadata
-    >;
-    for (const [voiceId, meta] of Object.entries(parsed)) {
-      if (meta?.phoneme_id_map && typeof meta.phoneme_id_map === "object") {
-        this.phonemeMapCache.set(
-          voiceId,
-          new Set(Object.keys(meta.phoneme_id_map)),
-        );
-      }
-    }
-    return parsed;
-  }
-
-  async listVoices(forceProbe = false): Promise<TtsVoiceInfo[]> {
-    const { url: baseUrl, available } = await this.checkHealth(forceProbe);
-    if (!available) return DEFAULT_PIPER_VOICES;
-
-    try {
-      const metaMap = await this.fetchVoicesMetadata(baseUrl);
-      const entries = Object.entries(metaMap);
-      if (entries.length === 0) return DEFAULT_PIPER_VOICES;
-
-      const voices: TtsVoiceInfo[] = [];
-      for (const [id, meta] of entries) {
-        const speakerEntries = meta?.speaker_id_map ? Object.entries(meta.speaker_id_map) : [];
-        if ((meta?.num_speakers ?? 1) > 1 && speakerEntries.length > 0) {
-          const baseName = formatPiperVoiceName(id, meta);
-          const limited = speakerEntries.slice(0, 12);
-          for (const [speakerLabel, speakerId] of limited) {
-            voices.push({
-              id: `${id}#${speakerId}`,
-              name: `${baseName} – ${speakerLabel}`,
-              gender: inferPiperGender(id),
-              language: meta?.language?.code,
-            });
-          }
-          continue;
-        }
-        voices.push({
-          id,
-          name: formatPiperVoiceName(id, meta),
-          gender: inferPiperGender(id),
-          language: meta?.language?.code,
-        });
-      }
-      return voices;
-    } catch {
-      return DEFAULT_PIPER_VOICES;
-    }
-  }
-
-  async getPhonemeInventory(voiceId?: string): Promise<Set<string> | null> {
-    const rawTarget = voiceId?.trim() || "de_DE-thorsten-medium";
-    const target = rawTarget.split("#")[0];
-    const cached = this.phonemeMapCache.get(target);
-    if (cached) return cached;
-
-    const { url: baseUrl, available } = await this.checkHealth(false);
-    if (!available) return null;
-    await this.fetchVoicesMetadata(baseUrl).catch(() => ({}));
-    return (
-      this.phonemeMapCache.get(target) ??
-        this.phonemeMapCache.values().next().value ??
-        null
-    );
-  }
-
-  async synthesize(req: TtsSynthesisRequest): Promise<TtsSynthesisResult> {
-    const { url: baseUrl, available } = await this.checkHealth(false);
-    if (!available && !Deno.env.get("PIPER_URL")?.trim()) {
-      throw new Error("Piper TTS ist lokal nicht erreichbar (Port 5000).");
-    }
-
-    const safeSpeed = Number.isFinite(req.speed) && req.speed > 0 ? req.speed : 1.0;
-    const lengthScale = Math.min(
-      2.0,
-      Math.max(0.5, Number((1.0 / safeSpeed).toFixed(3))),
-    );
-    const payload: Record<string, unknown> = {
-      text: req.text,
-      length_scale: lengthScale,
-    };
-    if (req.voice?.trim()) {
-      const [modelId, rawSpeakerId] = req.voice.trim().split("#");
-      payload.voice = modelId;
-      if (rawSpeakerId !== undefined && /^\d+$/.test(rawSpeakerId)) {
-        payload.speaker_id = Number(rawSpeakerId);
-      }
-    }
-
-    return await runInTtsQueue(
-      async () => {
-        const timeoutSignal = AbortSignal.timeout(30000);
-        const signal = req.signal ? AbortSignal.any([timeoutSignal, req.signal]) : timeoutSignal;
-        const res = await fetch(`${baseUrl}/synthesize`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          signal,
-        });
-
-        if (!res.ok) {
-          const errText = await res.text().catch(() => "");
-          throw new Error(
-            `Piper-Fehler (${res.status}): ${errText.slice(0, 200)}`,
-          );
-        }
-
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        return {
-          bytes,
-          contentType: "audio/wav",
-        };
-      },
-      req.priority ?? "high",
-      req.signal,
-    );
-  }
-}
-
 const supertonicProvider = new SupertonicProvider();
-const piperProvider = new PiperProvider();
 
-export function getTtsProvider(engine: TtsEngineId): TtsProvider {
-  return engine === "piper" ? piperProvider : supertonicProvider;
-}
-
-export function getPiperProvider(): PiperProvider {
-  return piperProvider;
+export function getTtsProvider(_engine?: TtsEngineId): TtsProvider {
+  return supertonicProvider;
 }
 
 export async function getAllTtsStatuses(
   forceProbe = false,
 ): Promise<Record<TtsEngineId, TtsProviderStatus>> {
-  const [stHealth, stVoices, piHealth, piVoices] = await Promise.all([
+  const [stHealth, stVoices] = await Promise.all([
     supertonicProvider.checkHealth(forceProbe),
     supertonicProvider.listVoices(),
-    piperProvider.checkHealth(forceProbe),
-    piperProvider.listVoices(forceProbe),
   ]);
 
   return {
@@ -498,13 +293,6 @@ export async function getAllTtsStatuses(
       url: stHealth.url,
       available: stHealth.available,
       voices: stVoices,
-    },
-    piper: {
-      id: "piper",
-      label: piperProvider.label,
-      url: piHealth.url,
-      available: piHealth.available,
-      voices: piVoices,
     },
   };
 }

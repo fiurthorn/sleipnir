@@ -228,7 +228,17 @@ export async function importGmailLabelToScanmate(options: {
 
   let triageReport: TriageRunReport | undefined;
   if (options.runTriage !== false && enqueuedAttachments > 0) {
-    triageReport = await runTriageJob("manual", options.modelId);
+    try {
+      triageReport = await runTriageJob("manual", options.modelId);
+    } catch (err) {
+      triageReport = {
+        ranAt: new Date().toISOString(),
+        source: "manual",
+        count: 0,
+        items: [],
+        error: err instanceof Error ? err.message : "Triage konnte nicht gestartet werden",
+      };
+    }
   }
 
   return {

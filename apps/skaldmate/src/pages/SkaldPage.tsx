@@ -27,15 +27,6 @@ const VoiceConfigFields = ({ form }: { form: string }) => (
             x-on:change={`setVoiceSelectValue(${form}, $event.target.value)`}
           >
             <option value="">Standard (Browser / Global)</option>
-            <optgroup label="Piper (Lokal, IPA)" x-show="ttsPiperVoices.length > 0">
-              <template x-for="v in ttsPiperVoices" x-bind:key="'vc-pi-' + v.id">
-                <option
-                  x-bind:value="'piper:' + v.id"
-                  x-bind:selected={`getVoiceSelectValue(${form}) === 'piper:' + v.id`}
-                  x-text="v.name"
-                />
-              </template>
-            </optgroup>
             <optgroup label="Supertonic (Lokal)" x-show="ttsSupertonicVoices.length > 0">
               <template x-for="v in ttsSupertonicVoices" x-bind:key="'vc-st-' + v.id">
                 <option
@@ -2734,16 +2725,9 @@ export const SkaldPage = () => {
                       x-text="ttsSupertonicAvailable ? '✓ Supertonic lokal aktiv' : '○ Supertonic offline'"
                       style="display: none;"
                     />
-                    <span
-                      x-show="ttsEngine === 'piper'"
-                      class="badge badge-xs"
-                      x-bind:class="ttsPiperAvailable ? 'badge-success' : 'badge-warning'"
-                      x-text="ttsPiperAvailable ? '✓ Piper lokal aktiv' : '○ Piper offline'"
-                      style="display: none;"
-                    />
                   </div>
                 </div>
-                <div class="grid grid-cols-3 gap-1.5">
+                <div class="grid grid-cols-2 gap-1.5">
                   <button
                     type="button"
                     class="btn btn-xs"
@@ -2759,14 +2743,6 @@ export const SkaldPage = () => {
                     x-on:click="setTtsEngine('supertonic')"
                   >
                     Supertonic
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-xs"
-                    x-bind:class="ttsEngine === 'piper' ? 'btn-primary' : 'btn-outline'"
-                    x-on:click="setTtsEngine('piper')"
-                  >
-                    Piper (IPA)
                   </button>
                 </div>
                 <div class="flex flex-col gap-1">
@@ -2796,17 +2772,6 @@ export const SkaldPage = () => {
                     >
                       <template x-for="v in ttsSupertonicVoices" x-bind:key="'st-f-' + v.id">
                         <option x-bind:value="v.id" x-bind:selected="v.id === ttsSupertonicFemale" x-text="v.name" />
-                      </template>
-                    </select>
-                    <select
-                      x-show="ttsEngine === 'piper'"
-                      class="select select-xs select-bordered flex-1 min-w-0"
-                      x-bind:value="ttsPiperFemale"
-                      x-on:change="setPiperVoice('female', $event.target.value)"
-                      style="display: none;"
-                    >
-                      <template x-for="v in ttsPiperVoices" x-bind:key="'pi-f-' + v.id">
-                        <option x-bind:value="v.id" x-bind:selected="v.id === ttsPiperFemale" x-text="v.name" />
                       </template>
                     </select>
                     <button type="button" class="btn btn-xs btn-outline shrink-0" x-on:click="previewTtsVoice('female')">
@@ -2843,17 +2808,6 @@ export const SkaldPage = () => {
                         <option x-bind:value="v.id" x-bind:selected="v.id === ttsSupertonicMale" x-text="v.name" />
                       </template>
                     </select>
-                    <select
-                      x-show="ttsEngine === 'piper'"
-                      class="select select-xs select-bordered flex-1 min-w-0"
-                      x-bind:value="ttsPiperMale"
-                      x-on:change="setPiperVoice('male', $event.target.value)"
-                      style="display: none;"
-                    >
-                      <template x-for="v in ttsPiperVoices" x-bind:key="'pi-m-' + v.id">
-                        <option x-bind:value="v.id" x-bind:selected="v.id === ttsPiperMale" x-text="v.name" />
-                      </template>
-                    </select>
                     <button type="button" class="btn btn-xs btn-outline shrink-0" x-on:click="previewTtsVoice('male')">
                       🔊 Hörprobe
                     </button>
@@ -2872,19 +2826,6 @@ export const SkaldPage = () => {
                   />
                   <span class="text-[11px] font-mono w-10 text-right" x-text="Number(ttsRate || 1).toFixed(2) + 'x'" />
                 </div>
-                <label
-                  x-show="ttsEngine === 'supertonic' || ttsEngine === 'piper'"
-                  class="flex items-center gap-2 pt-1 cursor-pointer"
-                  style="display: none;"
-                >
-                  <input
-                    type="checkbox"
-                    class="checkbox checkbox-xs checkbox-primary"
-                    x-bind:checked="ttsPrefetch"
-                    x-on:change="setTtsPrefetch($event.target.checked)"
-                  />
-                  <span class="text-[11px] opacity-80">Im Hintergrund vorladen (WLAN-Cache vor dem Vorlesen)</span>
-                </label>
 
                 <details class="collapse collapse-arrow border border-base-content/10 bg-base-200/40 rounded-lg mt-1">
                   <summary class="collapse-title text-xs font-semibold py-2 min-h-0">
@@ -2986,7 +2927,7 @@ export const SkaldPage = () => {
                           <p
                             x-show="pronunciationValidation[entry.id] && !pronunciationValidation[entry.id].valid"
                             class="text-[10px] text-warning font-mono"
-                            x-text="'Unbekannte Phoneme für aktive Piper-Stimme: ' + (pronunciationValidation[entry.id]?.unknownPhonemes || []).join(', ')"
+                            x-text="'Unbekannte Phoneme: ' + (pronunciationValidation[entry.id]?.unknownPhonemes || []).join(', ')"
                             style="display: none;"
                           />
                         </div>

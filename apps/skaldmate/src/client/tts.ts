@@ -21,11 +21,10 @@ import type {
 export function createTtsMethods(): ThisType<SkaldStore> {
   return {
     isLocalTtsEngine(): boolean {
-      return this.ttsEngine === "supertonic" || this.ttsEngine === "piper";
+      return this.ttsEngine === "supertonic";
     },
 
     isActiveLocalTtsAvailable(): boolean {
-      if (this.ttsEngine === "piper") return this.ttsPiperAvailable;
       if (this.ttsEngine === "supertonic") return this.ttsSupertonicAvailable;
       return false;
     },
@@ -34,21 +33,8 @@ export function createTtsMethods(): ThisType<SkaldStore> {
       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
       this.refreshTtsVoices();
       void this.loadPronunciationEntries();
-      void this.refreshSupertonicStatus().then(() => {
-        if (this.isLocalTtsEngine() && this.isActiveLocalTtsAvailable() && this.ttsPrefetch) {
-          void this.prefetchSampleVoices();
-        }
-      });
+      void this.refreshSupertonicStatus();
       this.showSettingsModal = true;
-    },
-
-    setTtsPrefetch(enabled: boolean) {
-      this.ttsPrefetch = Boolean(enabled);
-      try {
-        localStorage.setItem("skaldmate_tts_prefetch_v1", String(this.ttsPrefetch));
-      } catch {
-        // ignore storage errors
-      }
     },
 
     setTtsStopOnHide(enabled: boolean) {
@@ -69,43 +55,23 @@ export function createTtsMethods(): ThisType<SkaldStore> {
           voices?: TtsVoiceItem[];
           engines?: {
             supertonic?: { available?: boolean; voices?: TtsVoiceItem[] };
-            piper?: { available?: boolean; voices?: TtsVoiceItem[] };
           };
         };
         const st = data.engines?.supertonic;
-        const pi = data.engines?.piper;
         this.ttsSupertonicAvailable = Boolean(st ? st.available : data.available);
         this.ttsSupertonicVoices = Array.isArray(st?.voices) ? st.voices : (Array.isArray(data.voices) ? data.voices : []);
-        this.ttsPiperAvailable = Boolean(pi?.available);
-        this.ttsPiperVoices = Array.isArray(pi?.voices) ? pi.voices : [];
-        if (this.ttsPiperVoices.length > 0) {
-          const validIds = new Set(this.ttsPiperVoices.map((v) => v.id));
-          if (!validIds.has(this.ttsPiperFemale)) this.ttsPiperFemale = this.ttsPiperVoices[0].id;
-          if (!validIds.has(this.ttsPiperMale)) this.ttsPiperMale = this.ttsPiperVoices[0].id;
+        if (this.ttsEngine !== "supertonic" && this.ttsEngine !== "browser") {
+          this.setTtsEngine(this.ttsSupertonicAvailable ? "supertonic" : "browser");
         }
       } catch {
         this.ttsSupertonicAvailable = false;
-        this.ttsPiperAvailable = false;
       }
     },
 
     setTtsEngine(engine: string) {
-      this.ttsEngine = engine === "supertonic" || engine === "piper" ? engine : "browser";
+      this.ttsEngine = engine === "supertonic" ? "supertonic" : "browser";
       try {
         localStorage.setItem("skaldmate_tts_engine_v1", this.ttsEngine);
-      } catch {
-        // ignore storage errors
-      }
-    },
-
-    setPiperVoice(gender: "female" | "male", voiceId: string) {
-      const fallback = this.ttsPiperVoices[0]?.id || "de_DE-thorsten-medium";
-      const val = String(voiceId || fallback);
-      const key = gender === "female" ? "skaldmate_tts_piper_female_v1" : "skaldmate_tts_piper_male_v1";
-      if (gender === "female") this.ttsPiperFemale = val;
-      else this.ttsPiperMale = val;
-      try {
-        localStorage.setItem(key, val);
       } catch {
         // ignore storage errors
       }
@@ -207,11 +173,10 @@ export function createTtsMethods(): ThisType<SkaldStore> {
         return;
       }
       try {
-        const voice = this.ttsPiperMale || this.ttsPiperFemale || "de_DE-thorsten-medium";
         const res = await fetch("./api/tts/pronunciation/validate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ipa, voice }),
+          body: JSON.stringify({ ipa }),
         });
         if (!res.ok) return;
         const data = (await res.json()) as PronunciationValidationResult;
@@ -227,10 +192,9 @@ export function createTtsMethods(): ThisType<SkaldStore> {
     async previewPronunciationEntry(entry: PronunciationEntry) {
       const term = String(entry?.term || "").trim();
       if (!term) return;
-      const engine = this.isLocalTtsEngine() ? this.ttsEngine : (this.ttsPiperAvailable ? "piper" : "supertonic");
-      const voice = engine === "piper" ? (this.ttsPiperMale || this.ttsPiperFemale || "de_DE-thorsten-medium") : (this.ttsSupertonicMale || "M1");
-      const cleanIpa = String(entry.ipa || "").replace(/^\[+|\]+$/g, "").trim();
-      const sampleText = engine === "piper" && cleanIpa ? `Aussprachetest: [[ ${cleanIpa} ]].` : `Aussprachetest: ${entry.respelling || term}.`;
+      const engine = "supertonic";
+      const voice = this.ttsSupertonicMale || "M1";
+      const sampleText = `Aussprachetest: ${entry.respelling || term}.`;
       const ctx = this.unlockTtsAudioContext();
       if (!ctx) return;
       try {
@@ -648,62 +612,8 @@ export function createTtsMethods(): ThisType<SkaldStore> {
       return await ctx.decodeAudioData(rawBuf.slice(0));
     },
 
-    resolveLocalVoiceForEngine(engine: string, msg: SessionMessage | null, gender: string) {
-      if (engine === "piper") {
-        const voice = gender === "female"
-          ? (this.ttsPiperFemale || this.ttsPiperVoices[0]?.id || "de_DE-thorsten-medium")
-          : (this.ttsPiperMale || this.ttsPiperVoices[0]?.id || "de_DE-thorsten-medium");
-        return { voice, speedFactor: 1.0 };
-      }
+    resolveLocalVoiceForEngine(_engine: string, msg: SessionMessage | null, gender: string) {
       return this.resolveSupertonicVoiceSlot(msg, gender);
-    },
-
-    async prefetchSampleVoices() {
-      const samples = [
-        { gender: "female", text: "Hallo! So klinge ich als weibliche Stimme in deinen Szenen." },
-        { gender: "male", text: "Hallo! So klinge ich als männliche Stimme in deinen Szenen." },
-      ];
-      const engine = this.ttsEngine;
-      for (const s of samples) {
-        if (!this.isLocalTtsEngine() || !this.ttsPrefetch) return;
-        const { voice } = this.resolveLocalVoiceForEngine(engine, null, s.gender);
-        try {
-          await this.fetchLocalTtsRawBytes(engine, s.text, voice, Number(this.ttsRate || 1), true, "low");
-        } catch {
-          // ignore background prefetch errors
-        }
-      }
-    },
-
-    async prefetchSupertonicMessages(messages: SessionMessage[]) {
-      if (!this.ttsPrefetch || this.ttsPlaybackActive || this.speakingMessageId) return;
-      if (!Array.isArray(messages) || messages.length === 0 || this.ttsPrefetchQueueRunning) return;
-      const speakable = messages.filter((m) => m && m.kind !== "user" && this.isSpeakableMessage(m));
-      if (speakable.length === 0) return;
-
-      this.ttsPrefetchQueueRunning = true;
-      try {
-        for (const msg of speakable) {
-          if (!this.ttsPrefetch || this.ttsPlaybackActive || this.speakingMessageId) break;
-          const cfg = this.resolveMessageTtsConfig(msg);
-          const engine = cfg.engine;
-          if (engine !== "piper" && engine !== "supertonic") continue;
-          const gender = this.resolveMessageVoiceGender(msg);
-          const voice = cfg.voice || this.resolveLocalVoiceForEngine(engine, msg, gender).voice;
-          const speed = cfg.speed || Number(this.ttsRate || 1);
-          const chunks = this.splitTtsChunks(msg.content);
-          for (const chunk of chunks) {
-            if (!this.ttsPrefetch || this.ttsPlaybackActive || this.speakingMessageId) break;
-            try {
-              await this.fetchLocalTtsRawBytes(engine, chunk, voice, speed, true, "low");
-            } catch {
-              break;
-            }
-          }
-        }
-      } finally {
-        this.ttsPrefetchQueueRunning = false;
-      }
     },
 
     normalizeTtsVoiceConfig(raw: unknown): TtsVoiceConfig {
@@ -711,7 +621,7 @@ export function createTtsMethods(): ThisType<SkaldStore> {
         return { engine: "", voice: "", speed: 1.0, pitch: 1.0 };
       }
       const r = raw as Record<string, unknown>;
-      const engine = r.engine === "piper" || r.engine === "supertonic" || r.engine === "browser" ? r.engine : "";
+      const engine = r.engine === "supertonic" || r.engine === "browser" ? r.engine : "";
       const voice = String(r.voice || "");
       const speed = Math.max(0.5, Math.min(2.0, Number(r.speed) || 1.0));
       const pitch = Math.max(0.5, Math.min(2.0, Number(r.pitch) || 1.0));
@@ -737,7 +647,7 @@ export function createTtsMethods(): ThisType<SkaldStore> {
         return;
       }
       const eng = val.slice(0, sep);
-      form.ttsVoice.engine = eng === "piper" || eng === "supertonic" || eng === "browser" ? eng : "";
+      form.ttsVoice.engine = eng === "supertonic" || eng === "browser" ? eng : "";
       form.ttsVoice.voice = val.slice(sep + 1);
     },
 
@@ -767,7 +677,7 @@ export function createTtsMethods(): ThisType<SkaldStore> {
       if (cfg.engine && cfg.voice) {
         return cfg;
       }
-      const fallbackEngine = this.ttsEngine === "piper" || this.ttsEngine === "supertonic" ? this.ttsEngine : "browser";
+      const fallbackEngine = this.ttsEngine === "supertonic" ? "supertonic" : "browser";
       return {
         engine: fallbackEngine,
         voice: "",
@@ -783,7 +693,7 @@ export function createTtsMethods(): ThisType<SkaldStore> {
       const name = String(form?.name || "").trim() || "dein Charakter";
       const sample = `Hallo! Ich bin ${name}. So klinge ich in deinen Szenen.`;
       const engine = cfg.engine || this.ttsEngine || "browser";
-      if (engine === "piper" || engine === "supertonic") {
+      if (engine === "supertonic") {
         void this.speakViaLocalEngine(engine, sample, gender, "", null, cfg.voice ? cfg : null);
         return;
       }
@@ -798,7 +708,10 @@ export function createTtsMethods(): ThisType<SkaldStore> {
       msg: SessionMessage | null = null,
       overrideCfg: TtsVoiceConfig | null = null,
     ) {
-      const slot = overrideCfg?.voice ? { voice: overrideCfg.voice, speedFactor: 1.0 } : this.resolveLocalVoiceForEngine(engine, msg, gender);
+      const effectiveEngine = "supertonic";
+      const slot = overrideCfg?.voice
+        ? { voice: overrideCfg.voice, speedFactor: 1.0 }
+        : this.resolveLocalVoiceForEngine(effectiveEngine, msg, gender);
       const voice = slot.voice;
       const baseSpeed = overrideCfg?.speed ? Number(overrideCfg.speed) : Number(this.ttsRate || 1);
       const speed = Math.max(0.5, Math.min(2.0, Number((baseSpeed * slot.speedFactor).toFixed(2))));
@@ -817,7 +730,7 @@ export function createTtsMethods(): ThisType<SkaldStore> {
       this.ttsPlaybackActive = true;
       this.error = "";
       try {
-        let nextPromise = this.fetchLocalTtsAudioBuffer(ctx, engine, chunks[0], voice, speed, signal);
+        let nextPromise = this.fetchLocalTtsAudioBuffer(ctx, effectiveEngine, chunks[0], voice, speed, signal);
         for (let idx = 0; idx < chunks.length; idx++) {
           const audioBuffer = await nextPromise;
           if (signal.aborted) return;
@@ -827,12 +740,12 @@ export function createTtsMethods(): ThisType<SkaldStore> {
           }
           if (messageId && this.speakingMessageId !== messageId) return;
           if (idx + 1 < chunks.length) {
-            nextPromise = this.fetchLocalTtsAudioBuffer(ctx, engine, chunks[idx + 1], voice, speed, signal);
+            nextPromise = this.fetchLocalTtsAudioBuffer(ctx, effectiveEngine, chunks[idx + 1], voice, speed, signal);
           } else if (messageId) {
             const upcoming = this.findNextSpeakableMessage(messageId);
             if (upcoming) {
               const upCfg = this.resolveMessageTtsConfig(upcoming);
-              if (upCfg.engine === "piper" || upCfg.engine === "supertonic") {
+              if (upCfg.engine === "supertonic") {
                 const upChunks = this.splitTtsChunks(upcoming.content);
                 if (upChunks.length > 0) {
                   const upGender = this.resolveMessageVoiceGender(upcoming);
@@ -963,7 +876,7 @@ export function createTtsMethods(): ThisType<SkaldStore> {
       const gender = this.resolveMessageVoiceGender(msg);
       const cfg = this.resolveMessageTtsConfig(msg);
       this.headerHidden = false;
-      if (cfg.engine === "piper" || cfg.engine === "supertonic") {
+      if (cfg.engine === "supertonic") {
         this.speakingMessageId = msg.id;
         void this.speakViaLocalEngine(cfg.engine, rawText, gender, msg.id, msg, cfg.voice ? cfg : null);
         return;
@@ -1027,10 +940,7 @@ export function createTtsMethods(): ThisType<SkaldStore> {
         const startRes = await fetch(`./api/sessions/${encodeURIComponent(sessionId)}/export-audio`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            engine: this.ttsEngine === "piper" ? "piper" : "supertonic",
-            piperVoice: this.ttsPiperMale || this.ttsPiperFemale || "de_DE-thorsten-medium",
-          }),
+          body: JSON.stringify({ engine: "supertonic" }),
         });
         const startData = (await startRes.json().catch(() => ({}))) as {
           jobId?: string;

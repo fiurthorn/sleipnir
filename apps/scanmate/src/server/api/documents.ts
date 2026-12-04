@@ -8,6 +8,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import {
+  clearPendingScans,
   createFolder,
   deleteDocument,
   deletePendingScan,
@@ -18,6 +19,7 @@ import {
   listAllDocuments,
   listFolderPaths,
   listPendingScans,
+  renameFolder,
   saveDocument,
   savePendingPdf,
   savePendingScan,
@@ -73,6 +75,29 @@ api.post("/folders", async (c) => {
     return c.json({ ok: false, error: "Ungültiger Ordnerpfad" }, 400);
   }
   return c.json({ ok: true, path: created });
+});
+
+const renameFolderSchema = z.object({
+  oldPath: z.string().trim().min(1, "Alter Ordnerpfad fehlt"),
+  newPath: z.string().trim().min(1, "Neuer Ordnerpfad fehlt"),
+});
+
+// PUT /api/folders/rename - Ordner umbenennen oder verschieben/zusammenführen
+api.put("/folders/rename", async (c) => {
+  const raw = await c.req.json().catch(() => undefined);
+  const parsed = renameFolderSchema.safeParse(raw);
+  if (!parsed.success) {
+    return c.json({ ok: false, error: parsed.error.issues[0]?.message || "Ungültige Eingabe" }, 400);
+  }
+  try {
+    const result = await renameFolder(parsed.data.oldPath, parsed.data.newPath);
+    return c.json({ ok: true, ...result });
+  } catch (err) {
+    return c.json(
+      { ok: false, error: err instanceof Error ? err.message : "Ordner konnte nicht umbenannt werden" },
+      400,
+    );
+  }
 });
 
 // GET /api/models - Liste verfügbarer Vision-Modelle
@@ -274,6 +299,12 @@ api.post("/pending", async (c) => {
       400,
     );
   }
+});
+
+// DELETE /api/pending - Alle offenen Roh-Scans aus der Agent-Inbox löschen
+api.delete("/pending", async (c) => {
+  const deleted = await clearPendingScans();
+  return c.json({ ok: true, deleted });
 });
 
 // DELETE /api/pending/:id - Offenen Roh-Scan verwerfen

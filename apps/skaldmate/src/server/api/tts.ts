@@ -26,7 +26,6 @@ import {
 } from "../services/tts-cache.ts";
 import {
   getAllTtsStatuses,
-  getPiperProvider,
   getTtsProvider,
   splitTtsTextChunks,
   stripDirectorInstructionsAndMarkdown,
@@ -48,7 +47,10 @@ const validateIpaBodySchema = z.object({
 
 const ttsSpeakBodySchema = z.object({
   text: z.string().trim().min(1).max(4000),
-  engine: z.enum(["supertonic", "piper"]).default("supertonic"),
+  engine: z.preprocess(
+    (v) => (v === "piper" ? "supertonic" : v),
+    z.enum(["supertonic"]).default("supertonic"),
+  ),
   voice: z.string().trim().min(1).max(120).default("F1"),
   speed: z.number().min(0.5).max(2.0).default(1.0),
   priority: z.enum(["high", "low"]).default("high"),
@@ -328,11 +330,10 @@ ttsRoutes.post("/tts/pronunciation/validate", async (c) => {
   if (!parsed.success) {
     return c.json({ error: "Ungültige IPA-Anfrage" }, 400);
   }
-  const inventory = await getPiperProvider().getPhonemeInventory(parsed.data.voice);
-  const result = validateIpaAgainstPhonemeMap(parsed.data.ipa, inventory);
+  const result = validateIpaAgainstPhonemeMap(parsed.data.ipa, null);
   return c.json({
     ...result,
-    phonemeMapAvailable: Boolean(inventory),
+    phonemeMapAvailable: false,
   });
 });
 
@@ -349,18 +350,11 @@ ttsRoutes.post("/sessions/:id/export-audio", async (c) => {
   const session = await getSession(c.req.param("id"));
   if (!session) return c.json({ error: "Session nicht gefunden" }, 404);
 
-  const reqBody = (await c.req.json().catch(() => ({}))) as {
-    engine?: string;
-    piperVoice?: string;
-  };
-  const fallbackEngine: TtsEngineId = reqBody?.engine === "piper" ? "piper" : "supertonic";
-
-  const [allChars, allGms, persona, lexicon, piperVoices] = await Promise.all([
+  const [allChars, allGms, persona, lexicon] = await Promise.all([
     listCharacters(),
     listGameMasters(),
     session.personaId ? getPersona(session.personaId) : Promise.resolve(null),
     loadPronunciationEntries(session.id),
-    getTtsProvider("piper").listVoices(false),
   ]);
   const charById = new Map<string, { voiceGender?: string; ttsVoice?: TtsVoiceConfig }>();
   for (const ch of [...allChars, ...(session.sessionCharacters ?? [])]) {
@@ -373,7 +367,6 @@ ttsRoutes.post("/sessions/:id/export-audio", async (c) => {
   const assignedVoice = new Map<string, string>();
   let femaleIdx = 0;
   let maleIdx = 0;
-  const defaultPiperVoice = reqBody?.piperVoice?.trim() || piperVoices[0]?.id || "de_DE-thorsten-medium";
 
   const pickSpeakerConfig = (msg: {
     kind: string;
@@ -395,12 +388,8 @@ ttsRoutes.post("/sessions/:id/export-audio", async (c) => {
       gender = ch?.voiceGender || "female";
     }
 
-    if (explicit && (explicit.engine === "piper" || explicit.engine === "supertonic") && explicit.voice) {
-      return { engine: explicit.engine, voice: explicit.voice, speed: explicit.speed || 1.0 };
-    }
-
-    if (fallbackEngine === "piper") {
-      return { engine: "piper", voice: defaultPiperVoice, speed: 1.0 };
+    if (explicit && explicit.engine === "supertonic" && explicit.voice) {
+      return { engine: "supertonic", voice: explicit.voice, speed: explicit.speed || 1.0 };
     }
 
     const key = msg.kind === "narrator"

@@ -225,7 +225,6 @@ export function createChatMethods(): ThisType<SkaldStore> {
         this.freshMessageDelays = {};
         this.freshMessageTimer = null;
       }, 1500);
-      void this.prefetchSupertonicMessages(addedMessages);
     },
 
     isFreshMessage(messageId: string): boolean {

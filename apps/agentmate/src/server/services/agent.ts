@@ -258,6 +258,39 @@ async function extractPdfTextSafe(pdfBase64: string): Promise<string> {
   }
 }
 
+const MONTH_YEAR_TAG_RE =
+  /^(Januar|Februar|März|Maerz|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Jan|Feb|Mrz|Apr|Jun|Jul|Aug|Sep|Sept|Okt|Nov|Dez)\s+((?:19|20)\d{2})$/i;
+
+/**
+ * Splits combined "Monat Jahr" tags into separate month and year tags and deduplicates case-insensitively.
+ */
+export function normalizeTriageTags(tags: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+
+  const pushTag = (raw: string) => {
+    const clean = raw.trim();
+    if (!clean) return;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    result.push(clean);
+  };
+
+  for (const tag of tags) {
+    const trimmed = tag.trim();
+    const match = trimmed.match(MONTH_YEAR_TAG_RE);
+    if (match) {
+      pushTag(match[1]);
+      pushTag(match[2]);
+      continue;
+    }
+    pushTag(trimmed);
+  }
+
+  return result;
+}
+
 /**
  * Analyzes all pending scans in ScanMate and archives them automatically
  * with `reviewed: false` so the user can review them in ScanMate.
@@ -357,8 +390,8 @@ async function archiveAllPendingScans(modelId?: string): Promise<TriageItemResul
           "- `date`: Dokument- oder Bescheiddatum im Format YYYY-MM-DD.",
           "- `dueDate`: Fälligkeitsdatum oder nächster Zahlungstermin im Format YYYY-MM-DD, falls im Dokument genannt.",
           "- `totalAmount`: Gesamtbetrag als Dezimalzahl (z. B. 3191.97), falls genannt.",
-          "- `tags`: Vergib IMMER 3 bis 5 prägnante deutsche Schlagwörter (niemals leeres Array).",
-          "- `targetPath`: Möglichst das Schema `Kategorie/Absender/Jahr` (z. B. `Rechnung/EON/2026` oder `Bescheid/Stadt_Betzenstein/2026`).",
+          "- `tags`: Vergib IMMER 3 bis 5 prägnante deutsche Schlagwörter (niemals leeres Array). Kombiniere Monat und Jahr NIEMALS in einem Tag (z. B. statt 'Mai 2018' immer getrennt 'Mai' und '2018').",
+          "- `targetPath`: Möglichst das Schema `Kategorie/Absender/Jahr` (z. B. `Rechnung/EON/2026` oder `Bescheid/Stadt_Betzenstein/2026`). Übernimm bekannte Firmennamen aus den bestehenden Ordnern exakt ohne OCR-Störzeichen (z. B. keine führenden Ziffern).",
         ]
           .filter(Boolean)
           .join("\n");
@@ -418,6 +451,8 @@ async function archiveAllPendingScans(modelId?: string): Promise<TriageItemResul
           extracted = triageSchema.parse(JSON.parse(match[0]));
         }
 
+        const normalizedTags = normalizeTriageTags(extracted.tags);
+
         await invokeMcpTool(pool.tools, "scanmate_archive_pending", {
           pendingId: item.id,
           title: extracted.title,
@@ -428,7 +463,7 @@ async function archiveAllPendingScans(modelId?: string): Promise<TriageItemResul
           date: extracted.date,
           dueDate: extracted.dueDate,
           totalAmount: extracted.totalAmount,
-          tags: extracted.tags,
+          tags: normalizedTags,
           summary: extracted.summary,
           ocrText: extracted.ocrText,
           reviewed: false,
