@@ -358,7 +358,11 @@ export function createTtsMethods(): ThisType<SkaldStore> {
         this.ttsAudioCtx = null;
       }
       this.ttsAudioDeviceDirty = false;
-      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      if (
+        typeof window !== "undefined" &&
+        "speechSynthesis" in window &&
+        (globalThis.speechSynthesis.speaking || globalThis.speechSynthesis.pending)
+      ) {
         globalThis.speechSynthesis.cancel();
       }
       this.ttsPaused = false;
@@ -417,10 +421,6 @@ export function createTtsMethods(): ThisType<SkaldStore> {
 
     toggleSpeakMessage(msg: SessionMessage) {
       if (!msg?.id) return;
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
-        alert("Sprachausgabe (Web Speech API) wird von diesem Browser nicht unterstützt.");
-        return;
-      }
       if (this.speakingMessageId === msg.id) {
         this.stopSpeaking();
         return;
@@ -651,11 +651,32 @@ export function createTtsMethods(): ThisType<SkaldStore> {
       form.ttsVoice.voice = val.slice(sep + 1);
     },
 
+    getFormVoiceParam(form: VoiceFormTarget, field: "speed" | "pitch"): number {
+      const current = this.normalizeTtsVoiceConfig(form?.ttsVoice);
+      return current[field] || 1.0;
+    },
+
     setFormVoiceParam(form: VoiceFormTarget, field: "speed" | "pitch", rawVal: string | number) {
       if (!form) return;
       const current = this.normalizeTtsVoiceConfig(form.ttsVoice);
       const num = Math.max(0.5, Math.min(2.0, Number(rawVal) || 1.0));
       form.ttsVoice = { ...current, [field]: num };
+    },
+
+    formatTtsRate(rawVal: unknown): string {
+      const num = Number(rawVal);
+      return `${(Number.isFinite(num) && num > 0 ? num : 1.0).toFixed(2)}x`;
+    },
+
+    getActiveSessionVariableList(): Array<{ key: string; value: string }> {
+      const vars = this.activeSession?.variables;
+      if (!vars || typeof vars !== "object") return [];
+      return Object.entries(vars).map(([key, value]) => ({ key, value: String(value ?? "") }));
+    },
+
+    getLatestAudioExportUrl(): string {
+      if (!this.activeSession?.id) return "#";
+      return `./api/sessions/${encodeURIComponent(this.activeSession.id)}/export-audio/latest`;
     },
 
     resolveMessageTtsConfig(msg: SessionMessage | null): TtsVoiceConfig {
@@ -823,10 +844,17 @@ export function createTtsMethods(): ThisType<SkaldStore> {
       pitch = 1.0,
       messageId = "",
     ) {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+        this.error = "Browser-Sprachausgabe (Web Speech API) wird nicht unterstützt. Bitte Supertonic wählen.";
+        return;
+      }
       const utter = new SpeechSynthesisUtterance(cleanText);
       utter.lang = "de-DE";
       const allVoices = globalThis.speechSynthesis.getVoices();
+      if (allVoices.length === 0) {
+        this.error = "Keine Browser-TTS-Stimmen auf diesem System verfügbar. Bitte Supertonic in den Einstellungen wählen.";
+        return;
+      }
       const explicitVoice = explicitVoiceUri ? allVoices.find((v) => v.voiceURI === explicitVoiceUri || v.name === explicitVoiceUri) : null;
       if (explicitVoice) {
         utter.voice = explicitVoice;
@@ -857,9 +885,13 @@ export function createTtsMethods(): ThisType<SkaldStore> {
             this.speakMessage(nextMsg);
           }, 450);
         };
-        utter.onerror = () => {
+        utter.onerror = (ev) => {
           if (this.speakingMessageId === messageId) {
             this.speakingMessageId = "";
+          }
+          const errCode = (ev as SpeechSynthesisErrorEvent | undefined)?.error;
+          if (errCode && errCode !== "canceled" && errCode !== "interrupted") {
+            this.error = `Browser-TTS-Fehler (${errCode}). Bitte ggf. Supertonic wählen.`;
           }
         };
         this.speakingMessageId = messageId;

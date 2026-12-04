@@ -6,6 +6,7 @@
  */
 
 import { Hono } from "hono";
+import { resolveSkaldId } from "../services/lookup.ts";
 import { characterRoutes } from "./characters.ts";
 import { chatRoutes } from "./chat.ts";
 import { configRoutes } from "./config.ts";
@@ -29,3 +30,20 @@ skaldApi.route("/", sessionRoutes);
 skaldApi.route("/", chatRoutes);
 skaldApi.route("/", workshopRoutes);
 skaldApi.route("/", ttsRoutes);
+
+skaldApi.get("/lookup", async (c) => {
+  const id = c.req.query("id")?.trim();
+  if (!id) {
+    return c.json({ error: "Query-Parameter 'id' fehlt" }, 400);
+  }
+
+  try {
+    const result = await resolveSkaldId(id);
+    return c.json(result);
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : "ID-Auflösung fehlgeschlagen" },
+      500,
+    );
+  }
+});

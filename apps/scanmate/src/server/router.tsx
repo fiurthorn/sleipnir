@@ -38,7 +38,7 @@ export default function App(basePath?: string, developMode: boolean = false) {
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", "data:", "blob:"],
         fontSrc: ["'self'"],
-        connectSrc: ["'self'", "*"],
+        connectSrc: ["'self'", "data:", "blob:", "*"],
         frameSrc: ["'self'", "blob:", "data:"],
         objectSrc: ["'self'", "blob:"],
         workerSrc: ["'self'", "blob:"],

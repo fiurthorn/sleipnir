@@ -66,10 +66,10 @@ const VoiceConfigFields = ({ form }: { form: string }) => (
           max="1.5"
           step="0.05"
           class="range range-xs flex-1"
-          x-bind:value={`Number(${form}.ttsVoice?.speed || 1)`}
+          x-bind:value={`getFormVoiceParam(${form}, 'speed')`}
           x-on:input={`setFormVoiceParam(${form}, 'speed', $event.target.value)`}
         />
-        <span class="text-[11px] font-mono w-10 text-right shrink-0" x-text={`Number(${form}.ttsVoice?.speed || 1).toFixed(2) + 'x'`} />
+        <span class="text-[11px] font-mono w-10 text-right shrink-0" x-text={`formatTtsRate(getFormVoiceParam(${form}, 'speed'))`} />
       </label>
       <label class="flex items-center gap-2">
         <span class="text-[11px] opacity-75 shrink-0 w-11">Höhe</span>
@@ -79,10 +79,10 @@ const VoiceConfigFields = ({ form }: { form: string }) => (
           max="1.4"
           step="0.05"
           class="range range-xs flex-1"
-          x-bind:value={`Number(${form}.ttsVoice?.pitch || 1)`}
+          x-bind:value={`getFormVoiceParam(${form}, 'pitch')`}
           x-on:input={`setFormVoiceParam(${form}, 'pitch', $event.target.value)`}
         />
-        <span class="text-[11px] font-mono w-10 text-right shrink-0" x-text={`Number(${form}.ttsVoice?.pitch || 1).toFixed(2) + 'x'`} />
+        <span class="text-[11px] font-mono w-10 text-right shrink-0" x-text={`formatTtsRate(getFormVoiceParam(${form}, 'pitch'))`} />
       </label>
     </div>
   </div>
@@ -319,7 +319,7 @@ export const SkaldPage = () => {
                   <div class="flex items-center gap-2 min-w-0">
                     <img
                       x-show="c.portraitFile"
-                      x-bind:src="'./api/assets/' + c.portraitFile"
+                      x-bind:src="c.portraitFile ? ('./api/assets/' + c.portraitFile) : ''"
                       class="w-7 h-7 rounded-lg object-cover shrink-0"
                       style="display: none;"
                     />
@@ -365,7 +365,7 @@ export const SkaldPage = () => {
                   <div class="flex items-center gap-2 min-w-0">
                     <img
                       x-show="p.portraitFile"
-                      x-bind:src="'./api/assets/' + p.portraitFile"
+                      x-bind:src="p.portraitFile ? ('./api/assets/' + p.portraitFile) : ''"
                       class="w-7 h-7 rounded-lg object-cover shrink-0"
                       style="display: none;"
                     />
@@ -1716,7 +1716,7 @@ export const SkaldPage = () => {
                   </button>
                   <a
                     x-show="latestAudioExport && activeSession"
-                    x-bind:href="activeSession ? ('./api/sessions/' + encodeURIComponent(activeSession.id) + '/export-audio/latest') : '#'"
+                    x-bind:href="getLatestAudioExportUrl()"
                     x-bind:download="latestAudioExport ? latestAudioExport.fileName : ''"
                     class="btn btn-sm sm:btn-xs btn-success btn-outline"
                     title="Letzte fertige MP3 direkt herunterladen"
@@ -1791,7 +1791,7 @@ export const SkaldPage = () => {
                   >
                     <img
                       x-show="c.portraitFile"
-                      x-bind:src="'./api/assets/' + c.portraitFile"
+                      x-bind:src="c.portraitFile ? ('./api/assets/' + c.portraitFile) : ''"
                       class="w-4 h-4 rounded object-cover"
                       style="display: none;"
                     />
@@ -1811,7 +1811,7 @@ export const SkaldPage = () => {
                   >
                     <img
                       x-show="r.portraitFile"
-                      x-bind:src="'./api/assets/' + r.portraitFile"
+                      x-bind:src="r.portraitFile ? ('./api/assets/' + r.portraitFile) : ''"
                       class="w-4 h-4 rounded object-cover"
                       style="display: none;"
                     />
@@ -1857,13 +1857,13 @@ export const SkaldPage = () => {
                 </label>
               </div>
               <div
-                x-show="activeSession && activeSession.variables && Object.keys(activeSession.variables).length > 0"
+                x-show="getActiveSessionVariableList().length > 0"
                 class="flex flex-wrap items-center gap-1.5 text-xs sm:text-[11px]"
                 style="display: none;"
               >
                 <span class="font-semibold opacity-70">Variablen:</span>
-                <template x-for="[vKey, vVal] in Object.entries(activeSession?.variables || {})" x-bind:key="vKey">
-                  <span class="badge badge-sm sm:badge-xs badge-outline font-mono" x-text="'{{$' + vKey + '}} = ' + vVal" />
+                <template x-for="item in getActiveSessionVariableList()" x-bind:key="item.key">
+                  <span class="badge badge-sm sm:badge-xs badge-outline font-mono" x-text="'{{$' + item.key + '}} = ' + item.value" />
                 </template>
               </div>
               <label class="flex flex-col gap-1 w-full">
@@ -2246,7 +2246,7 @@ export const SkaldPage = () => {
                       </div>
                       <div class="chat-bubble p-3 max-w-lg space-y-2">
                         <img
-                          x-bind:src="'./api/assets/' + msg.imageFile"
+                          x-bind:src="msg.imageFile ? ('./api/assets/' + msg.imageFile) : ''"
                           class="rounded-lg w-full h-auto object-cover"
                         />
                         <p class="text-[11px] opacity-60 font-mono" x-text="msg.imagePrompt" />
@@ -2824,7 +2824,7 @@ export const SkaldPage = () => {
                     x-bind:value="ttsRate"
                     x-on:input="setTtsRate($event.target.value)"
                   />
-                  <span class="text-[11px] font-mono w-10 text-right" x-text="Number(ttsRate || 1).toFixed(2) + 'x'" />
+                  <span class="text-[11px] font-mono w-10 text-right" x-text="formatTtsRate(ttsRate)" />
                 </div>
 
                 <details class="collapse collapse-arrow border border-base-content/10 bg-base-200/40 rounded-lg mt-1">
@@ -2845,7 +2845,7 @@ export const SkaldPage = () => {
                         <button
                           type="button"
                           class="btn btn-xs join-item"
-                          x-bind:disabled="!activeSession?.id"
+                          x-bind:disabled="!activeSession || !activeSession.id"
                           x-bind:class="pronunciationScope === 'session' ? 'btn-primary' : 'btn-outline'"
                           x-on:click="pronunciationScope = 'session'; loadPronunciationEntries()"
                         >
@@ -2927,7 +2927,7 @@ export const SkaldPage = () => {
                           <p
                             x-show="pronunciationValidation[entry.id] && !pronunciationValidation[entry.id].valid"
                             class="text-[10px] text-warning font-mono"
-                            x-text="'Unbekannte Phoneme: ' + (pronunciationValidation[entry.id]?.unknownPhonemes || []).join(', ')"
+                            x-text="'Unbekannte Phoneme: ' + (pronunciationValidation[entry.id] && pronunciationValidation[entry.id].unknownPhonemes ? pronunciationValidation[entry.id].unknownPhonemes.join(', ') : '')"
                             style="display: none;"
                           />
                         </div>

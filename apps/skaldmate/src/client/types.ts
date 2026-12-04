@@ -532,7 +532,11 @@ export interface SkaldStore extends SkaldAlpineMagics {
   normalizeTtsVoiceConfig(raw: unknown): TtsVoiceConfig;
   getVoiceSelectValue(form: VoiceFormTarget): string;
   setVoiceSelectValue(form: VoiceFormTarget, rawValue: string): void;
+  getFormVoiceParam(form: VoiceFormTarget, field: "speed" | "pitch"): number;
   setFormVoiceParam(form: VoiceFormTarget, field: "speed" | "pitch", rawVal: string | number): void;
+  formatTtsRate(rawVal: unknown): string;
+  getActiveSessionVariableList(): Array<{ key: string; value: string }>;
+  getLatestAudioExportUrl(): string;
   resolveMessageTtsConfig(msg: SessionMessage | null): TtsVoiceConfig;
   previewFormVoice(form: VoiceFormTarget): void;
   speakViaLocalEngine(

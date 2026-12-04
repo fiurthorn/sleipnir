@@ -7,11 +7,13 @@
 
 import type { SleipnirContext } from "@sleipnir/core";
 import { assets, cors, hsts, Sleipnir, VERSION } from "@sleipnir/core";
+import { mountMcp } from "@sleipnir/core/mcp";
 import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
 import { AgentPage } from "../pages/AgentPage.tsx";
 import { Index } from "../pages/Index.tsx";
 import { agentApi } from "./api/agent.ts";
+import { createAgentmateMcpServer } from "./mcp.ts";
 
 export default function App(basePath?: string, developMode: boolean = false) {
   console.log(
@@ -53,6 +55,15 @@ export default function App(basePath?: string, developMode: boolean = false) {
   app.get("", rootHandler);
 
   app.route("/api", agentApi);
+
+  mountMcp(app, () => createAgentmateMcpServer(), "/mcp", {
+    title: "Agentmate MCP",
+    description: "Domänenübergreifende ID-Auflösung & Orchestrierung über alle verbundenen Sleipnir-Apps.",
+    workflowSteps: [
+      "Mit agentmate_lookup_id eine beliebige ID (ScanMate-Dokument, Pending-Scan, NoteMate-Notiz, Kanban-Board/-Karte oder Sammlung/-Eintrag) auflösen.",
+      "Die Antwort nennt eindeutig Domäne (domain), Speicherort (location) und den vollständigen Inhalt (content).",
+    ],
+  });
 
   assets(app, basePath, VERSION, "./apps/agentmate", developMode);
 

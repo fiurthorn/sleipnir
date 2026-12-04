@@ -16,6 +16,7 @@ import {
   runTriageJob,
 } from "../services/agent.ts";
 import { importGmailLabelToScanmate } from "../services/gmail.ts";
+import { resolveIdAcrossDomains } from "../services/lookup.ts";
 
 export const agentApi = new Hono();
 
@@ -155,6 +156,23 @@ agentApi.post("/chat", async (c) => {
   } catch (err) {
     return c.json(
       { error: err instanceof Error ? err.message : "Chat-Anfrage fehlgeschlagen" },
+      500,
+    );
+  }
+});
+
+agentApi.get("/lookup", async (c) => {
+  const id = c.req.query("id")?.trim();
+  if (!id) {
+    return c.json({ error: "Query-Parameter 'id' fehlt" }, 400);
+  }
+
+  try {
+    const result = await resolveIdAcrossDomains(id);
+    return c.json(result);
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : "ID-Auflösung fehlgeschlagen" },
       500,
     );
   }

@@ -9,6 +9,7 @@ import { MCP_ANNOTATIONS, mcpError, mcpJson, McpServer, z } from "@sleipnir/core
 import { tool, type ToolSet } from "ai";
 import { VERSION } from "../../../../packages/sleipnir/src/version.g.ts";
 import { saveDataUrlAsAsset } from "./services/image.ts";
+import { resolveSkaldId } from "./services/lookup.ts";
 import {
   deleteCharacter,
   deleteGameMaster,
@@ -98,6 +99,20 @@ function defineSkaldTool<TShape extends z.ZodRawShape>(def: SkaldToolDef<TShape>
 }
 
 const SKALD_TOOLS = [
+  // --- CROSS-DOMAIN LOOKUP ---
+  defineSkaldTool({
+    name: "skaldmate_lookup_id",
+    description:
+      "Löst eine beliebige Skaldmate-ID über alle Domänen (scene, character, gamemaster, persona, location, session) auf und gibt Domäne, Speicherort (location) und vollständigen Inhalt zurück.",
+    shape: {
+      id: z.string().min(1).describe("Beliebige Skaldmate-ID (z. B. Charakter-, Orts-, Szenen- oder Session-ID)"),
+    },
+    annotations: MCP_ANNOTATIONS.readOnly,
+    execute: async ({ id }) => {
+      return await resolveSkaldId(id);
+    },
+  }),
+
   // --- SCENES ---
   defineSkaldTool({
     name: "skaldmate_list_scenes",

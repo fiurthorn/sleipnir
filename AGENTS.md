@@ -161,6 +161,12 @@ sleipnir/
   zeigen nach innen).
 - Apps untereinander sind vollständig entkoppelt.
 
+### Strikte Domänen- & Inhalts-Trennung (Alltag vs. Kreativ/NSFW):
+
+- **Produktivität/Alltag** (`notemate`, `scanmate`, `agentmate`) und **Kreativ/RPG/NSFW** (`chatmate`, `skaldmate`, `schattenbild`) sind **zwingend getrennt** zu halten.
+- `agentmate` (inkl. `providers.json` `mcpServers`, MCP-Lookup, Triage und Assistant-Chat) darf **niemals** an `skaldmate` (Fantasy-RPG / Werkstatt), `chatmate` (freier Chat / stark NSFW) oder `schattenbild` angebunden werden.
+- Fantasy-RPG- und stark NSFW-lastige Inhalte haben in `agentmate`, `notemate` und `scanmate` nichts zu suchen (und umgekehrt bleiben Produktivitäts-MCPs aus der Kreativ-/RPG-Domäne isoliert).
+
 ---
 
 ## 🛠 4. Lifecycle & Entwickler-Befehle
