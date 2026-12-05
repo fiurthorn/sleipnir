@@ -1,0 +1,29 @@
+[private]
+default:
+    @just --list
+
+export APP_ENV:="development"
+
+[doc('Startet den Eventmate Dev-Server mit Live-Reload (Port 3008)')]
+serve: watch-client
+    deno run -P=app --unstable-cron --watch main.ts
+
+[doc('TypeScript Typ-Prüfung für Eventmate')]
+check:
+    deno check main.ts src/client/main.ts
+
+[doc('Bündelt den Eventmate TypeScript-Client nach static/client.js')]
+build-client:
+    deno task build:client
+
+[doc('Watch-Modus für den Eventmate TypeScript-Client')]
+watch-client:
+    deno task watch-client
+
+[doc('Kompiliert Tailwind & DaisyUI CSS')]
+build-css:
+    deno run -A npm:@tailwindcss/cli -i ./src/input.css -o ./static/styles.css
+
+[doc('Watch-Modus für Tailwind & DaisyUI CSS')]
+watch-css:
+    deno run -A npm:@tailwindcss/cli -i ./src/input.css -o ./static/styles.css --watch

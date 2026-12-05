@@ -6,6 +6,7 @@
  */
 
 import { Hono } from "hono";
+import { cleanupOrphanedSkaldAssets, runSkaldConsistencyCheck } from "../services/consistency.ts";
 import { resolveSkaldId } from "../services/lookup.ts";
 import { characterRoutes } from "./characters.ts";
 import { chatRoutes } from "./chat.ts";
@@ -43,6 +44,31 @@ skaldApi.get("/lookup", async (c) => {
   } catch (err) {
     return c.json(
       { error: err instanceof Error ? err.message : "ID-Auflösung fehlgeschlagen" },
+      500,
+    );
+  }
+});
+
+skaldApi.get("/consistency", async (c) => {
+  const notifyEventmate = c.req.query("notify") === "1";
+  try {
+    const report = await runSkaldConsistencyCheck({ notifyEventmate });
+    return c.json(report);
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : "Konsistenzcheck fehlgeschlagen" },
+      500,
+    );
+  }
+});
+
+skaldApi.post("/consistency/cleanup-assets", async (c) => {
+  try {
+    const result = await cleanupOrphanedSkaldAssets();
+    return c.json({ ok: true, ...result });
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : "Bereinigung fehlgeschlagen" },
       500,
     );
   }

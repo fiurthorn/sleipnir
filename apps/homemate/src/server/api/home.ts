@@ -1,0 +1,104 @@
+/**
+ * @project Sleipnir Stack / Homemate
+ * @authors Stefan & Sam (AI Peer)
+ * @collaboration Erarbeitet im gemeinschaftlichen Dialog.
+ * Architektur & Review: Stefan | Implementation & Synthese: Sam
+ */
+
+import type { SleipnirContext } from "@sleipnir/core";
+import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
+import { deviceCommandSchema, permitJoinSchema } from "../domain/types.ts";
+import { getZigbeeService } from "../services/zigbee.ts";
+
+export const homeApi = new Hono();
+
+homeApi.get("/status", (c: SleipnirContext) => {
+  return c.json(getZigbeeService().getStatus());
+});
+
+homeApi.get("/devices", (c: SleipnirContext) => {
+  return c.json({ devices: getZigbeeService().listDevices() });
+});
+
+homeApi.get("/events", (c: SleipnirContext) => {
+  const rawLimit = Number(c.req.query("limit") ?? "50");
+  const limit = Number.isInteger(rawLimit) && rawLimit > 0 ? rawLimit : 50;
+  return c.json({ events: getZigbeeService().listEvents(limit) });
+});
+
+homeApi.get("/events/stream", (c: SleipnirContext) => {
+  const service = getZigbeeService();
+  return streamSSE(c, async (stream) => {
+    await stream.writeSSE({
+      event: "snapshot",
+      data: JSON.stringify({
+        status: service.getStatus(),
+        devices: service.listDevices(),
+        events: service.listEvents(30),
+      }),
+    });
+
+    const unsubscribe = service.subscribe((event) => {
+      void stream.writeSSE({
+        event: "telemetry",
+        data: JSON.stringify(event),
+      });
+    });
+
+    const keepAlive = setInterval(() => {
+      void stream.writeSSE({ event: "ping", data: "ok" });
+    }, 25_000);
+
+    try {
+      await new Promise<void>((resolve) => {
+        c.req.raw.signal.addEventListener("abort", () => resolve(), { once: true });
+      });
+    } finally {
+      clearInterval(keepAlive);
+      unsubscribe();
+    }
+  });
+});
+
+homeApi.post("/permit-join", async (c: SleipnirContext) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = permitJoinSchema.safeParse(body ?? {});
+  if (!parsed.success) {
+    return c.json({ error: "Ungültige Permit-Join-Parameter", details: parsed.error.flatten() }, 400);
+  }
+
+  try {
+    const result = await getZigbeeService().permitJoin(parsed.data.seconds);
+    return c.json(result);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return c.json({ error: msg }, 503);
+  }
+});
+
+homeApi.post("/devices/:ieee/command", async (c: SleipnirContext) => {
+  const ieee = c.req.param("ieee")?.trim();
+  if (!ieee) {
+    return c.json({ error: "Fehlende Geräte-IEEE-Adresse" }, 400);
+  }
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = deviceCommandSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Ungültiger Gerätebefehl", details: parsed.error.flatten() }, 400);
+  }
+
+  if (Object.keys(parsed.data).length === 0) {
+    return c.json({ error: "Mindestens ein Steuerfeld (state, brightness, color_temp) erforderlich" }, 400);
+  }
+
+  try {
+    const result = await getZigbeeService().sendCommand(ieee, parsed.data);
+    return c.json(result);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    const status = msg.includes("nicht gefunden") ? 404 : 503;
+    return c.json({ error: msg }, status);
+  }
+});

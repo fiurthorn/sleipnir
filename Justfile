@@ -4,6 +4,7 @@ default:
 
 mod agentmate 'apps/agentmate/Justfile'
 mod chatmate 'apps/chatmate/Justfile'
+mod eventmate 'apps/eventmate/Justfile'
 mod notemate 'apps/notemate/Justfile'
 mod scanmate 'apps/scanmate/Justfile'
 mod schattenbild 'apps/schattenbild/Justfile'
@@ -68,6 +69,7 @@ build-css:
     @just agentmate build-css
     @just skaldmate build-css
     @just schattenbild build-css
+    @just eventmate build-css
 
 [group('lifecycle')]
 build-client:
@@ -77,6 +79,7 @@ build-client:
     @just agentmate build-client
     @just skaldmate build-client
     @just schattenbild build-client
+    @just eventmate build-client
 
 [group('lifecycle')]
 generate-version:

@@ -9,7 +9,7 @@ import { MateSwitcher, ModelSelect, ThemeToggle } from "@sleipnir/core";
 
 export const ChatPage = () => {
   return (
-    <div class="flex flex-col h-screen overflow-hidden">
+    <div class="flex flex-col h-dvh w-full overflow-hidden">
       <MateSwitcher current="chat" />
       <div x-data="chatmate" class="flex-1 min-h-0 flex overflow-hidden">
         {/* Mobile Backdrop */}
@@ -137,7 +137,7 @@ export const ChatPage = () => {
         </aside>
 
         {/* Main Chat Area */}
-        <main class="flex-1 flex flex-col bg-base-100 overflow-hidden relative">
+        <main class="flex-1 min-w-0 min-h-0 flex flex-col bg-base-100 overflow-hidden relative">
           {/* Top Navbar */}
           <header class="navbar bg-base-100 border-b border-base-content/10 px-3 md:px-6 py-2 flex justify-between z-10 min-h-12 gap-2">
             <div class="flex items-center gap-1.5 md:gap-3 truncate min-w-0">
@@ -170,18 +170,18 @@ export const ChatPage = () => {
               </span>
             </div>
 
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-1.5 sm:gap-3 shrink-0">
               {/* Model Selector */}
               <ModelSelect
                 groupsExpr="modelGroups"
                 xModel="activeModel"
-                class="select select-bordered select-sm max-w-xs font-mono text-xs"
+                class="select select-bordered select-sm max-w-[9.5rem] sm:max-w-xs font-mono text-xs"
                 ariaLabel="Modell auswählen"
               />
 
               <button
                 type="button"
-                class="btn btn-ghost btn-sm btn-circle opacity-70 hover:opacity-100"
+                class="btn btn-ghost btn-sm btn-circle opacity-70 hover:opacity-100 shrink-0"
                 x-on:click="clearCurrentChat()"
                 title="Aktuellen Chat leeren"
               >
@@ -196,7 +196,7 @@ export const ChatPage = () => {
           {/* Message Thread */}
           <div
             id="chat-thread"
-            class="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 max-w-4xl w-full mx-auto"
+            class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-4 sm:p-4 md:p-6 space-y-5 sm:space-y-6 max-w-4xl w-full mx-auto"
           >
             <template
               x-for="msg in (currentChat ? currentChat.messages : [])"
@@ -318,7 +318,7 @@ export const ChatPage = () => {
           </div>
 
           {/* Prompt Input Box */}
-          <footer class="p-4 bg-base-200/50 border-t border-base-content/10">
+          <footer class="shrink-0 p-2.5 sm:p-4 bg-base-200/50 border-t border-base-content/10">
             <div class="max-w-4xl mx-auto flex flex-col gap-2">
               {/* Image Preview if attachedImage exists */}
               <template x-if="attachedImage">
@@ -387,7 +387,7 @@ export const ChatPage = () => {
                   x-on:drop="handleDrop($event)"
                   x-on:dragover="onDragOver($event)"
                   x-bind:placeholder="isImageModelSelected() ? 'Bild-Prompt eingeben... (z.B. Ein Espresso auf Marmor)' : 'Nachricht schreiben... (Bilder per Strg+V pasten, /image für Generierung)'"
-                  class="textarea textarea-bordered flex-1 min-h-[52px] max-h-36 resize-none focus:outline-primary leading-snug"
+                  class="textarea textarea-bordered flex-1 min-h-[44px] sm:min-h-[52px] max-h-36 resize-none focus:outline-primary text-base sm:text-sm leading-snug"
                   rows={1}
                   x-bind:disabled="isLoading"
                 >
@@ -395,7 +395,7 @@ export const ChatPage = () => {
 
                 <button
                   type="submit"
-                  class="btn btn-primary px-5 shadow-sm"
+                  class="btn btn-primary px-3 sm:px-5 shadow-sm shrink-0"
                   x-bind:disabled="isLoading || (!inputPrompt.trim() && !attachedImage)"
                 >
                   <span
@@ -412,7 +412,7 @@ export const ChatPage = () => {
                 </button>
               </form>
 
-              <div class="flex justify-between items-center px-1 text-[11px] opacity-60">
+              <div class="hidden sm:flex justify-between items-center px-1 text-[11px] opacity-60">
                 <span>
                   💡 Tipp: Bilder direkt per <code>Strg+V</code> einfügen oder <code>/image Prompt</code> nutzen.
                 </span>
@@ -460,12 +460,12 @@ export const ChatPage = () => {
           class="modal"
           x-on:close="fullscreenImage = null"
         >
-          <div class="modal-box max-w-[95vw] w-fit max-h-[95vh] p-3 bg-base-300/95 flex flex-col items-center gap-3">
+          <div class="modal-box max-w-[95vw] w-fit max-h-[95dvh] p-3 bg-base-300/95 flex flex-col items-center gap-3">
             <img
               x-show="fullscreenImage"
               x-bind:src="fullscreenImage"
               alt="Vollbildansicht"
-              class="max-w-[90vw] max-h-[80vh] object-contain rounded-lg shadow-xl"
+              class="max-w-[90vw] max-h-[80dvh] object-contain rounded-lg shadow-xl"
             />
             <div class="flex items-center justify-end gap-2 w-full">
               <button

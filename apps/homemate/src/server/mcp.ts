@@ -1,0 +1,99 @@
+/**
+ * @project Sleipnir Stack / Homemate
+ * @authors Stefan & Sam (AI Peer)
+ * @collaboration Erarbeitet im gemeinschaftlichen Dialog.
+ * Architektur & Review: Stefan | Implementation & Synthese: Sam
+ */
+
+import { VERSION } from "@sleipnir/core";
+import { MCP_ANNOTATIONS, McpServer } from "@sleipnir/core/mcp";
+import { z } from "zod";
+import { deviceCommandSchema, permitJoinSchema } from "./domain/types.ts";
+import { getZigbeeService } from "./services/zigbee.ts";
+
+/** Erstellt den Homemate MCP-Server mit Parität zu den REST-Endpunkten. */
+export function createHomemateMcpServer(): McpServer {
+  const server = new McpServer({
+    name: "homemate",
+    version: VERSION,
+  });
+
+  server.registerTool(
+    "homemate_status",
+    {
+      description: "Liefert den aktuellen Verbindungsstatus des Zigbee-Hubs (SLZB-06U) und der InfluxDB.",
+      inputSchema: {},
+      annotations: MCP_ANNOTATIONS.readOnly,
+    },
+    () => {
+      return {
+        content: [{ type: "text", text: JSON.stringify(getZigbeeService().getStatus(), null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_list_devices",
+    {
+      description: "Listet alle gepairten Zigbee-Geräte inkl. letztem bekannten Zustand auf.",
+      inputSchema: {},
+      annotations: MCP_ANNOTATIONS.readOnly,
+    },
+    () => {
+      return {
+        content: [{ type: "text", text: JSON.stringify({ devices: getZigbeeService().listDevices() }, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_list_events",
+    {
+      description: "Gibt die letzten empfangenen Zigbee-Telemetrie- und System-Events zurück.",
+      inputSchema: {
+        limit: z.number().int().min(1).max(100).optional().describe("Anzahl Events (Standard: 25)"),
+      },
+      annotations: MCP_ANNOTATIONS.readOnly,
+    },
+    ({ limit }) => {
+      return {
+        content: [{ type: "text", text: JSON.stringify({ events: getZigbeeService().listEvents(limit ?? 25) }, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_permit_join",
+    {
+      description: "Aktiviert oder beendet den Zigbee-Anlernmodus (Permit Join) für neue Geräte.",
+      inputSchema: permitJoinSchema.shape,
+      annotations: MCP_ANNOTATIONS.write,
+    },
+    async ({ seconds }) => {
+      const result = await getZigbeeService().permitJoin(seconds);
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_send_command",
+    {
+      description: "Sendet einen Steuerbefehl (z. B. state ON/OFF/TOGGLE, brightness) an ein Zigbee-Gerät.",
+      inputSchema: {
+        ieeeAddr: z.string().min(1).describe("IEEE-Adresse des Zigbee-Geräts"),
+        ...deviceCommandSchema.shape,
+      },
+      annotations: MCP_ANNOTATIONS.write,
+    },
+    async ({ ieeeAddr, state, brightness, color_temp }) => {
+      const result = await getZigbeeService().sendCommand(ieeeAddr, { state, brightness, color_temp });
+      return {
+        content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    },
+  );
+
+  return server;
+}

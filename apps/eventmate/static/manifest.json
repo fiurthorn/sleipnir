@@ -1,0 +1,10 @@
+{
+  "name": "Eventmate | Sleipnir Ops & Events",
+  "short_name": "Eventmate",
+  "description": "Zentrale Event-Inbox, System-Telemetrie & Push-Alarme für Sleipnir",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#1d232a",
+  "theme_color": "#1d232a"
+}

@@ -612,3 +612,21 @@ export async function readAssetBytes(fileName: string): Promise<{ bytes: Uint8Ar
     return null;
   }
 }
+
+export async function listAssetFiles(): Promise<string[]> {
+  await initSkaldStorage();
+  const files: string[] = [];
+  for await (const entry of Deno.readDir(getDirs().assetsDir)) {
+    if (entry.isFile) {
+      files.push(entry.name);
+    }
+  }
+  return files.sort();
+}
+
+export async function deleteAssetFile(fileName: string): Promise<boolean> {
+  await initSkaldStorage();
+  const safeName = basename(fileName).replace(/[^a-zA-Z0-9._-]/g, "_");
+  if (!safeName) return false;
+  return await deleteFileIfExists(join(getDirs().assetsDir, safeName));
+}

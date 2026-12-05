@@ -8,6 +8,7 @@
 import { MCP_ANNOTATIONS, mcpError, mcpJson, McpServer, z } from "@sleipnir/core/mcp";
 import { tool, type ToolSet } from "ai";
 import { VERSION } from "../../../../packages/sleipnir/src/version.g.ts";
+import { cleanupOrphanedSkaldAssets, runSkaldConsistencyCheck } from "./services/consistency.ts";
 import { saveDataUrlAsAsset } from "./services/image.ts";
 import { resolveSkaldId } from "./services/lookup.ts";
 import {
@@ -702,6 +703,27 @@ const SKALD_TOOLS = [
       const deleted = await deleteSession(id);
       if (!deleted) throw new Error(`Session '${id}' nicht gefunden`);
       return { deleted: true, id };
+    },
+  }),
+  defineSkaldTool({
+    name: "skaldmate_check_consistency",
+    description: "Prüft alle Beziehungen zwischen Szenen, Chats, Charakteren, Personas, Orten, Spielleitern und Asset-Bildern auf lose Enden.",
+    shape: {
+      notifyEventmate: z.boolean().optional().describe("Optional: Gefundene Probleme direkt an Eventmate melden"),
+    },
+    annotations: MCP_ANNOTATIONS.readOnly,
+    execute: async ({ notifyEventmate }) => {
+      return await runSkaldConsistencyCheck({ notifyEventmate });
+    },
+  }),
+  defineSkaldTool({
+    name: "skaldmate_cleanup_orphaned_assets",
+    description: "Löscht verwaiste Bilddateien im Asset-Ordner, auf die keine Entität und kein Chat mehr verweist.",
+    shape: {},
+    annotations: MCP_ANNOTATIONS.destructive,
+    mutatesData: true,
+    execute: async () => {
+      return await cleanupOrphanedSkaldAssets();
     },
   }),
 ];

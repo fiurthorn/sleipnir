@@ -14,6 +14,7 @@ export * from "./src/components/MateSwitcher.tsx";
 export * from "./src/components/ModelSelect.tsx";
 export * from "./src/components/ThemeToggle.tsx";
 export * from "./src/cors.ts";
+export * from "./src/events.ts";
 export * from "./src/hsts.ts";
 export * from "./src/jsonpath.ts";
 export * from "./src/providers.ts";

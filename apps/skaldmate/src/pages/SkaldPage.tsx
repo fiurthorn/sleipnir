@@ -106,7 +106,7 @@ export const SkaldPage = () => {
           class="w-full md:w-80 bg-base-200 border-r border-base-content/10 flex flex-col z-50 md:z-10 md:relative"
           x-bind:class="mobileMenuOpen ? 'fixed inset-y-0 left-0 shadow-2xl flex' : 'hidden md:flex'"
         >
-          <div class="p-4 border-b border-base-content/10 flex items-center justify-between gap-2">
+          <div class="px-4 py-3 border-b border-base-content/10 flex items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <img
                 src={LOGO_WORDMARK}
@@ -123,101 +123,71 @@ export const SkaldPage = () => {
               />
               <span class="badge badge-primary badge-outline font-mono text-[10px]">Skaldmate</span>
             </div>
-            <div class="flex items-center gap-1">
-              <ThemeToggle />
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs btn-square md:hidden"
-                x-on:click="closeMobileMenu"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-
-          {/* Navigation: Mobile Dropdown */}
-          <div class="p-2 border-b border-base-content/10 md:hidden">
-            <select class="select select-sm select-bordered w-full font-medium" x-model="sidebarTab">
-              <option value="sessions">💬 Chats</option>
-              <option value="scenes">🎬 Szenen</option>
-              <option value="characters">🧑 Charaktere</option>
-              <option value="personas">🎭 Ich</option>
-              <option value="locations">📍 Orte</option>
-              <option value="gamemasters">🎙 Leiter</option>
-            </select>
-          </div>
-
-          {/* Navigation: Desktop Scrollable Tabs with < and > */}
-          <div class="hidden md:flex items-center gap-1 p-2 border-b border-base-content/10">
             <button
               type="button"
-              class="btn btn-ghost btn-xs btn-square shrink-0"
-              x-on:click="scrollSidebarTabs(-1)"
-              title="Tabs nach links scrollen"
+              class="btn btn-ghost btn-xs btn-square md:hidden"
+              x-on:click="closeMobileMenu"
+              title="Menü schließen"
             >
-              ‹
+              ✕
             </button>
-            <div
-              id="skald-sidebar-tabs"
-              x-on:wheel="scrollSidebarTabsWheel"
-              class="flex-1 flex items-center gap-1 overflow-x-auto select-none text-[11px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-              <button
-                type="button"
-                class="btn btn-xs shrink-0"
-                x-bind:class="sidebarTab === 'sessions' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="setTabSessions"
-              >
-                Chats
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs shrink-0"
-                x-bind:class="sidebarTab === 'scenes' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="setTabScenes"
-              >
-                Szenen
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs shrink-0"
-                x-bind:class="sidebarTab === 'characters' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="setTabCharacters"
-              >
-                Charaktere
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs shrink-0"
-                x-bind:class="sidebarTab === 'personas' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="setTabPersonas"
-              >
-                Ich
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs shrink-0"
-                x-bind:class="sidebarTab === 'locations' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="setTabLocations"
-              >
-                Orte
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs shrink-0"
-                x-bind:class="sidebarTab === 'gamemasters' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="setTabGameMasters"
-              >
-                Leiter
-              </button>
-            </div>
+          </div>
+
+          {/* Navigation: Kompaktes 3x2 Tab-Grid für Mobile & Desktop */}
+          <div class="grid grid-cols-3 gap-1 p-2 border-b border-base-content/10 bg-base-200/60">
             <button
               type="button"
-              class="btn btn-ghost btn-xs btn-square shrink-0"
-              x-on:click="scrollSidebarTabs(1)"
-              title="Tabs nach rechts scrollen"
+              class="btn btn-xs justify-start gap-1.5 px-2 font-medium"
+              x-bind:class="sidebarTab === 'sessions' ? 'btn-primary shadow-sm' : 'btn-ghost bg-base-100/50'"
+              x-on:click="setTabSessions"
             >
-              ›
+              <span>💬</span>
+              <span class="truncate">Chats</span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-xs justify-start gap-1.5 px-2 font-medium"
+              x-bind:class="sidebarTab === 'scenes' ? 'btn-primary shadow-sm' : 'btn-ghost bg-base-100/50'"
+              x-on:click="setTabScenes"
+            >
+              <span>🎬</span>
+              <span class="truncate">Szenen</span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-xs justify-start gap-1.5 px-2 font-medium"
+              x-bind:class="sidebarTab === 'characters' ? 'btn-primary shadow-sm' : 'btn-ghost bg-base-100/50'"
+              x-on:click="setTabCharacters"
+            >
+              <span>🧑</span>
+              <span class="truncate">Figuren</span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-xs justify-start gap-1.5 px-2 font-medium"
+              x-bind:class="sidebarTab === 'personas' ? 'btn-primary shadow-sm' : 'btn-ghost bg-base-100/50'"
+              x-on:click="setTabPersonas"
+            >
+              <span>🎭</span>
+              <span class="truncate">Ich</span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-xs justify-start gap-1.5 px-2 font-medium"
+              x-bind:class="sidebarTab === 'locations' ? 'btn-primary shadow-sm' : 'btn-ghost bg-base-100/50'"
+              x-on:click="setTabLocations"
+            >
+              <span>📍</span>
+              <span class="truncate">Orte</span>
+            </button>
+            <button
+              type="button"
+              class="btn btn-xs justify-start gap-1.5 px-2 font-medium"
+              x-bind:class="sidebarTab === 'gamemasters' ? 'btn-primary shadow-sm' : 'btn-ghost bg-base-100/50'"
+              x-on:click="setTabGameMasters"
+            >
+              <span>🎙</span>
+              <span class="truncate">Leiter</span>
             </button>
           </div>
 
@@ -260,13 +230,13 @@ export const SkaldPage = () => {
                   </div>
                   <button
                     type="button"
-                    class="btn btn-ghost btn-xs h-6 min-h-0 px-2 text-primary shrink-0"
-                    title="Chat starten"
+                    class="btn btn-ghost btn-xs h-7 min-h-0 px-2 text-primary shrink-0"
+                    title="Neuen Chat aus dieser Szene starten"
                     x-bind:data-id="sc.id"
                     x-bind:disabled="sceneStartLoading"
                     x-on:click="startChatFromScene"
                   >
-                    + Chat starten
+                    ▶ Start
                   </button>
                 </div>
               </template>
@@ -430,6 +400,7 @@ export const SkaldPage = () => {
                 type="button"
                 class="btn btn-ghost btn-sm sm:btn-xs btn-square md:hidden shrink-0"
                 x-on:click="openMobileMenu"
+                aria-label="Menü öffnen"
               >
                 ☰
               </button>
@@ -439,38 +410,42 @@ export const SkaldPage = () => {
               />
               <span
                 x-show="viewMode === 'chat' && activeSession"
-                class="badge badge-sm badge-outline font-mono hidden sm:inline-flex shrink-0"
+                class="badge badge-sm badge-ghost border border-base-content/15 font-mono hidden lg:inline-flex shrink-0"
                 x-text="'📍 ' + activeLocationName"
                 style="display: none;"
               />
             </div>
 
-            {/* Desktop Header Actions */}
-            <div class="hidden sm:flex items-center gap-1.5 shrink-0">
+            {/* Unified Header Actions (Desktop & Mobile) */}
+            <div class="flex items-center gap-1.5 shrink-0">
+              {/* Active TTS Controls */}
               <div x-show="speakingMessageId" class="flex items-center gap-1" style="display: none;">
                 <button
                   type="button"
-                  class="btn btn-xs"
+                  class="btn btn-sm sm:btn-xs px-2.5 sm:px-2"
                   x-bind:class="ttsPaused ? 'btn-success' : 'btn-warning'"
                   x-on:click="togglePauseSpeaking"
-                  title="Sprachausgabe pausieren oder an derselben Stelle fortsetzen"
+                  title="Sprachausgabe pausieren oder fortsetzen"
                 >
-                  <span x-text="ttsPaused ? '▶ Weiter' : '⏸ Pause'" />
+                  <span class="sm:hidden" x-text="ttsPaused ? '▶' : '⏸'" />
+                  <span class="hidden sm:inline" x-text="ttsPaused ? '▶ Weiter' : '⏸ Pause'" />
                 </button>
                 <button
                   type="button"
-                  class="btn btn-xs btn-error btn-outline"
+                  class="btn btn-sm sm:btn-xs btn-error btn-outline px-2"
                   x-on:click="stopSpeaking"
                   title="Sprachausgabe komplett beenden"
                 >
                   ⏹
                 </button>
               </div>
+
+              {/* Primary Chat Actions */}
               <template x-if="viewMode === 'chat' && activeSession">
                 <div class="flex items-center gap-1.5">
                   <button
                     type="button"
-                    class="btn btn-xs btn-outline"
+                    class="btn btn-sm sm:btn-xs btn-outline px-2.5 sm:px-2"
                     x-bind:disabled="turnLoading"
                     x-on:click="continueScene"
                     title="Spielleiter & Charaktere ohne eigene Nachricht fortfahren lassen"
@@ -479,7 +454,7 @@ export const SkaldPage = () => {
                   </button>
                   <button
                     type="button"
-                    class="btn btn-xs btn-outline"
+                    class="hidden sm:inline-flex btn btn-xs btn-outline"
                     x-bind:disabled="imageLoading"
                     x-on:click="generateSceneImage"
                     title="Szenenbild aus aktuellem Moment generieren"
@@ -489,99 +464,46 @@ export const SkaldPage = () => {
                   </button>
                   <button
                     type="button"
-                    class="btn btn-xs"
+                    class="hidden sm:inline-flex btn btn-xs"
                     x-bind:class="showNotesPanel ? 'btn-primary' : 'btn-outline'"
                     x-on:click="toggleNotesPanel"
                     title="Zustand, Parameter &amp; initialen Prompt anzeigen/ausblenden"
                   >
                     ⚙️ Zustand
                   </button>
-                  <button
-                    type="button"
-                    class="btn btn-xs btn-ghost"
-                    x-on:click="closeChat"
-                    title="Chat schließen und zum Startbildschirm zurückkehren"
-                  >
-                    ✕ Schließen
-                  </button>
                 </div>
               </template>
+
+              {/* Desktop Workshop Toggle */}
               <button
                 type="button"
-                class="btn btn-xs btn-outline"
+                class="hidden sm:inline-flex btn btn-xs btn-outline"
                 x-bind:class="showWorkshop ? 'btn-primary' : ''"
                 x-on:click="toggleWorkshop"
                 title="Neutraler Werkstatt-Chat zum Entwickeln von Charakteren & Szenen"
               >
                 🧠 Werkstatt
               </button>
-              <button
-                type="button"
-                class="btn btn-xs btn-ghost font-mono"
-                x-on:click="openHelpModal"
-                title="Kurzanleitung & Makrosyntax"
-              >
-                ? Hilfe
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs btn-ghost"
-                x-on:click="openSettingsModal"
-                title="Einstellungen (z. B. Chat-Schriftgröße)"
-              >
-                🛠 Einstellungen
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs btn-ghost"
-                x-on:click="reloadApp"
-                title="Seite komplett neu laden (Cache leeren)"
-              >
-                ↻ Reload
-              </button>
-            </div>
 
-            {/* Mobile Header Actions (kompakt im Menü) */}
-            <div class="flex sm:hidden items-center gap-1.5 shrink-0">
-              <div x-show="speakingMessageId" class="flex items-center gap-1" style="display: none;">
-                <button
-                  type="button"
-                  class="btn btn-sm px-2.5"
-                  x-bind:class="ttsPaused ? 'btn-success' : 'btn-warning'"
-                  x-on:click="togglePauseSpeaking"
-                  title="Sprachausgabe pausieren oder fortsetzen"
-                >
-                  <span x-text="ttsPaused ? '▶' : '⏸'" />
-                </button>
-                <button
-                  type="button"
-                  class="btn btn-sm btn-error btn-outline px-2"
-                  x-on:click="stopSpeaking"
-                  title="Sprachausgabe komplett beenden"
-                >
-                  ⏹
-                </button>
-              </div>
-              <button
-                x-show="viewMode === 'chat' && activeSession"
-                type="button"
-                class="btn btn-sm btn-outline px-2.5"
-                x-bind:disabled="turnLoading"
-                x-on:click="continueScene"
-                title="Weiter"
-                style="display: none;"
-              >
-                ▶ Weiter
-              </button>
+              <ThemeToggle />
+
+              {/* Unified Overflow / Utility Menu */}
               <div class="dropdown dropdown-end">
-                <button type="button" tabindex={0} class="btn btn-sm btn-ghost btn-square text-lg" aria-label="Menü">
+                <button
+                  type="button"
+                  tabindex={0}
+                  class="btn btn-sm sm:btn-xs btn-ghost btn-square text-base"
+                  aria-label="Weitere Aktionen"
+                  title="Weitere Aktionen"
+                >
                   ⋮
                 </button>
                 <ul
                   tabindex={0}
-                  class="dropdown-content menu bg-base-200 border border-base-content/15 rounded-box z-50 w-52 p-2 shadow-xl gap-1"
+                  class="dropdown-content menu bg-base-200 border border-base-content/15 rounded-box z-50 w-56 p-2 shadow-xl gap-0.5 text-sm sm:text-xs"
                 >
-                  <li x-show="viewMode === 'chat' && activeSession" style="display: none;">
+                  {/* Mobile-only primary shortcuts */}
+                  <li class="sm:hidden" x-show="viewMode === 'chat' && activeSession" style="display: none;">
                     <button
                       type="button"
                       x-bind:disabled="imageLoading"
@@ -591,11 +513,21 @@ export const SkaldPage = () => {
                       <span>🖼 Szenenbild erstellen</span>
                     </button>
                   </li>
-                  <li x-show="viewMode === 'chat' && activeSession" style="display: none;">
+                  <li class="sm:hidden" x-show="viewMode === 'chat' && activeSession" style="display: none;">
                     <button type="button" x-on:click="toggleNotesPanel">
                       <span x-text="showNotesPanel ? '⚙️ Zustand ausblenden' : '⚙️ Zustand &amp; Prompt'" />
                     </button>
                   </li>
+                  <li class="sm:hidden">
+                    <button type="button" x-on:click="toggleWorkshop">
+                      <span>🧠 Werkstatt-Chat</span>
+                    </button>
+                  </li>
+                  <li class="sm:hidden menu-title px-2 py-0.5">
+                    <span class="border-t border-base-content/10 block w-full" />
+                  </li>
+
+                  {/* Navigation & Session */}
                   <li x-show="viewMode === 'chat' && activeSession" style="display: none;">
                     <button type="button" x-on:click="closeChat">
                       <span>✕ Chat schließen</span>
@@ -606,11 +538,8 @@ export const SkaldPage = () => {
                       <span>🏠 Startbildschirm</span>
                     </button>
                   </li>
-                  <li>
-                    <button type="button" x-on:click="toggleWorkshop">
-                      <span>🧠 Werkstatt-Chat</span>
-                    </button>
-                  </li>
+
+                  {/* Global Utilities */}
                   <li>
                     <button type="button" x-on:click="openHelpModal">
                       <span>❓ Kurzanleitung &amp; Makros</span>
@@ -623,7 +552,7 @@ export const SkaldPage = () => {
                   </li>
                   <li>
                     <button type="button" x-on:click="reloadApp">
-                      <span>↻ Seite neu laden (Cache)</span>
+                      <span>↻ Seite neu laden</span>
                     </button>
                   </li>
                 </ul>
@@ -758,16 +687,16 @@ export const SkaldPage = () => {
                     <div class="flex flex-wrap justify-between items-center gap-2">
                       <h2 class="font-bold text-lg">Charakter</h2>
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <div x-show="charForm.id" class="flex items-center gap-1.5" style="display: none;">
-                          <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="charForm.id" />
-                          <button
-                            type="button"
-                            class="btn btn-xs btn-ghost border border-base-content/15"
-                            x-on:click="copyEntityId(charForm.id)"
-                          >
-                            <span x-text="copiedId === charForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
-                          </button>
-                        </div>
+                        <button
+                          x-show="charForm.id"
+                          type="button"
+                          class="btn btn-xs btn-ghost font-mono opacity-70 hover:opacity-100"
+                          x-bind:title="'ID kopieren: ' + charForm.id"
+                          x-on:click="copyEntityId(charForm.id)"
+                          style="display: none;"
+                        >
+                          <span x-text="copiedId === charForm.id ? '✓ Kopiert' : '📋 ID'" />
+                        </button>
                         <button
                           x-show="charForm.id && !charForm.portraitFile"
                           type="button"
@@ -993,16 +922,16 @@ export const SkaldPage = () => {
                     <div class="flex flex-wrap justify-between items-center gap-2">
                       <h2 class="font-bold text-lg">Meine Persona</h2>
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <div x-show="personaForm.id" class="flex items-center gap-1.5" style="display: none;">
-                          <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="personaForm.id" />
-                          <button
-                            type="button"
-                            class="btn btn-xs btn-ghost border border-base-content/15"
-                            x-on:click="copyEntityId(personaForm.id)"
-                          >
-                            <span x-text="copiedId === personaForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
-                          </button>
-                        </div>
+                        <button
+                          x-show="personaForm.id"
+                          type="button"
+                          class="btn btn-xs btn-ghost font-mono opacity-70 hover:opacity-100"
+                          x-bind:title="'ID kopieren: ' + personaForm.id"
+                          x-on:click="copyEntityId(personaForm.id)"
+                          style="display: none;"
+                        >
+                          <span x-text="copiedId === personaForm.id ? '✓ Kopiert' : '📋 ID'" />
+                        </button>
                         <button
                           x-show="personaForm.id && !personaForm.portraitFile"
                           type="button"
@@ -1099,16 +1028,16 @@ export const SkaldPage = () => {
                     <div class="flex flex-wrap justify-between items-center gap-2">
                       <h2 class="font-bold text-lg">Ort / Location</h2>
                       <div class="flex flex-wrap items-center gap-1.5">
-                        <div x-show="locationForm.id" class="flex items-center gap-1.5" style="display: none;">
-                          <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="locationForm.id" />
-                          <button
-                            type="button"
-                            class="btn btn-xs btn-ghost border border-base-content/15"
-                            x-on:click="copyEntityId(locationForm.id)"
-                          >
-                            <span x-text="copiedId === locationForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
-                          </button>
-                        </div>
+                        <button
+                          x-show="locationForm.id"
+                          type="button"
+                          class="btn btn-xs btn-ghost font-mono opacity-70 hover:opacity-100"
+                          x-bind:title="'ID kopieren: ' + locationForm.id"
+                          x-on:click="copyEntityId(locationForm.id)"
+                          style="display: none;"
+                        >
+                          <span x-text="copiedId === locationForm.id ? '✓ Kopiert' : '📋 ID'" />
+                        </button>
                         <button
                           type="button"
                           class="btn btn-xs btn-outline"
@@ -1308,16 +1237,16 @@ export const SkaldPage = () => {
                   <form x-on:submit="saveGmForm" class="flex flex-col gap-3">
                     <div class="flex flex-wrap justify-between items-center gap-2">
                       <h2 class="font-bold text-lg">Spielleiter</h2>
-                      <div x-show="gmForm.id" class="flex items-center gap-1.5" style="display: none;">
-                        <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="gmForm.id" />
-                        <button
-                          type="button"
-                          class="btn btn-xs btn-ghost border border-base-content/15"
-                          x-on:click="copyEntityId(gmForm.id)"
-                        >
-                          <span x-text="copiedId === gmForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
-                        </button>
-                      </div>
+                      <button
+                        x-show="gmForm.id"
+                        type="button"
+                        class="btn btn-xs btn-ghost font-mono opacity-70 hover:opacity-100"
+                        x-bind:title="'ID kopieren: ' + gmForm.id"
+                        x-on:click="copyEntityId(gmForm.id)"
+                        style="display: none;"
+                      >
+                        <span x-text="copiedId === gmForm.id ? '✓ Kopiert' : '📋 ID'" />
+                      </button>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <label class="flex flex-col gap-1 w-full">
@@ -1385,16 +1314,16 @@ export const SkaldPage = () => {
                   <form x-on:submit="saveSceneForm" class="flex flex-col gap-3">
                     <div class="flex flex-wrap justify-between items-center gap-2">
                       <h2 class="font-bold text-lg">Szene (Vorlage)</h2>
-                      <div x-show="sceneForm.id" class="flex items-center gap-1.5" style="display: none;">
-                        <code class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all" x-text="sceneForm.id" />
-                        <button
-                          type="button"
-                          class="btn btn-xs btn-ghost border border-base-content/15"
-                          x-on:click="copyEntityId(sceneForm.id)"
-                        >
-                          <span x-text="copiedId === sceneForm.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
-                        </button>
-                      </div>
+                      <button
+                        x-show="sceneForm.id"
+                        type="button"
+                        class="btn btn-xs btn-ghost font-mono opacity-70 hover:opacity-100"
+                        x-bind:title="'ID kopieren: ' + sceneForm.id"
+                        x-on:click="copyEntityId(sceneForm.id)"
+                        style="display: none;"
+                      >
+                        <span x-text="copiedId === sceneForm.id ? '✓ Kopiert' : '📋 ID'" />
+                      </button>
                     </div>
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Szenen-Titel</span>
@@ -1681,55 +1610,92 @@ export const SkaldPage = () => {
             {/* Optional Scene State, Cast/Location Bar, Inventory, GM Notes & Compressed Summary Drawer */}
             <div
               x-show="showNotesPanel"
-              class="flex-1 min-h-0 sm:flex-none sm:shrink-0 block p-4 pb-10 sm:px-4 sm:py-3 bg-base-200 border-b border-base-content/10 space-y-3.5 sm:space-y-3 sm:max-h-[65vh] overflow-y-auto"
+              class="flex-1 min-h-0 sm:flex-none sm:shrink-0 flex flex-col bg-base-200 border-b border-base-content/10 sm:max-h-[65vh] overflow-hidden"
               style="display: none;"
             >
-              <div class="flex flex-wrap justify-between items-center text-sm sm:text-xs gap-2">
-                <div class="flex flex-wrap items-center gap-2">
-                  <span class="font-semibold">Chat-Titel &amp; Zustand</span>
-                  <div x-show="activeSession && activeSession.id" class="flex items-center gap-1.5" style="display: none;">
-                    <code
-                      class="px-2 py-0.5 rounded bg-base-300 text-xs font-mono opacity-80 select-all"
-                      x-text="activeSession ? activeSession.id : ''"
-                    />
-                    <button
-                      type="button"
-                      class="btn btn-xs btn-ghost border border-base-content/15"
-                      x-on:click="copyEntityId(activeSession ? activeSession.id : '')"
-                    >
-                      <span x-text="activeSession && copiedId === activeSession.id ? '✓ Kopiert' : '📋 Kopiere ID'" />
-                    </button>
-                  </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" class="btn btn-sm sm:btn-xs btn-outline" x-on:click="saveActiveSessionAsScene">💾 Als Szene</button>
-                  <button type="button" class="btn btn-sm sm:btn-xs btn-outline" x-on:click="exportSessionToNotemate">📓 Nach NoteMate</button>
-                  <button
-                    type="button"
-                    class="btn btn-sm sm:btn-xs btn-outline"
-                    x-bind:disabled="exportAudioLoading"
-                    x-on:click="exportSessionAudio"
-                    title="Komplette Geschichte mehrstimmig als MP3 über Supertonic rendern"
+              {/* Panel Header */}
+              <div class="shrink-0 px-4 py-2.5 border-b border-base-content/10 bg-base-200/95 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-bold text-sm truncate">⚙️ Szenen-Zustand</span>
+                  <span
+                    x-show="activeSession && copiedId === activeSession.id"
+                    class="badge badge-xs badge-success font-mono"
+                    style="display: none;"
                   >
-                    <span x-show="exportAudioLoading" class="loading loading-spinner loading-xs" style="display: none;" />
-                    <span>🎧 Hörspiel-MP3</span>
-                  </button>
+                    ID kopiert
+                  </span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
                   <a
                     x-show="latestAudioExport && activeSession"
                     x-bind:href="getLatestAudioExportUrl()"
                     x-bind:download="latestAudioExport ? latestAudioExport.fileName : ''"
-                    class="btn btn-sm sm:btn-xs btn-success btn-outline"
+                    class="btn btn-xs btn-success btn-outline"
                     title="Letzte fertige MP3 direkt herunterladen"
                     style="display: none;"
                   >
                     ⬇ MP3
                   </a>
-                  <button type="button" class="btn btn-sm sm:btn-xs btn-outline" x-on:click="openCloneModal">📋 Klonen</button>
-                  <button type="button" class="btn btn-sm sm:btn-xs btn-error btn-outline" x-on:click="deleteActiveSession">🗑 Löschen</button>
-                  <button type="button" class="btn btn-sm sm:btn-xs btn-primary" x-on:click="saveSceneState">Speichern</button>
+                  <button type="button" class="btn btn-xs btn-primary" x-on:click="saveSceneState">
+                    Speichern
+                  </button>
+                  <div class="dropdown dropdown-end">
+                    <button
+                      type="button"
+                      tabindex={0}
+                      class="btn btn-xs btn-ghost btn-square text-base"
+                      aria-label="Session-Aktionen"
+                      title="Weitere Session-Aktionen"
+                    >
+                      ⋮
+                    </button>
+                    <ul
+                      tabindex={0}
+                      class="dropdown-content menu bg-base-100 border border-base-content/15 rounded-box z-50 w-56 p-2 shadow-xl gap-0.5 text-xs"
+                    >
+                      <li>
+                        <button type="button" x-on:click="saveActiveSessionAsScene">
+                          <span>💾 Als Szene speichern</span>
+                        </button>
+                      </li>
+                      <li>
+                        <button type="button" x-on:click="exportSessionToNotemate">
+                          <span>📓 Nach NoteMate exportieren</span>
+                        </button>
+                      </li>
+                      <li>
+                        <button
+                          type="button"
+                          x-bind:disabled="exportAudioLoading"
+                          x-on:click="exportSessionAudio"
+                        >
+                          <span x-show="exportAudioLoading" class="loading loading-spinner loading-xs" style="display: none;" />
+                          <span>🎧 Hörspiel-MP3 rendern</span>
+                        </button>
+                      </li>
+                      <li>
+                        <button type="button" x-on:click="openCloneModal">
+                          <span>📋 Chat klonen</span>
+                        </button>
+                      </li>
+                      <li x-show="activeSession && activeSession.id" style="display: none;">
+                        <button type="button" x-on:click="copyEntityId(activeSession ? activeSession.id : '')">
+                          <span>🆔 Session-ID kopieren</span>
+                        </button>
+                      </li>
+                      <li class="menu-title px-2 py-0.5">
+                        <span class="border-t border-base-content/10 block w-full" />
+                      </li>
+                      <li>
+                        <button type="button" class="text-error" x-on:click="deleteActiveSession">
+                          <span>🗑 Chat löschen</span>
+                        </button>
+                      </li>
+                    </ul>
+                  </div>
                   <button
                     type="button"
-                    class="btn btn-sm sm:btn-xs btn-ghost btn-square"
+                    class="btn btn-xs btn-ghost btn-square"
                     x-on:click="toggleNotesPanel"
                     title="Zustand &amp; Parameter schließen"
                   >
@@ -1737,230 +1703,241 @@ export const SkaldPage = () => {
                   </button>
                 </div>
               </div>
-              <div
-                x-show="exportAudioLoading"
-                class="p-2.5 rounded-lg bg-base-100 border border-primary/25 flex flex-col gap-1.5 text-xs"
-                style="display: none;"
-              >
-                <div class="flex justify-between items-center gap-2">
-                  <span class="font-medium" x-text="exportAudioLabel" />
-                  <span class="font-mono opacity-75" x-text="exportAudioPercent + '%'" />
-                </div>
-                <progress class="progress progress-primary w-full h-2" x-bind:value="exportAudioPercent" max="100" />
-              </div>
-              {/* Ort, Karte/Bild & anwesende Charaktere */}
-              <div class="p-2.5 rounded-lg bg-base-100/70 border border-base-content/10 flex flex-wrap items-center gap-2 text-xs">
-                <select
-                  class="select select-sm sm:select-xs select-bordered bg-base-100 font-semibold shrink-0"
-                  x-bind:value="activeSession ? activeSession.locationId : ''"
-                  x-on:change="changeSessionLocation"
-                  title="Aktuellen Ort wechseln"
-                >
-                  <template x-for="l in sessionLocationTree" x-bind:key="l.id">
-                    <option x-bind:value="l.id" x-text="(l.depth > 0 ? '↳ ' : '📍 ') + l.name" />
-                  </template>
-                </select>
-                <button
-                  x-show="activeLocation && activeLocation.mapFile"
-                  type="button"
-                  class="btn btn-sm sm:btn-xs btn-ghost px-2 sm:px-1.5 shrink-0"
-                  x-on:click="openLocationMediaModal('map')"
-                  title="Ortskarte / Grundriss anzeigen"
+
+              {/* Scrollable Panel Body */}
+              <div class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
+                <div
+                  x-show="exportAudioLoading"
+                  class="p-2.5 rounded-xl bg-base-100 border border-primary/25 flex flex-col gap-1.5 text-xs"
                   style="display: none;"
                 >
-                  🗺
-                </button>
-                <button
-                  x-show="activeLocation && activeLocation.imageFile"
-                  type="button"
-                  class="btn btn-sm sm:btn-xs btn-ghost px-2 sm:px-1.5 shrink-0"
-                  x-on:click="openLocationMediaModal('image')"
-                  title="Ortsbild anzeigen"
-                  style="display: none;"
-                >
-                  🖼
-                </button>
-                <span class="opacity-60 shrink-0">Gruppe:</span>
-                <template x-for="c in activeCast" x-bind:key="c.id">
-                  <button
-                    type="button"
-                    class="badge badge-md sm:badge-sm badge-outline hover:badge-primary cursor-pointer gap-1.5 py-3 sm:py-2.5 shrink-0"
-                    x-bind:data-id="c.id"
-                    x-on:click="nudgeCharacter"
-                    title="Begleiter – klicken zum Antworten"
-                  >
-                    <img
-                      x-show="c.portraitFile"
-                      x-bind:src="c.portraitFile ? ('./api/assets/' + c.portraitFile) : ''"
-                      class="w-4 h-4 rounded object-cover"
-                      style="display: none;"
-                    />
-                    <span x-text="c.name" />
-                  </button>
-                </template>
-                <template x-if="activeResidents.length > 0">
-                  <span class="opacity-60 ml-1 shrink-0">Vor Ort:</span>
-                </template>
-                <template x-for="r in activeResidents" x-bind:key="r.id">
-                  <button
-                    type="button"
-                    class="badge badge-md sm:badge-sm badge-secondary badge-outline hover:badge-secondary cursor-pointer gap-1.5 py-3 sm:py-2.5 shrink-0"
-                    x-bind:data-id="r.id"
-                    x-on:click="nudgeCharacter"
-                    title="Charakter vor Ort – klicken zum Antworten"
-                  >
-                    <img
-                      x-show="r.portraitFile"
-                      x-bind:src="r.portraitFile ? ('./api/assets/' + r.portraitFile) : ''"
-                      class="w-4 h-4 rounded object-cover"
-                      style="display: none;"
-                    />
-                    <span x-text="'📍 ' + r.name" />
-                  </button>
-                </template>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-2">
-                <label class="flex flex-col gap-1 w-full">
-                  <span class="text-xs sm:text-[11px] font-semibold opacity-70">Chat-Name</span>
-                  <input
-                    type="text"
-                    class="input input-sm sm:input-xs input-bordered w-full text-base sm:text-xs"
-                    placeholder="Name dieses Chats..."
-                    x-model="sessionTitleDraft"
-                  />
-                </label>
-                <label class="flex flex-col gap-1 w-full">
-                  <span class="text-xs sm:text-[11px] font-semibold opacity-70">Spontane Nebenfiguren</span>
-                  <select class="select select-sm sm:select-xs select-bordered w-full text-sm sm:text-xs" x-model="sessionAllowExtrasDraft">
-                    <option value="">Wie Spielleiter</option>
-                    <option value="true">Ja</option>
-                    <option value="false">Nein</option>
-                  </select>
-                </label>
-                <label class="flex flex-col gap-1 w-full">
-                  <span class="text-xs sm:text-[11px] font-semibold opacity-70">Text-Modell</span>
-                  <ModelSelect
-                    groupsExpr="textModelGroups"
-                    xModel="sessionModelIdDraft"
-                    emptyLabel="(Standard)"
-                    class="select select-sm sm:select-xs select-bordered font-mono w-full text-sm sm:text-xs"
-                  />
-                </label>
-                <label class="flex flex-col gap-1 w-full">
-                  <span class="text-xs sm:text-[11px] font-semibold opacity-70">Bild-Modell</span>
-                  <ModelSelect
-                    groupsExpr="imageModelGroups"
-                    xModel="sessionImageModelIdDraft"
-                    emptyLabel="(Standard)"
-                    class="select select-sm sm:select-xs select-bordered font-mono w-full text-sm sm:text-xs"
-                  />
-                </label>
-              </div>
-              <div
-                x-show="getActiveSessionVariableList().length > 0"
-                class="flex flex-wrap items-center gap-1.5 text-xs sm:text-[11px]"
-                style="display: none;"
-              >
-                <span class="font-semibold opacity-70">Variablen:</span>
-                <template x-for="item in getActiveSessionVariableList()" x-bind:key="item.key">
-                  <span class="badge badge-sm sm:badge-xs badge-outline font-mono" x-text="'{{$' + item.key + '}} = ' + item.value" />
-                </template>
-              </div>
-              <label class="flex flex-col gap-1 w-full">
-                <span class="text-xs sm:text-[11px] font-semibold opacity-70">Aktueller Szenenzustand (Spielleiter-Notiz)</span>
-                <textarea
-                  rows={3}
-                  class="textarea textarea-sm sm:textarea-xs textarea-bordered w-full text-base sm:text-xs"
-                  x-model="sceneStateDraft"
-                />
-              </label>
-
-              {/* Tasche / Gepäck */}
-              <div class="flex flex-col gap-2 pt-2 border-t border-base-content/10">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs sm:text-[11px] font-semibold">🎒 Tasche / Gepäck</span>
-                  <span class="text-[11px] sm:text-[10px] opacity-60">Wird vom Spielleiter &amp; dir gepflegt</span>
-                </div>
-                <div class="flex flex-wrap gap-1.5" x-show="activeSession && (activeSession.inventory || []).length > 0" style="display: none;">
-                  <template x-for="item in (activeSession ? (activeSession.inventory || []) : [])" x-bind:key="item">
-                    <span class="badge badge-md sm:badge-sm badge-outline gap-1.5 py-2.5 sm:py-2">
-                      <span x-text="item" />
-                      <button
-                        type="button"
-                        class="hover:text-error cursor-pointer font-bold"
-                        title="Aus Tasche entfernen"
-                        x-bind:data-item="item"
-                        x-on:click="removeInventoryItem"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  </template>
-                </div>
-                <div x-show="!activeSession || !(activeSession.inventory || []).length" class="text-xs sm:text-[11px] opacity-50">
-                  Tasche ist leer.
-                </div>
-                <form class="flex gap-2" x-on:submit="addInventoryItem">
-                  <input
-                    type="text"
-                    class="input input-sm sm:input-xs input-bordered flex-1 text-base sm:text-xs"
-                    placeholder="Gegenstand hinzufügen (z. B. Messingschlüssel)..."
-                    x-model="newInventoryItem"
-                  />
-                  <button type="submit" class="btn btn-sm sm:btn-xs btn-outline">+</button>
-                </form>
-              </div>
-
-              {/* Geheimer Spielleiter-Merkzettel */}
-              <div class="flex flex-col gap-1.5 pt-2 border-t border-base-content/10">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs sm:text-[11px] font-semibold">🗝️ Spielleiter-Merkzettel (nur SL)</span>
-                  <span class="text-[11px] sm:text-[10px] opacity-60">Charaktere sehen diese Notizen nicht</span>
-                </div>
-                <textarea
-                  rows={2}
-                  class="textarea textarea-sm sm:textarea-xs textarea-bordered w-full text-base sm:text-xs"
-                  placeholder="Offene Plot-Fäden, versteckte Hinweise oder Pläne für später..."
-                  x-model="gmNotesDraft"
-                />
-              </div>
-
-              <div x-show="compressedSummaryDraft" class="flex flex-col gap-1.5 pt-2 border-t border-base-content/10" style="display: none;">
-                <span class="text-xs sm:text-[11px] font-semibold opacity-70">Komprimierte Vorgeschichte (automatisch verdichtet)</span>
-                <textarea
-                  rows={2}
-                  class="textarea textarea-sm sm:textarea-xs textarea-bordered w-full opacity-80 text-base sm:text-xs"
-                  x-model="compressedSummaryDraft"
-                />
-              </div>
-
-              <details
-                class="pt-2 border-t border-base-content/10"
-                x-on:toggle="if ($el.open) { loadSessionPromptPreview(); $nextTick(() => $el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); }"
-              >
-                <summary class="text-xs sm:text-[11px] font-semibold opacity-80 cursor-pointer select-none hover:opacity-100 py-1">
-                  🔍 Initialer Prompt, aufgelöste Makros &amp; Parameter anzeigen
-                </summary>
-                <div class="mt-2 flex flex-col gap-2 text-xs sm:text-[11px]">
-                  <div class="flex flex-wrap gap-2 opacity-80">
-                    <span>
-                      <strong>Persona:</strong> <span x-text="activePersonaName" />
-                    </span>
-                    <span>·</span>
-                    <span>
-                      <strong>Spielleiter:</strong> <span x-text="activeGameMasterName" />
-                    </span>
-                    <span>·</span>
-                    <span>
-                      <strong>Ort:</strong> <span x-text="activeLocationName" />
-                    </span>
+                  <div class="flex justify-between items-center gap-2">
+                    <span class="font-medium" x-text="exportAudioLabel" />
+                    <span class="font-mono opacity-75" x-text="exportAudioPercent + '%'" />
                   </div>
-                  <pre
-                    class="whitespace-pre-wrap break-words font-mono text-xs sm:text-[11px] bg-base-300/60 border border-base-content/10 rounded-lg p-3 min-h-24 max-h-96 overflow-y-auto leading-relaxed text-base-content"
-                    x-text="sessionPromptLoading ? 'Lade Prompt-Vorschau...' : (sessionPromptPreview || (activeSession ? activeSession.resolvedContext : '') || '(Kein Kontext vorhanden)')"
-                  />
+                  <progress class="progress progress-primary w-full h-2" x-bind:value="exportAudioPercent" max="100" />
                 </div>
-              </details>
+
+                {/* Card 1: Ort, Karte/Bild & anwesende Charaktere */}
+                <div class="p-3 rounded-xl bg-base-100 border border-base-content/10 flex flex-wrap items-center gap-2 text-xs">
+                  <select
+                    class="select select-sm sm:select-xs select-bordered bg-base-100 font-semibold shrink-0"
+                    x-bind:value="activeSession ? activeSession.locationId : ''"
+                    x-on:change="changeSessionLocation"
+                    title="Aktuellen Ort wechseln"
+                  >
+                    <template x-for="l in sessionLocationTree" x-bind:key="l.id">
+                      <option x-bind:value="l.id" x-text="(l.depth > 0 ? '↳ ' : '📍 ') + l.name" />
+                    </template>
+                  </select>
+                  <button
+                    x-show="activeLocation && activeLocation.mapFile"
+                    type="button"
+                    class="btn btn-sm sm:btn-xs btn-ghost px-2 sm:px-1.5 shrink-0"
+                    x-on:click="openLocationMediaModal('map')"
+                    title="Ortskarte / Grundriss anzeigen"
+                    style="display: none;"
+                  >
+                    🗺
+                  </button>
+                  <button
+                    x-show="activeLocation && activeLocation.imageFile"
+                    type="button"
+                    class="btn btn-sm sm:btn-xs btn-ghost px-2 sm:px-1.5 shrink-0"
+                    x-on:click="openLocationMediaModal('image')"
+                    title="Ortsbild anzeigen"
+                    style="display: none;"
+                  >
+                    🖼
+                  </button>
+                  <span class="opacity-60 shrink-0">Gruppe:</span>
+                  <template x-for="c in activeCast" x-bind:key="c.id">
+                    <button
+                      type="button"
+                      class="badge badge-md sm:badge-sm badge-outline hover:badge-primary cursor-pointer gap-1.5 py-3 sm:py-2.5 shrink-0"
+                      x-bind:data-id="c.id"
+                      x-on:click="nudgeCharacter"
+                      title="Begleiter – klicken zum Antworten"
+                    >
+                      <img
+                        x-show="c.portraitFile"
+                        x-bind:src="c.portraitFile ? ('./api/assets/' + c.portraitFile) : ''"
+                        class="w-4 h-4 rounded object-cover"
+                        style="display: none;"
+                      />
+                      <span x-text="c.name" />
+                    </button>
+                  </template>
+                  <template x-if="activeResidents.length > 0">
+                    <span class="opacity-60 ml-1 shrink-0">Vor Ort:</span>
+                  </template>
+                  <template x-for="r in activeResidents" x-bind:key="r.id">
+                    <button
+                      type="button"
+                      class="badge badge-md sm:badge-sm badge-secondary badge-outline hover:badge-secondary cursor-pointer gap-1.5 py-3 sm:py-2.5 shrink-0"
+                      x-bind:data-id="r.id"
+                      x-on:click="nudgeCharacter"
+                      title="Charakter vor Ort – klicken zum Antworten"
+                    >
+                      <img
+                        x-show="r.portraitFile"
+                        x-bind:src="r.portraitFile ? ('./api/assets/' + r.portraitFile) : ''"
+                        class="w-4 h-4 rounded object-cover"
+                        style="display: none;"
+                      />
+                      <span x-text="'📍 ' + r.name" />
+                    </button>
+                  </template>
+                </div>
+
+                {/* Card 2: Einstellungen & Szenenzustand */}
+                <div class="p-3 rounded-xl bg-base-100 border border-base-content/10 space-y-2.5">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <label class="flex flex-col gap-1 w-full">
+                      <span class="text-xs sm:text-[11px] font-semibold opacity-70">Chat-Name</span>
+                      <input
+                        type="text"
+                        class="input input-sm sm:input-xs input-bordered w-full text-base sm:text-xs"
+                        placeholder="Name dieses Chats..."
+                        x-model="sessionTitleDraft"
+                      />
+                    </label>
+                    <label class="flex flex-col gap-1 w-full">
+                      <span class="text-xs sm:text-[11px] font-semibold opacity-70">Spontane Nebenfiguren</span>
+                      <select class="select select-sm sm:select-xs select-bordered w-full text-sm sm:text-xs" x-model="sessionAllowExtrasDraft">
+                        <option value="">Wie Spielleiter</option>
+                        <option value="true">Ja</option>
+                        <option value="false">Nein</option>
+                      </select>
+                    </label>
+                    <label class="flex flex-col gap-1 w-full">
+                      <span class="text-xs sm:text-[11px] font-semibold opacity-70">Text-Modell</span>
+                      <ModelSelect
+                        groupsExpr="textModelGroups"
+                        xModel="sessionModelIdDraft"
+                        emptyLabel="(Standard)"
+                        class="select select-sm sm:select-xs select-bordered font-mono w-full text-sm sm:text-xs"
+                      />
+                    </label>
+                    <label class="flex flex-col gap-1 w-full">
+                      <span class="text-xs sm:text-[11px] font-semibold opacity-70">Bild-Modell</span>
+                      <ModelSelect
+                        groupsExpr="imageModelGroups"
+                        xModel="sessionImageModelIdDraft"
+                        emptyLabel="(Standard)"
+                        class="select select-sm sm:select-xs select-bordered font-mono w-full text-sm sm:text-xs"
+                      />
+                    </label>
+                  </div>
+                  <div
+                    x-show="getActiveSessionVariableList().length > 0"
+                    class="flex flex-wrap items-center gap-1.5 text-xs sm:text-[11px]"
+                    style="display: none;"
+                  >
+                    <span class="font-semibold opacity-70">Variablen:</span>
+                    <template x-for="item in getActiveSessionVariableList()" x-bind:key="item.key">
+                      <span class="badge badge-sm sm:badge-xs badge-outline font-mono" x-text="'{{$' + item.key + '}} = ' + item.value" />
+                    </template>
+                  </div>
+                  <label class="flex flex-col gap-1 w-full">
+                    <span class="text-xs sm:text-[11px] font-semibold opacity-70">Aktueller Szenenzustand (Spielleiter-Notiz)</span>
+                    <textarea
+                      rows={3}
+                      class="textarea textarea-sm sm:textarea-xs textarea-bordered w-full text-base sm:text-xs"
+                      x-model="sceneStateDraft"
+                    />
+                  </label>
+                </div>
+
+                {/* Card 3: Tasche & Geheimer SL-Merkzettel */}
+                <div class="p-3 rounded-xl bg-base-100 border border-base-content/10 space-y-3">
+                  <div class="flex flex-col gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs sm:text-[11px] font-semibold">🎒 Tasche / Gepäck</span>
+                      <span class="text-[11px] sm:text-[10px] opacity-60">Wird vom Spielleiter &amp; dir gepflegt</span>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5" x-show="activeSession && (activeSession.inventory || []).length > 0" style="display: none;">
+                      <template x-for="item in (activeSession ? (activeSession.inventory || []) : [])" x-bind:key="item">
+                        <span class="badge badge-md sm:badge-sm badge-outline gap-1.5 py-2.5 sm:py-2">
+                          <span x-text="item" />
+                          <button
+                            type="button"
+                            class="hover:text-error cursor-pointer font-bold"
+                            title="Aus Tasche entfernen"
+                            x-bind:data-item="item"
+                            x-on:click="removeInventoryItem"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      </template>
+                    </div>
+                    <div x-show="!activeSession || !(activeSession.inventory || []).length" class="text-xs sm:text-[11px] opacity-50">
+                      Tasche ist leer.
+                    </div>
+                    <form class="flex gap-2" x-on:submit="addInventoryItem">
+                      <input
+                        type="text"
+                        class="input input-sm sm:input-xs input-bordered flex-1 text-base sm:text-xs"
+                        placeholder="Gegenstand hinzufügen (z. B. Messingschlüssel)..."
+                        x-model="newInventoryItem"
+                      />
+                      <button type="submit" class="btn btn-sm sm:btn-xs btn-outline">+</button>
+                    </form>
+                  </div>
+
+                  <div class="flex flex-col gap-1.5 pt-2.5 border-t border-base-content/10">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs sm:text-[11px] font-semibold">🗝️ Spielleiter-Merkzettel (nur SL)</span>
+                      <span class="text-[11px] sm:text-[10px] opacity-60">Charaktere sehen diese Notizen nicht</span>
+                    </div>
+                    <textarea
+                      rows={2}
+                      class="textarea textarea-sm sm:textarea-xs textarea-bordered w-full text-base sm:text-xs"
+                      placeholder="Offene Plot-Fäden, versteckte Hinweise oder Pläne für später..."
+                      x-model="gmNotesDraft"
+                    />
+                  </div>
+
+                  <div x-show="compressedSummaryDraft" class="flex flex-col gap-1.5 pt-2.5 border-t border-base-content/10" style="display: none;">
+                    <span class="text-xs sm:text-[11px] font-semibold opacity-70">Komprimierte Vorgeschichte (automatisch verdichtet)</span>
+                    <textarea
+                      rows={2}
+                      class="textarea textarea-sm sm:textarea-xs textarea-bordered w-full opacity-80 text-base sm:text-xs"
+                      x-model="compressedSummaryDraft"
+                    />
+                  </div>
+                </div>
+
+                {/* Prompt-Vorschau */}
+                <details
+                  class="px-3 py-2 rounded-xl bg-base-100 border border-base-content/10"
+                  x-on:toggle="if ($el.open) { loadSessionPromptPreview(); $nextTick(() => $el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })); }"
+                >
+                  <summary class="text-xs sm:text-[11px] font-semibold opacity-80 cursor-pointer select-none hover:opacity-100 py-0.5">
+                    🔍 Initialer Prompt, aufgelöste Makros &amp; Parameter anzeigen
+                  </summary>
+                  <div class="mt-2 flex flex-col gap-2 text-xs sm:text-[11px]">
+                    <div class="flex flex-wrap gap-2 opacity-80">
+                      <span>
+                        <strong>Persona:</strong> <span x-text="activePersonaName" />
+                      </span>
+                      <span>·</span>
+                      <span>
+                        <strong>Spielleiter:</strong> <span x-text="activeGameMasterName" />
+                      </span>
+                      <span>·</span>
+                      <span>
+                        <strong>Ort:</strong> <span x-text="activeLocationName" />
+                      </span>
+                    </div>
+                    <pre
+                      class="whitespace-pre-wrap break-words font-mono text-xs sm:text-[11px] bg-base-300/60 border border-base-content/10 rounded-lg p-3 min-h-24 max-h-96 overflow-y-auto leading-relaxed text-base-content"
+                      x-text="sessionPromptLoading ? 'Lade Prompt-Vorschau...' : (sessionPromptPreview || (activeSession ? activeSession.resolvedContext : '') || '(Kein Kontext vorhanden)')"
+                    />
+                  </div>
+                </details>
+              </div>
             </div>
 
             {/* Messages */}
@@ -1989,9 +1966,9 @@ export const SkaldPage = () => {
                           <img x-bind:src="msg.portraitFile ? './api/assets/' + msg.portraitFile : ''" class="object-cover" />
                         </div>
                       </div>
-                      <div class="chat-header text-xs opacity-70 mb-1 flex items-center gap-2">
+                      <div class="chat-header text-xs opacity-70 mb-1 flex items-center gap-1.5">
                         <span x-text="msg.speakerName" />
-                        <span class="inline-flex items-center gap-1 opacity-75 sm:opacity-35 sm:group-hover:opacity-100 transition-opacity">
+                        <span class="inline-flex items-center gap-0.5 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           <button
                             type="button"
                             class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
@@ -2000,25 +1977,25 @@ export const SkaldPage = () => {
                             x-on:click="toggleSpeakMessage(msg)"
                             x-text="speakingMessageId === msg.id ? '⏹' : '🔊'"
                           />
-                          <button type="button" class="btn btn-ghost btn-xs px-1 min-h-0 h-5" title="Bearbeiten" x-on:click="startEditMessage(msg)">
-                            ✎
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
-                            title="Nur diese Nachricht löschen"
-                            x-on:click="deleteChatMessage(msg.id, false)"
-                          >
-                            🗑
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
-                            title="Diese und alle folgenden Nachrichten entfernen"
-                            x-on:click="deleteChatMessage(msg.id, true)"
-                          >
-                            ✂
-                          </button>
+                          <div class="dropdown dropdown-end">
+                            <button type="button" tabindex={0} class="btn btn-ghost btn-xs px-1 min-h-0 h-5" title="Nachricht-Aktionen">
+                              ⋯
+                            </button>
+                            <ul
+                              tabindex={0}
+                              class="dropdown-content menu bg-base-200 border border-base-content/15 rounded-box z-40 w-44 p-1.5 shadow-lg text-xs"
+                            >
+                              <li>
+                                <button type="button" x-on:click="startEditMessage(msg)">✎ Bearbeiten</button>
+                              </li>
+                              <li>
+                                <button type="button" x-on:click="deleteChatMessage(msg.id, false)">🗑 Löschen</button>
+                              </li>
+                              <li>
+                                <button type="button" class="text-error" x-on:click="deleteChatMessage(msg.id, true)">✂ Ab hier abschneiden</button>
+                              </li>
+                            </ul>
+                          </div>
                         </span>
                       </div>
                       <template x-if="editingMessageId !== msg.id">
@@ -2052,7 +2029,7 @@ export const SkaldPage = () => {
                     >
                       <div class="flex items-center justify-between gap-2 mb-1 not-italic">
                         <span class="font-semibold text-primary text-xs sm:text-sm" x-text="msg.speakerName + ':'" />
-                        <span class="inline-flex items-center gap-1 opacity-75 sm:opacity-35 sm:group-hover:opacity-100 transition-opacity">
+                        <span class="inline-flex items-center gap-0.5 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           <button
                             type="button"
                             class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
@@ -2061,25 +2038,25 @@ export const SkaldPage = () => {
                             x-on:click="toggleSpeakMessage(msg)"
                             x-text="speakingMessageId === msg.id ? '⏹' : '🔊'"
                           />
-                          <button type="button" class="btn btn-ghost btn-xs px-1 min-h-0 h-5" title="Bearbeiten" x-on:click="startEditMessage(msg)">
-                            ✎
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
-                            title="Nur diese Nachricht löschen"
-                            x-on:click="deleteChatMessage(msg.id, false)"
-                          >
-                            🗑
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
-                            title="Diese und alle folgenden Nachrichten entfernen"
-                            x-on:click="deleteChatMessage(msg.id, true)"
-                          >
-                            ✂
-                          </button>
+                          <div class="dropdown dropdown-end">
+                            <button type="button" tabindex={0} class="btn btn-ghost btn-xs px-1 min-h-0 h-5" title="Nachricht-Aktionen">
+                              ⋯
+                            </button>
+                            <ul
+                              tabindex={0}
+                              class="dropdown-content menu bg-base-200 border border-base-content/15 rounded-box z-40 w-44 p-1.5 shadow-lg text-xs"
+                            >
+                              <li>
+                                <button type="button" x-on:click="startEditMessage(msg)">✎ Bearbeiten</button>
+                              </li>
+                              <li>
+                                <button type="button" x-on:click="deleteChatMessage(msg.id, false)">🗑 Löschen</button>
+                              </li>
+                              <li>
+                                <button type="button" class="text-error" x-on:click="deleteChatMessage(msg.id, true)">✂ Ab hier abschneiden</button>
+                              </li>
+                            </ul>
+                          </div>
                         </span>
                       </div>
                       <template x-if="editingMessageId !== msg.id">
@@ -2165,9 +2142,9 @@ export const SkaldPage = () => {
                           <img x-bind:src="msg.portraitFile ? './api/assets/' + msg.portraitFile : ''" class="object-cover" />
                         </div>
                       </div>
-                      <div class="chat-header text-xs opacity-70 mb-1 flex items-center gap-2">
+                      <div class="chat-header text-xs opacity-70 mb-1 flex items-center gap-1.5">
                         <span x-text="msg.speakerName" />
-                        <span class="inline-flex items-center gap-1 opacity-75 sm:opacity-35 sm:group-hover:opacity-100 transition-opacity">
+                        <span class="inline-flex items-center gap-0.5 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           <button
                             type="button"
                             class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
@@ -2176,25 +2153,25 @@ export const SkaldPage = () => {
                             x-on:click="toggleSpeakMessage(msg)"
                             x-text="speakingMessageId === msg.id ? '⏹' : '🔊'"
                           />
-                          <button type="button" class="btn btn-ghost btn-xs px-1 min-h-0 h-5" title="Bearbeiten" x-on:click="startEditMessage(msg)">
-                            ✎
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
-                            title="Nur diese Nachricht löschen"
-                            x-on:click="deleteChatMessage(msg.id, false)"
-                          >
-                            🗑
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
-                            title="Diese und alle folgenden Nachrichten entfernen"
-                            x-on:click="deleteChatMessage(msg.id, true)"
-                          >
-                            ✂
-                          </button>
+                          <div class="dropdown dropdown-start sm:dropdown-end">
+                            <button type="button" tabindex={0} class="btn btn-ghost btn-xs px-1 min-h-0 h-5" title="Nachricht-Aktionen">
+                              ⋯
+                            </button>
+                            <ul
+                              tabindex={0}
+                              class="dropdown-content menu bg-base-200 border border-base-content/15 rounded-box z-40 w-44 p-1.5 shadow-lg text-xs"
+                            >
+                              <li>
+                                <button type="button" x-on:click="startEditMessage(msg)">✎ Bearbeiten</button>
+                              </li>
+                              <li>
+                                <button type="button" x-on:click="deleteChatMessage(msg.id, false)">🗑 Löschen</button>
+                              </li>
+                              <li>
+                                <button type="button" class="text-error" x-on:click="deleteChatMessage(msg.id, true)">✂ Ab hier abschneiden</button>
+                              </li>
+                            </ul>
+                          </div>
                         </span>
                       </div>
                       <template x-if="editingMessageId !== msg.id">
