@@ -91,6 +91,7 @@ services:
       - DENO_DIR=/deno-dir
       - SCANMATE_MCP_URL=http://scanmate:3004/mcp
       - NOTEMATE_MCP_URL=http://notemate:3003/mcp
+      - HOMEMATE_MCP_URL=http://192.168.188.20:3009/mcp
     command: ["run", "-P=app", "--unstable-cron", "--watch", "main.ts"]
     env_file:
       - path: .env
@@ -166,6 +167,60 @@ services:
       - "3007:3007"
     networks:
       - sleipnir-net
+    restart: unless-stopped
+
+  eventmate:
+    image: docker.io/denoland/deno:alpine
+    container_name: eventmate
+    hostname: eventmate
+    working_dir: /workspace/apps/eventmate
+    volumes:
+      - .:/workspace:Z
+      - deno-cache:/deno-dir
+    environment:
+      - PORT=3008
+      - BASE_PATH=
+      - DENO_DIR=/deno-dir
+      - NOTEMATE_URL=http://notemate:3003
+    command: ["run", "-P=app", "--unstable-cron", "--watch", "main.ts"]
+    env_file:
+      - path: .env
+        required: false
+      - path: apps/eventmate/.env
+        required: false
+    ports:
+      - "3008:3008"
+    networks:
+      - sleipnir-net
+    restart: unless-stopped
+
+  homemate:
+    image: docker.io/denoland/deno:alpine
+    container_name: homemate
+    hostname: homemate
+    working_dir: /workspace/apps/homemate
+    network_mode: host
+    volumes:
+      - .:/workspace:Z
+      - deno-cache:/deno-dir
+    environment:
+      - PORT=3009
+      - BASE_PATH=
+      - DENO_DIR=/deno-dir
+      - INFLUX_URL=${INFLUX_URL:-http://localhost:8086}
+      - INFLUX_ORG=${INFLUX_ORG:-sleipnir}
+      - INFLUX_BUCKET=${INFLUX_BUCKET:-homemate}
+    command:
+      [
+        "sh",
+        "-c",
+        "(apk info -e libstdc++ >/dev/null 2>&1 || apk add --no-cache libstdc++) && exec deno run -P=app --watch main.ts",
+      ]
+    env_file:
+      - path: .env
+        required: false
+      - path: apps/homemate/.env
+        required: false
     restart: unless-stopped
 
 volumes:

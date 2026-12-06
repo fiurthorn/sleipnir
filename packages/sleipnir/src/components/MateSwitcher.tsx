@@ -7,7 +7,7 @@
 
 import type { HtmlEscapedString } from "hono/utils/html";
 
-export type MateAppId = "chat" | "notes" | "scan" | "agent" | "skald" | "schatten" | "event";
+export type MateAppId = "chat" | "notes" | "scan" | "agent" | "skald" | "schatten" | "event" | "home";
 
 interface MateEntry {
   id: MateAppId;
@@ -26,6 +26,7 @@ const MATES: MateEntry[] = [
   { id: "skald", name: "Skaldmate", shortName: "Skald", icon: "🎭", subdomain: "skald", port: 3006 },
   { id: "schatten", name: "Schattenbild", shortName: "Schatten", icon: "🎙", subdomain: "schatten", port: 3007 },
   { id: "event", name: "Eventmate", shortName: "Events", icon: "📡", subdomain: "event", port: 3008 },
+  { id: "home", name: "Homemate", shortName: "Home", icon: "🏠", subdomain: "home", port: 3009 },
 ];
 
 export const MateSwitcher = (props: {

@@ -17,7 +17,27 @@ export const deviceCommandSchema = z.object({
   color_temp: z.number().min(150).max(500).optional(),
 });
 
+export const deviceMetadataSchema = z.object({
+  friendlyName: z.string().trim().min(1).max(80),
+  room: z.string().trim().max(50).optional(),
+});
+
+export const historyRangeSchema = z.enum(["1h", "6h", "24h", "7d"]);
+
 export type DeviceCommand = z.infer<typeof deviceCommandSchema>;
+export type DeviceMetadataInput = z.infer<typeof deviceMetadataSchema>;
+export type HistoryRange = z.infer<typeof historyRangeSchema>;
+
+export interface HistoryPoint {
+  ts: string;
+  temperature?: number;
+  humidity?: number;
+}
+
+export interface DeviceMetadata {
+  friendlyName: string;
+  room?: string;
+}
 
 export type MetricValue = string | number | boolean;
 
@@ -26,6 +46,7 @@ export interface TelemetryEvent {
   ts: string;
   ieeeAddr: string;
   friendlyName: string;
+  room?: string;
   modelId: string;
   vendor: string;
   type: "telemetry" | "joined" | "interview" | "command" | "system";
@@ -35,6 +56,7 @@ export interface TelemetryEvent {
 export interface ZigbeeDeviceInfo {
   ieeeAddr: string;
   friendlyName: string;
+  room: string;
   type: string;
   vendor: string;
   modelId: string;
@@ -61,6 +83,19 @@ export interface HubStatus {
     bucket: string;
     writtenCount: number;
     failedCount: number;
+    lastError: string | null;
+  };
+  matter: {
+    enabled: boolean;
+    running: boolean;
+    commissioned: boolean;
+    vendorId: string;
+    productId: string;
+    port: number;
+    qrPairingCode: string | null;
+    manualPairingCode: string | null;
+    qrDataUrl: string | null;
+    bridgedCount: number;
     lastError: string | null;
   };
   deviceCount: number;

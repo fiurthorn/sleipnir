@@ -7,9 +7,22 @@
 
 import { Controller } from "zigbee-herdsman";
 import zhc from "zigbee-herdsman-converters";
-import type { DeviceCommand, EventSink, HubStatus, MetricValue, TelemetryEvent, ZigbeeDeviceInfo } from "../domain/types.ts";
-import { getInfluxConfig, getZigbeeConfig, type ZigbeeConfig } from "./config.ts";
+import type {
+  DeviceCommand,
+  DeviceMetadata,
+  DeviceMetadataInput,
+  EventSink,
+  HistoryPoint,
+  HistoryRange,
+  HubStatus,
+  MetricValue,
+  TelemetryEvent,
+  ZigbeeDeviceInfo,
+} from "../domain/types.ts";
+import { getInfluxConfig, getMatterConfig, getZigbeeConfig, type ZigbeeConfig } from "./config.ts";
+import { DeviceConfigStore, DeviceStateStore } from "./devices.ts";
 import { InfluxDbSink } from "./influx.ts";
+import { HomemateMatterBridge } from "./matter.ts";
 
 const MAX_EVENT_HISTORY = 100;
 const RECONNECT_DELAY_MS = 10_000;
@@ -94,13 +107,20 @@ export class HomemateZigbeeService {
 
   private readonly events: TelemetryEvent[] = [];
   private readonly deviceStates = new Map<string, Record<string, MetricValue>>();
-  private readonly friendlyNames = new Map<string, string>();
   private readonly sseListeners = new Set<(event: TelemetryEvent) => void>();
+
+  private matterBridge: HomemateMatterBridge | null = null;
 
   constructor(
     private readonly config: ZigbeeConfig,
     private readonly sink: InfluxDbSink,
+    private readonly deviceStore: DeviceConfigStore,
+    private readonly stateStore: DeviceStateStore,
   ) {}
+
+  attachMatterBridge(bridge: HomemateMatterBridge): void {
+    this.matterBridge = bridge;
+  }
 
   async start(): Promise<void> {
     if (this.connected || this.connecting) {
@@ -112,6 +132,11 @@ export class HomemateZigbeeService {
 
     try {
       await Deno.mkdir(this.config.dataDir, { recursive: true });
+      await this.deviceStore.load();
+      const loadedStates = await this.stateStore.load();
+      for (const [ieee, st] of loadedStates.entries()) {
+        this.deviceStates.set(ieee, st);
+      }
       const databasePath = `${this.config.dataDir}/zigbee.db`;
       const backupPath = `${this.config.dataDir}/coordinator_backup.json`;
 
@@ -142,6 +167,8 @@ export class HomemateZigbeeService {
       this.connecting = false;
       this.lastError = null;
 
+      await this.matterBridge?.start(this.listDevices());
+
       await this.recordEvent({
         ieeeAddr: "coordinator",
         friendlyName: "SLZB-06U",
@@ -170,9 +197,11 @@ export class HomemateZigbeeService {
       this.permitJoinTimer = null;
     }
     if (!this.controller) {
+      await this.matterBridge?.stop();
       return;
     }
     try {
+      await this.matterBridge?.stop();
       await this.controller.stop();
     } catch (error) {
       console.warn("[Homemate] Fehler beim Stoppen des Controllers:", error);
@@ -287,15 +316,22 @@ export class HomemateZigbeeService {
 
     const currentState = this.deviceStates.get(msg.device.ieeeAddr) ?? {};
     this.deviceStates.set(msg.device.ieeeAddr, { ...currentState, ...metrics });
+    void this.stateStore.save(this.deviceStates);
 
     await this.recordEvent({
       ieeeAddr: msg.device.ieeeAddr,
       friendlyName: this.getFriendlyName(msg.device),
+      room: this.getRoom(msg.device.ieeeAddr),
       modelId: converter?.model ?? msg.device.modelID ?? "unknown",
       vendor: converter?.vendor ?? msg.device.manufacturerName ?? "unknown",
       type: "telemetry",
       metrics,
     });
+
+    const deviceInfo = this.listDevices().find((d) => d.ieeeAddr === msg.device.ieeeAddr);
+    if (deviceInfo) {
+      void this.matterBridge?.syncDevice(deviceInfo);
+    }
   }
 
   private async resolveConverter(device: HerdsmanDevice): Promise<ConverterDefinition | null> {
@@ -310,7 +346,32 @@ export class HomemateZigbeeService {
   }
 
   private getFriendlyName(device: HerdsmanDevice): string {
-    return this.friendlyNames.get(device.ieeeAddr) ?? device.modelID ?? device.ieeeAddr;
+    return this.deviceStore.get(device.ieeeAddr)?.friendlyName ?? device.modelID ?? device.ieeeAddr;
+  }
+
+  private getRoom(ieeeAddr: string): string | undefined {
+    return this.deviceStore.get(ieeeAddr)?.room;
+  }
+
+  async updateDeviceMetadata(ieeeAddr: string, input: DeviceMetadataInput): Promise<DeviceMetadata> {
+    if (this.controller) {
+      const ctrl = this.controller as unknown as {
+        getDeviceByIeeeAddr(addr: string): HerdsmanDevice | undefined;
+      };
+      const device = ctrl.getDeviceByIeeeAddr(ieeeAddr);
+      if (!device) {
+        throw new Error(`Gerät ${ieeeAddr} nicht gefunden.`);
+      }
+    }
+    const updated = await this.deviceStore.set(ieeeAddr, {
+      friendlyName: input.friendlyName,
+      room: input.room,
+    });
+    const deviceInfo = this.listDevices().find((d) => d.ieeeAddr === ieeeAddr);
+    if (deviceInfo) {
+      void this.matterBridge?.syncDevice(deviceInfo);
+    }
+    return updated;
   }
 
   private async recordEvent(input: Omit<TelemetryEvent, "id" | "ts">): Promise<void> {
@@ -353,6 +414,19 @@ export class HomemateZigbeeService {
         lastError: this.lastError,
       },
       influx: this.sink.getStats(),
+      matter: this.matterBridge?.getStatus() ?? {
+        enabled: false,
+        running: false,
+        commissioned: false,
+        vendorId: "0xFFF1",
+        productId: "0x8000",
+        port: 5540,
+        qrPairingCode: null,
+        manualPairingCode: null,
+        qrDataUrl: null,
+        bridgedCount: 0,
+        lastError: null,
+      },
       deviceCount: this.listDevices().length,
     };
   }
@@ -368,6 +442,7 @@ export class HomemateZigbeeService {
       .map((d) => ({
         ieeeAddr: d.ieeeAddr,
         friendlyName: this.getFriendlyName(d),
+        room: this.getRoom(d.ieeeAddr) ?? "",
         type: d.type,
         vendor: d.manufacturerName ?? "unknown",
         modelId: d.modelID ?? "unknown",
@@ -383,17 +458,21 @@ export class HomemateZigbeeService {
     return this.events.slice(0, Math.max(1, Math.min(limit, MAX_EVENT_HISTORY)));
   }
 
+  async getDeviceHistory(ieeeAddr: string, range: HistoryRange): Promise<HistoryPoint[]> {
+    return await this.sink.queryHistory(ieeeAddr, range);
+  }
+
   async permitJoin(seconds: number): Promise<{ permitJoinRemaining: number }> {
     if (!this.controller || !this.connected) {
       throw new Error("Zigbee-Controller ist nicht verbunden.");
     }
 
     const ctrl = this.controller as unknown as {
-      permitJoin(permit: boolean, device?: unknown, time?: number): Promise<void>;
+      permitJoin(time: number, device?: unknown): Promise<void>;
     };
 
     const enable = seconds > 0;
-    await ctrl.permitJoin(enable, undefined, enable ? seconds : undefined);
+    await ctrl.permitJoin(seconds);
 
     if (this.permitJoinTimer !== null) {
       clearInterval(this.permitJoinTimer);
@@ -482,7 +561,14 @@ export function getZigbeeService(): HomemateZigbeeService {
   if (!singleton) {
     const zigbeeConfig = getZigbeeConfig();
     const influxSink = new InfluxDbSink(getInfluxConfig());
-    singleton = new HomemateZigbeeService(zigbeeConfig, influxSink);
+    const deviceStore = new DeviceConfigStore(zigbeeConfig.dataDir);
+    const stateStore = new DeviceStateStore(zigbeeConfig.dataDir);
+    const service = new HomemateZigbeeService(zigbeeConfig, influxSink, deviceStore, stateStore);
+    const matterBridge = new HomemateMatterBridge(getMatterConfig(), async (ieeeAddr, command) => {
+      await service.sendCommand(ieeeAddr, command);
+    });
+    service.attachMatterBridge(matterBridge);
+    singleton = service;
   }
   return singleton;
 }

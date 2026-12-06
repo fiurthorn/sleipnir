@@ -157,6 +157,12 @@
       "name": "NoteMate",
       "url": "{{NOTEMATE_MCP_URL}}",
       "defaultUrl": "http://localhost:3003/mcp"
+    },
+    {
+      "id": "homemate",
+      "name": "HomeMate",
+      "url": "{{HOMEMATE_MCP_URL}}",
+      "defaultUrl": "http://localhost:3009/mcp"
     }
   ]
 }

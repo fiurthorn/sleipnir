@@ -30,9 +30,29 @@ export interface InfluxConfig {
   measurement: string;
 }
 
-/** Liefert das Datenverzeichnis für Zigbee-DB und Backup. */
+export interface MatterConfig {
+  enabled: boolean;
+  vendorId: number;
+  productId: number;
+  passcode: number;
+  discriminator: number;
+  port: number;
+  networkInterface: string;
+  storageDir: string;
+}
+
+function parseIntOrHex(raw: string | undefined, fallback: number): number {
+  if (!raw?.trim()) {
+    return fallback;
+  }
+  const trimmed = raw.trim();
+  const parsed = trimmed.startsWith("0x") || trimmed.startsWith("0X") ? Number.parseInt(trimmed, 16) : Number(trimmed);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+/** Liefert das Datenverzeichnis für Zigbee-DB, Geräte-Config und Backup. */
 export function getDataDir(): string {
-  return (Deno.env.get("HOMEMATE_DATA_DIR") ?? "./data/homemate").replace(/\/+$/, "");
+  return (Deno.env.get("HOMEMATE_DATA_DIR") ?? "./data").replace(/\/+$/, "");
 }
 
 /** Lädt die Zigbee-Coordinator-Konfiguration aus den Umgebungsvariablen. */
@@ -75,5 +95,27 @@ export function getInfluxConfig(): InfluxConfig {
     bucket,
     token,
     measurement,
+  };
+}
+
+/** Lädt die Matter-Bridge-Konfiguration (VID/PID passend zum Google-Home-Projekt). */
+export function getMatterConfig(): MatterConfig {
+  const enabled = (Deno.env.get("HOMEMATE_MATTER_ENABLED") ?? "true").toLowerCase() !== "false";
+  const vendorId = parseIntOrHex(Deno.env.get("HOMEMATE_MATTER_VID"), 0xfff1);
+  const productId = parseIntOrHex(Deno.env.get("HOMEMATE_MATTER_PID"), 0x8000);
+  const passcode = parseIntOrHex(Deno.env.get("HOMEMATE_MATTER_PASSCODE"), 20202021);
+  const discriminator = parseIntOrHex(Deno.env.get("HOMEMATE_MATTER_DISCRIMINATOR"), 3840);
+  const port = parseIntOrHex(Deno.env.get("HOMEMATE_MATTER_PORT"), 5540);
+  const networkInterface = (Deno.env.get("HOMEMATE_MATTER_INTERFACE") ?? "enp1s0").trim();
+
+  return {
+    enabled,
+    vendorId,
+    productId,
+    passcode,
+    discriminator,
+    port,
+    networkInterface,
+    storageDir: `${getDataDir()}/matter`,
   };
 }

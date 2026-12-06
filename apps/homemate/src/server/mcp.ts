@@ -8,7 +8,7 @@
 import { VERSION } from "@sleipnir/core";
 import { MCP_ANNOTATIONS, McpServer } from "@sleipnir/core/mcp";
 import { z } from "zod";
-import { deviceCommandSchema, permitJoinSchema } from "./domain/types.ts";
+import { deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema } from "./domain/types.ts";
 import { getZigbeeService } from "./services/zigbee.ts";
 
 /** Erstellt den Homemate MCP-Server mit Parität zu den REST-Endpunkten. */
@@ -91,6 +91,43 @@ export function createHomemateMcpServer(): McpServer {
       const result = await getZigbeeService().sendCommand(ieeeAddr, { state, brightness, color_temp });
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_rename_device",
+    {
+      description: "Vergibt einen sprechenden Namen (friendlyName) und optional einen Raum für ein Zigbee-Gerät.",
+      inputSchema: {
+        ieeeAddr: z.string().min(1).describe("IEEE-Adresse des Zigbee-Geräts"),
+        ...deviceMetadataSchema.shape,
+      },
+      annotations: MCP_ANNOTATIONS.write,
+    },
+    async ({ ieeeAddr, friendlyName, room }) => {
+      const metadata = await getZigbeeService().updateDeviceMetadata(ieeeAddr, { friendlyName, room });
+      return {
+        content: [{ type: "text", text: JSON.stringify({ ok: true, ieeeAddr, ...metadata }, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_device_history",
+    {
+      description: "Lädt historische Temperatur- und Luftfeuchtigkeitswerte eines Geräts aus InfluxDB.",
+      inputSchema: {
+        ieeeAddr: z.string().min(1).describe("IEEE-Adresse des Zigbee-Geräts"),
+        range: historyRangeSchema.optional().describe("Zeitraum: 1h, 6h, 24h (Standard) oder 7d"),
+      },
+      annotations: MCP_ANNOTATIONS.readOnly,
+    },
+    async ({ ieeeAddr, range }) => {
+      const selectedRange = range ?? "24h";
+      const points = await getZigbeeService().getDeviceHistory(ieeeAddr, selectedRange);
+      return {
+        content: [{ type: "text", text: JSON.stringify({ ieeeAddr, range: selectedRange, points }, null, 2) }],
       };
     },
   );

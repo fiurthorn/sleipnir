@@ -8,7 +8,7 @@
 import type { SleipnirContext } from "@sleipnir/core";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { deviceCommandSchema, permitJoinSchema } from "../domain/types.ts";
+import { deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema } from "../domain/types.ts";
 import { getZigbeeService } from "../services/zigbee.ts";
 
 export const homeApi = new Hono();
@@ -100,5 +100,47 @@ homeApi.post("/devices/:ieee/command", async (c: SleipnirContext) => {
     const msg = error instanceof Error ? error.message : String(error);
     const status = msg.includes("nicht gefunden") ? 404 : 503;
     return c.json({ error: msg }, status);
+  }
+});
+
+homeApi.patch("/devices/:ieee", async (c: SleipnirContext) => {
+  const ieee = c.req.param("ieee")?.trim();
+  if (!ieee) {
+    return c.json({ error: "Fehlende Geräte-IEEE-Adresse" }, 400);
+  }
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = deviceMetadataSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Ungültige Gerätedaten", details: parsed.error.flatten() }, 400);
+  }
+
+  try {
+    const metadata = await getZigbeeService().updateDeviceMetadata(ieee, parsed.data);
+    return c.json({ ok: true, ieeeAddr: ieee, ...metadata });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return c.json({ error: msg }, 404);
+  }
+});
+
+homeApi.get("/devices/:ieee/history", async (c: SleipnirContext) => {
+  const ieee = c.req.param("ieee")?.trim();
+  if (!ieee) {
+    return c.json({ error: "Fehlende Geräte-IEEE-Adresse" }, 400);
+  }
+
+  const rawRange = c.req.query("range") ?? "24h";
+  const parsedRange = historyRangeSchema.safeParse(rawRange);
+  if (!parsedRange.success) {
+    return c.json({ error: "Ungültiger Zeitraum (erlaubt: 1h, 6h, 24h, 7d)" }, 400);
+  }
+
+  try {
+    const points = await getZigbeeService().getDeviceHistory(ieee, parsedRange.data);
+    return c.json({ ieeeAddr: ieee, range: parsedRange.data, points });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return c.json({ error: msg }, 502);
   }
 });
