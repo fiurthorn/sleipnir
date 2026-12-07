@@ -529,6 +529,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         ttsVoice: this.normalizeTtsVoiceConfig(null),
         modelId: "",
         allowExtras: true,
+        allowLocations: true,
       };
       this.editorType = "gamemaster";
       this.viewMode = "editor";
@@ -549,6 +550,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         ttsVoice: this.normalizeTtsVoiceConfig(g.ttsVoice),
         modelId: g.modelId || "",
         allowExtras: g.allowExtras !== false,
+        allowLocations: g.allowLocations !== false,
       };
       this.editorType = "gamemaster";
       this.viewMode = "editor";
@@ -564,6 +566,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
           ...this.gmForm,
           modelId: this.gmForm.modelId || undefined,
           allowExtras: Boolean(this.gmForm.allowExtras),
+          allowLocations: Boolean(this.gmForm.allowLocations),
         }),
       });
       if (res.ok) {
@@ -595,7 +598,9 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         modelId: this.textModels[0]?.id || "",
         imageModelId: this.imageModels[0]?.id || "",
         allowExtrasMode: "",
+        allowLocationsMode: "",
         openingMessage: "",
+        storyTime: "",
         sceneState: "",
         inventory: [],
         gmNotes: "",
@@ -620,7 +625,9 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         modelId: sc.modelId || "",
         imageModelId: sc.imageModelId || "",
         allowExtrasMode: allowExtrasToMode(sc.allowExtras),
+        allowLocationsMode: allowExtrasToMode(sc.allowLocations),
         openingMessage: sc.openingMessage || "",
+        storyTime: sc.storyTime || "",
         sceneState: sc.sceneState || "",
         inventory: Array.isArray(sc.inventory) ? [...sc.inventory] : [],
         gmNotes: sc.gmNotes || "",
@@ -651,7 +658,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
       if (this.sceneInventoryInput.trim()) {
         this.addSceneInventoryFromInput();
       }
-      const { allowExtrasMode, ...scenePayload } = this.sceneForm;
+      const { allowExtrasMode, allowLocationsMode, ...scenePayload } = this.sceneForm;
       const res = await fetch("./api/scenes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -662,6 +669,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
           modelId: this.sceneForm.modelId || undefined,
           imageModelId: this.sceneForm.imageModelId || undefined,
           allowExtras: modeToAllowExtras(allowExtrasMode),
+          allowLocations: modeToAllowExtras(allowLocationsMode),
         }),
       });
       if (res.ok) {
@@ -674,7 +682,9 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
           modelId: data.item.modelId || "",
           imageModelId: data.item.imageModelId || "",
           allowExtrasMode: allowExtrasToMode(data.item.allowExtras),
+          allowLocationsMode: allowExtrasToMode(data.item.allowLocations),
           openingMessage: data.item.openingMessage || "",
+          storyTime: data.item.storyTime || "",
           sceneState: data.item.sceneState || "",
           inventory: Array.isArray(data.item.inventory) ? [...data.item.inventory] : [],
           gmNotes: data.item.gmNotes || "",
@@ -713,9 +723,12 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         this.sessions = [data.item, ...this.sessions];
         this.activeSession = data.item;
         this.sessionTitleDraft = data.item.title || "";
+        this.sessionGameMasterIdDraft = data.item.gameMasterId || "chronist";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
         this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
+        this.sessionAllowLocationsDraft = allowExtrasToMode(data.item.allowLocations);
+        this.storyTimeDraft = data.item.storyTime || "";
         this.sceneStateDraft = data.item.sceneState || "";
         this.gmNotesDraft = data.item.gmNotes || "";
         this.compressedSummaryDraft = data.item.compressedSummary || "";
@@ -744,6 +757,8 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
             modelId: this.sceneForm.modelId || undefined,
             imageModelId: this.sceneForm.imageModelId || undefined,
             allowExtras: modeToAllowExtras(this.sceneForm.allowExtrasMode),
+            allowLocations: modeToAllowExtras(this.sceneForm.allowLocationsMode),
+            storyTime: this.sceneForm.storyTime || "",
             sceneState: this.sceneForm.sceneState || "",
             gmNotes: this.sceneForm.gmNotes || "",
             openingMessage: this.sceneForm.openingMessage || undefined,
@@ -758,9 +773,12 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         this.sessions = [data.item, ...this.sessions];
         this.activeSession = data.item;
         this.sessionTitleDraft = data.item.title || "";
+        this.sessionGameMasterIdDraft = data.item.gameMasterId || "chronist";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
         this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
+        this.sessionAllowLocationsDraft = allowExtrasToMode(data.item.allowLocations);
+        this.storyTimeDraft = data.item.storyTime || "";
         this.sceneStateDraft = data.item.sceneState || "";
         this.gmNotesDraft = data.item.gmNotes || "";
         this.compressedSummaryDraft = data.item.compressedSummary || "";
@@ -789,6 +807,8 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
           modelId: this.newSessionForm.modelId || undefined,
           imageModelId: this.newSessionForm.imageModelId || undefined,
           allowExtras: modeToAllowExtras(this.newSessionForm.allowExtrasMode),
+          allowLocations: modeToAllowExtras(this.newSessionForm.allowLocationsMode),
+          storyTime: this.newSessionForm.storyTime || "",
           openingMessage: this.newSessionForm.openingMessage || "",
         }),
       });

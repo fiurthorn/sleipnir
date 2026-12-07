@@ -5,6 +5,9 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
+import { HTTPException } from "hono/http-exception";
+import type { Sleipnir } from "./sleipnir.ts";
+
 /** Schweregrad eines System- oder Mate-Events. */
 export type SleipnirEventSeverity = "info" | "warning" | "error" | "critical";
 
@@ -28,6 +31,8 @@ export interface SleipnirEventInput {
   link?: string;
   /** Optionale strukturierte Metadaten (rein technisch, keine sensiblen/NSFW-Inhalte). */
   meta?: Record<string, string | number | boolean>;
+  /** Erzwingt Handy-Push auch bei info/warning. */
+  push?: boolean;
 }
 
 /** Persistiertes Event inkl. Server-Feldern. */
@@ -75,4 +80,100 @@ export async function reportEvent(input: SleipnirEventInput): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+const PROCESS_HOOK_KEY = Symbol.for("sleipnir.errorReportingInstalled");
+
+function formatUnhandledErrorDetails(err: unknown): { name: string; details: string } {
+  if (err instanceof Error) {
+    return {
+      name: err.name || "Error",
+      details: err.stack || err.message || String(err),
+    };
+  }
+  return {
+    name: typeof err,
+    details: String(err),
+  };
+}
+
+/**
+ * Registriert einen zentralen Fallback-Error-Handler auf der Hono-App sowie optional
+ * Prozess-Handler (`unhandledrejection` / `error`). Erwartete 4xx-HTTPExceptions werden
+ * unverändert durchgereicht; nur unbehandelte/5xx-Fehler landen als Event in Eventmate.
+ */
+export function installSleipnirErrorReporting(
+  app: Sleipnir,
+  source: string,
+  options?: { installProcessHandlers?: boolean },
+): void {
+  app.onError((err, c) => {
+    if (err instanceof HTTPException && err.status < 500) {
+      return err.getResponse();
+    }
+
+    const method = c.req.method;
+    const path = c.req.path;
+    const { name, details } = formatUnhandledErrorDetails(err);
+    console.error(`[${source}] Unhandled error on ${method} ${path}:`, err);
+
+    const isEventmateIngest = source === "eventmate" && path.endsWith("/api/events");
+    if (!isEventmateIngest) {
+      void reportEvent({
+        source,
+        severity: "error",
+        category: "error",
+        title: `${source}: Unbehandelter Fehler (${method} ${path})`,
+        details: details.slice(0, 4000),
+        dedupeKey: `uncaught:${source}:${method}:${path}:${name}`,
+        meta: { method, path, errorName: name },
+      });
+    }
+
+    if (err instanceof HTTPException) {
+      return err.getResponse();
+    }
+    if (path.includes("/api/")) {
+      return c.json({ error: "Interner Serverfehler" }, 500);
+    }
+    return c.text("Interner Serverfehler", 500);
+  });
+
+  if (options?.installProcessHandlers === false) {
+    return;
+  }
+
+  const g = globalThis as Record<PropertyKey, unknown>;
+  if (g[PROCESS_HOOK_KEY]) {
+    return;
+  }
+  g[PROCESS_HOOK_KEY] = true;
+
+  const lastSent = new Map<string, number>();
+  const reportProcessError = (kind: string, err: unknown) => {
+    const { name, details } = formatUnhandledErrorDetails(err);
+    const dedupeKey = `uncaught:${source}:process:${kind}:${name}`;
+    const now = Date.now();
+    const prev = lastSent.get(dedupeKey) ?? 0;
+    if (now - prev < 5000) return;
+    lastSent.set(dedupeKey, now);
+
+    void reportEvent({
+      source,
+      severity: "error",
+      category: "error",
+      title: `${source}: Unbehandelter Prozessfehler (${kind})`,
+      details: details.slice(0, 4000),
+      dedupeKey,
+      meta: { kind, errorName: name },
+    });
+  };
+
+  globalThis.addEventListener("unhandledrejection", (event) => {
+    reportProcessError("unhandledrejection", event.reason);
+  });
+
+  globalThis.addEventListener("error", (event) => {
+    reportProcessError("error", event.error ?? event.message);
+  });
 }

@@ -7,9 +7,12 @@
 
 import { Endpoint, Environment, ServerNode, VendorId } from "@matter/main";
 import { BridgedDeviceBasicInformationServer } from "@matter/main/behaviors/bridged-device-basic-information";
+import { OccupancySensingServer } from "@matter/main/behaviors/occupancy-sensing";
 import { HumiditySensorDevice } from "@matter/main/devices/humidity-sensor";
+import { OccupancySensorDevice } from "@matter/main/devices/occupancy-sensor";
 import { OnOffPlugInUnitDevice } from "@matter/main/devices/on-off-plug-in-unit";
 import { TemperatureSensorDevice } from "@matter/main/devices/temperature-sensor";
+import { OccupancySensing } from "@matter/main/clusters/occupancy-sensing";
 import { AggregatorEndpoint } from "@matter/main/endpoints/aggregator";
 import QRCode from "qrcode";
 import type { DeviceCommand, HubStatus, ZigbeeDeviceInfo } from "../domain/types.ts";
@@ -19,11 +22,16 @@ type CommandHandler = (ieeeAddr: string, command: DeviceCommand) => Promise<void
 
 const BridgedTempDevice = TemperatureSensorDevice.with(BridgedDeviceBasicInformationServer);
 const BridgedHumDevice = HumiditySensorDevice.with(BridgedDeviceBasicInformationServer);
+const BridgedOccupancyDevice = OccupancySensorDevice.with(
+  BridgedDeviceBasicInformationServer,
+  OccupancySensingServer.with("PassiveInfrared"),
+);
 const BridgedOnOffDevice = OnOffPlugInUnitDevice.with(BridgedDeviceBasicInformationServer);
 
 interface BridgedDeviceEntry {
   tempEndpoint?: Endpoint<typeof BridgedTempDevice>;
   humEndpoint?: Endpoint<typeof BridgedHumDevice>;
+  occupancyEndpoint?: Endpoint<typeof BridgedOccupancyDevice>;
   onOffEndpoint?: Endpoint<typeof BridgedOnOffDevice>;
   suppressNextOnOffEvent: boolean;
 }
@@ -219,6 +227,35 @@ export class HomemateMatterBridge {
         await entry.humEndpoint.set({
           bridgedDeviceBasicInformation: { nodeLabel: humLabel, reachable: true },
           relativeHumidityMeasurement: { measuredValue },
+        });
+      }
+    }
+
+    if (typeof state.occupancy === "boolean") {
+      const occupied = state.occupancy;
+      if (!entry.occupancyEndpoint) {
+        const ep = new Endpoint(BridgedOccupancyDevice, {
+          id: sanitizeId(device.ieeeAddr, "occupancy"),
+          bridgedDeviceBasicInformation: {
+            nodeLabel: label,
+            vendorName: device.vendor.slice(0, 32),
+            productName: device.modelId.slice(0, 32),
+            serialNumber: device.ieeeAddr.slice(0, 32),
+            uniqueId: sanitizeId(device.ieeeAddr, "occupancy"),
+            reachable: true,
+          },
+          occupancySensing: {
+            occupancy: { occupied },
+            occupancySensorType: OccupancySensing.OccupancySensorType.Pir,
+            occupancySensorTypeBitmap: { pir: true },
+          },
+        });
+        await this.aggregator.add(ep);
+        entry.occupancyEndpoint = ep;
+      } else {
+        await entry.occupancyEndpoint.set({
+          bridgedDeviceBasicInformation: { nodeLabel: label, reachable: true },
+          occupancySensing: { occupancy: { occupied } },
         });
       }
     }

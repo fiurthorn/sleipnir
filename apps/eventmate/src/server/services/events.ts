@@ -24,6 +24,7 @@ export const eventInputSchema = z.object({
   dedupeKey: z.string().trim().min(1).max(160).optional(),
   link: z.string().trim().max(500).optional(),
   meta: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(),
+  push: z.boolean().optional(),
 });
 
 export type EventStreamListener = (payload: { type: string; event?: SleipnirEvent; counts?: EventCounts }) => void;
@@ -175,10 +176,13 @@ export async function ingestEvent(input: SleipnirEventInput): Promise<IngestResu
     const existing = items.find((item) => item.dedupeKey === input.dedupeKey && item.status === "open");
     if (existing) {
       const upgradedSeverity = severityRank(input.severity) > severityRank(existing.severity) ? input.severity : existing.severity;
-      const wasBelowAlert = severityRank(existing.severity) < 3;
-      const isNowAlert = severityRank(upgradedSeverity) >= 3;
+      const wasBelowAlert = severityRank(existing.severity) < 3 && existing.push !== true;
+      const isNowAlert = severityRank(upgradedSeverity) >= 3 || input.push === true;
 
       existing.severity = upgradedSeverity;
+      if (input.push === true) {
+        existing.push = true;
+      }
       existing.title = input.title;
       existing.details = input.details ?? existing.details;
       existing.link = input.link ?? existing.link;
@@ -206,6 +210,7 @@ export async function ingestEvent(input: SleipnirEventInput): Promise<IngestResu
     dedupeKey: input.dedupeKey,
     link: input.link,
     meta: input.meta,
+    push: input.push,
     status: "open",
     count: 1,
     createdAt: now,
@@ -223,7 +228,7 @@ export async function ingestEvent(input: SleipnirEventInput): Promise<IngestResu
   return {
     event: created,
     deduplicated: false,
-    shouldNotify: created.severity === "error" || created.severity === "critical",
+    shouldNotify: created.severity === "error" || created.severity === "critical" || created.push === true,
   };
 }
 

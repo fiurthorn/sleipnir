@@ -30,13 +30,14 @@ export function createChatMethods(): ThisType<SkaldStore> {
       if (this.creatingSession) return;
       this.creatingSession = true;
       try {
-        const { allowExtrasMode, ...sessionPayload } = this.newSessionForm;
+        const { allowExtrasMode, allowLocationsMode, ...sessionPayload } = this.newSessionForm;
         const res = await fetch("./api/sessions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             ...sessionPayload,
             allowExtras: modeToAllowExtras(allowExtrasMode),
+            allowLocations: modeToAllowExtras(allowLocationsMode),
           }),
         });
         if (!res.ok) {
@@ -48,9 +49,12 @@ export function createChatMethods(): ThisType<SkaldStore> {
         this.sessions = [data.item, ...this.sessions];
         this.activeSession = data.item;
         this.sessionTitleDraft = data.item.title || "";
+        this.sessionGameMasterIdDraft = data.item.gameMasterId || "chronist";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
         this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
+        this.sessionAllowLocationsDraft = allowExtrasToMode(data.item.allowLocations);
+        this.storyTimeDraft = data.item.storyTime || "";
         this.sceneStateDraft = data.item.sceneState || "";
         this.gmNotesDraft = data.item.gmNotes || "";
         this.compressedSummaryDraft = data.item.compressedSummary || "";
@@ -69,10 +73,13 @@ export function createChatMethods(): ThisType<SkaldStore> {
       if (!found) return;
       this.activeSession = found;
       this.sessionTitleDraft = found.title || "";
+      this.sessionGameMasterIdDraft = found.gameMasterId || "chronist";
       this.sessionModelIdDraft = found.modelId || "";
       this.sessionImageModelIdDraft = found.imageModelId || "";
       this.sessionAllowExtrasDraft = allowExtrasToMode(found.allowExtras);
+      this.sessionAllowLocationsDraft = allowExtrasToMode(found.allowLocations);
       this.sessionPromptPreview = "";
+      this.storyTimeDraft = found.storyTime || "";
       this.sceneStateDraft = found.sceneState || "";
       this.gmNotesDraft = found.gmNotes || "";
       this.compressedSummaryDraft = found.compressedSummary || "";
@@ -116,9 +123,12 @@ export function createChatMethods(): ThisType<SkaldStore> {
         this.sessions = [data.item, ...this.sessions];
         this.activeSession = data.item;
         this.sessionTitleDraft = data.item.title || "";
+        this.sessionGameMasterIdDraft = data.item.gameMasterId || "chronist";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
         this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
+        this.sessionAllowLocationsDraft = allowExtrasToMode(data.item.allowLocations);
+        this.storyTimeDraft = data.item.storyTime || "";
         this.sceneStateDraft = data.item.sceneState || "";
         this.gmNotesDraft = data.item.gmNotes || "";
         this.compressedSummaryDraft = data.item.compressedSummary || "";
@@ -264,8 +274,34 @@ export function createChatMethods(): ThisType<SkaldStore> {
       void this.sendTurn();
     },
 
-    startEditMessage(msg: SessionMessage) {
+    toggleMessageMenu(messageId: string, event?: Event) {
+      event?.stopPropagation?.();
+      this.openMessageMenuId = this.openMessageMenuId === messageId ? "" : messageId;
+    },
+
+    closeMessageMenu() {
+      this.openMessageMenuId = "";
+    },
+
+    messageGroupClass(messageId: string): string {
+      const classes: string[] = [];
+      if (this.isFreshMessage(messageId)) {
+        classes.push("skald-msg-enter");
+      }
+      if (this.openMessageMenuId === messageId) {
+        classes.push("relative z-50");
+      }
+      return classes.join(" ");
+    },
+
+    startEditMessage(msg: SessionMessage, event?: Event) {
       if (!msg?.id) return;
+      this.openMessageMenuId = "";
+      const target = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
+      const details = target?.closest("[data-msg-id]")?.querySelector("details");
+      if (details instanceof HTMLDetailsElement) {
+        details.open = true;
+      }
       this.editingMessageId = msg.id;
       this.editingMessageContent = msg.content || "";
     },
@@ -299,6 +335,7 @@ export function createChatMethods(): ThisType<SkaldStore> {
 
     async deleteChatMessage(messageId: string, fromHere = false) {
       if (!this.activeSession?.id || !messageId) return;
+      this.openMessageMenuId = "";
       const question = fromHere ? "Diese Nachricht und alle nachfolgenden Antworten entfernen?" : "Diese Nachricht wirklich löschen?";
       if (!confirm(question)) return;
       const suffix = fromHere ? "?fromHere=1" : "";
@@ -390,6 +427,7 @@ export function createChatMethods(): ThisType<SkaldStore> {
         const added = (nextSession.messages || []).filter((m) => !prevIds.has(m.id));
         this.markFreshMessages(added);
         this.activeSession = nextSession;
+        this.storyTimeDraft = nextSession.storyTime || "";
         this.sceneStateDraft = nextSession.sceneState || "";
         this.gmNotesDraft = nextSession.gmNotes || "";
         this.compressedSummaryDraft = nextSession.compressedSummary || "";
@@ -515,8 +553,10 @@ export function createChatMethods(): ThisType<SkaldStore> {
         if (updated) {
           this.activeSession = updated;
           this.sessionTitleDraft = updated.title || "";
+          this.sessionGameMasterIdDraft = updated.gameMasterId || "chronist";
           this.sessionModelIdDraft = updated.modelId || "";
           this.sessionImageModelIdDraft = updated.imageModelId || "";
+          this.storyTimeDraft = updated.storyTime || "";
           this.sceneStateDraft = updated.sceneState || "";
           this.gmNotesDraft = updated.gmNotes || "";
           this.compressedSummaryDraft = updated.compressedSummary || "";
@@ -537,9 +577,12 @@ export function createChatMethods(): ThisType<SkaldStore> {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: this.sessionTitleDraft,
+          gameMasterId: this.sessionGameMasterIdDraft || undefined,
           modelId: this.sessionModelIdDraft || "",
           imageModelId: this.sessionImageModelIdDraft || "",
           allowExtras: modeToAllowExtras(this.sessionAllowExtrasDraft),
+          allowLocations: modeToAllowExtras(this.sessionAllowLocationsDraft),
+          storyTime: this.storyTimeDraft,
           sceneState: this.sceneStateDraft,
           gmNotes: this.gmNotesDraft,
           compressedSummary: this.compressedSummaryDraft,
@@ -549,9 +592,11 @@ export function createChatMethods(): ThisType<SkaldStore> {
         const data = (await res.json()) as { item: SessionItem };
         this.activeSession = data.item;
         this.sessionTitleDraft = data.item.title || "";
+        this.sessionGameMasterIdDraft = data.item.gameMasterId || "chronist";
         this.sessionModelIdDraft = data.item.modelId || "";
         this.sessionImageModelIdDraft = data.item.imageModelId || "";
         this.sessionAllowExtrasDraft = allowExtrasToMode(data.item.allowExtras);
+        this.sessionAllowLocationsDraft = allowExtrasToMode(data.item.allowLocations);
         this.sessions = this.sessions.map((s) => (s.id === data.item.id ? data.item : s));
         void this.loadSessionPromptPreview();
         this.notify("Szenenzustand & Notizen gespeichert.");
@@ -654,6 +699,8 @@ export function createChatMethods(): ThisType<SkaldStore> {
           modelId: this.activeSession.modelId || undefined,
           imageModelId: this.activeSession.imageModelId || undefined,
           allowExtras: modeToAllowExtras(this.sessionAllowExtrasDraft),
+          allowLocations: modeToAllowExtras(this.sessionAllowLocationsDraft),
+          storyTime: this.storyTimeDraft || this.activeSession.storyTime || "",
           sceneState: this.sceneStateDraft || this.activeSession.sceneState || "",
           gmNotes: this.gmNotesDraft || this.activeSession.gmNotes || "",
         }),

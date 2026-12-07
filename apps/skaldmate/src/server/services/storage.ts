@@ -431,10 +431,11 @@ export async function getGameMaster(id: string): Promise<GameMaster | null> {
 }
 
 export async function saveGameMaster(
-  input: Omit<GameMaster, "updatedAt" | "narrationFrequency" | "voiceGender" | "allowExtras"> & {
+  input: Omit<GameMaster, "updatedAt" | "narrationFrequency" | "voiceGender" | "allowExtras" | "allowLocations"> & {
     narrationFrequency?: GameMaster["narrationFrequency"];
     voiceGender?: GameMaster["voiceGender"];
     allowExtras?: boolean;
+    allowLocations?: boolean;
     updatedAt?: string;
   },
 ): Promise<GameMaster> {

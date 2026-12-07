@@ -6,7 +6,8 @@
  */
 
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { generateText, Output, stepCountIs } from "ai";
+import { reportEvent } from "@sleipnir/core";
+import { generateText, Output, stepCountIs, tool } from "ai";
 import { extractText, getDocumentProxy } from "unpdf";
 import { z } from "zod";
 import { loadAgentConfig, type ResolvedAgentProvider } from "./config.ts";
@@ -102,6 +103,16 @@ let triageRunning = false;
 
 export function getTriageCronSchedule(): string {
   return Deno.env.get("TRIAGE_CRON") || "0 3 * * *";
+}
+
+export function getTriageMaxItems(): number {
+  const raw = Number(Deno.env.get("TRIAGE_MAX_ITEMS") ?? "25");
+  return Number.isInteger(raw) && raw >= 0 ? raw : 25;
+}
+
+export function getTriageMaxMinutes(): number {
+  const raw = Number(Deno.env.get("TRIAGE_MAX_MINUTES") ?? "15");
+  return Number.isFinite(raw) && raw > 0 ? raw : 15;
 }
 
 export function getLastTriageRun(): TriageRunReport | null {
@@ -323,8 +334,18 @@ async function archiveAllPendingScans(modelId?: string): Promise<TriageItemResul
     const existingFolders = foldersData.folders ?? [];
 
     const results: TriageItemResult[] = [];
+    const maxItems = getTriageMaxItems();
+    const deadlineMs = Date.now() + getTriageMaxMinutes() * 60_000;
 
     for (const item of pendingData.items) {
+      if (maxItems > 0 && results.length >= maxItems) {
+        console.log(`[Agentmate] Triage Batch-Limit (${maxItems}) erreicht, Rest folgt beim nächsten Lauf.`);
+        break;
+      }
+      if (Date.now() >= deadlineMs) {
+        console.log("[Agentmate] Triage Zeit-Limit erreicht, Rest folgt beim nächsten Lauf.");
+        break;
+      }
       try {
         const imgRes = await invokeMcpTool(pool.tools, "scanmate_get_pending_images", {
           id: item.id,
@@ -469,6 +490,10 @@ async function archiveAllPendingScans(modelId?: string): Promise<TriageItemResul
           reviewed: false,
         });
 
+        if (extracted.targetPath && !existingFolders.includes(extracted.targetPath)) {
+          existingFolders.push(extracted.targetPath);
+        }
+
         results.push({
           pendingId: item.id,
           label: item.label,
@@ -526,6 +551,37 @@ export async function runTriageJob(
       items,
     };
     lastTriageRun = report;
+    const archivedCount = items.filter((i) => i.archived).length;
+    const failedCount = items.length - archivedCount;
+    if (items.length === 0) {
+      void reportEvent({
+        source: "agentmate",
+        severity: "info",
+        category: "system",
+        title: "Dokumenten-Triage: nichts zu tun",
+        details: "Keine offenen Scans in der Warteschlange.",
+        dedupeKey: `agentmate:triage:${source}`,
+        meta: { source, count: 0, archived: 0, failed: 0 },
+      });
+    } else {
+      const summaryLines = items.slice(0, 20).map((item) =>
+        `- ${item.title || item.pendingId} -> ${item.targetPath}${item.error ? ` (Fehler: ${item.error})` : ""}`
+      );
+      if (items.length > 20) {
+        summaryLines.push(`… und ${items.length - 20} weitere`);
+      }
+      void reportEvent({
+        source: "agentmate",
+        severity: failedCount > 0 ? "warning" : "info",
+        category: failedCount > 0 ? "error" : "system",
+        title: failedCount > 0
+          ? `Dokumenten-Triage: ${archivedCount}/${items.length} archiviert (${failedCount} Fehler)`
+          : `Dokumenten-Triage: ${archivedCount} Dokument(e) archiviert`,
+        details: summaryLines.join("\n"),
+        dedupeKey: `agentmate:triage:${source}`,
+        meta: { source, count: items.length, archived: archivedCount, failed: failedCount },
+      });
+    }
     return report;
   } catch (err) {
     const report: TriageRunReport = {
@@ -536,14 +592,41 @@ export async function runTriageJob(
       error: err instanceof Error ? err.message : "Triage fehlgeschlagen",
     };
     lastTriageRun = report;
+    void reportEvent({
+      source: "agentmate",
+      severity: "error",
+      category: "error",
+      title: "Dokumenten-Triage fehlgeschlagen",
+      details: report.error,
+      dedupeKey: `agentmate:triage:${source}:error`,
+      meta: { source },
+    });
     return report;
   } finally {
     triageRunning = false;
   }
 }
 
+function getCurrentDateTimeSnapshot(): {
+  iso: string;
+  date: string;
+  time: string;
+  weekday: string;
+  timezone: string;
+} {
+  const now = new Date();
+  const timezone = "Europe/Berlin";
+  return {
+    iso: now.toISOString(),
+    date: now.toLocaleDateString("de-DE", { timeZone: timezone, day: "2-digit", month: "2-digit", year: "numeric" }),
+    time: now.toLocaleTimeString("de-DE", { timeZone: timezone, hour: "2-digit", minute: "2-digit", second: "2-digit" }),
+    weekday: now.toLocaleDateString("de-DE", { timeZone: timezone, weekday: "long" }),
+    timezone,
+  };
+}
+
 /**
- * Runs a general assistant chat turn with MCP tool access (ScanMate & NoteMate).
+ * Runs a general assistant chat turn with MCP tool access (ScanMate, NoteMate, HomeMate, EventMate).
  */
 export async function runAssistantChat(options: {
   modelId?: string;
@@ -552,14 +635,22 @@ export async function runAssistantChat(options: {
   const model = resolveModel(options.modelId);
   const config = loadAgentConfig();
   const pool = await connectMcpPool(config.mcpServers);
+  const localTools = {
+    get_current_datetime: tool({
+      description:
+        "Liefert das aktuelle Datum, den Wochentag und die Uhrzeit (Europe/Berlin). Nutze dies bei Zeit-, Termin- oder 'heute/diese Woche'-Fragen.",
+      inputSchema: z.object({}),
+      execute: () => getCurrentDateTimeSnapshot(),
+    }),
+  };
 
   try {
     const result = await generateText({
       model,
       abortSignal: AbortSignal.timeout(90_000),
       system:
-        "Du bist Agentmate, ein hilfreicher persönlicher Assistent im Sleipnir-System. Du hast über MCP Zugriff auf ScanMate (Belege & Dokumente) und NoteMate (Notizen, Rezepte & Kanban). Wenn der Nutzer ein Foto (z. B. ein Rezept oder einen Beleg) anhängt, analysiere es und nutze bei Bedarf direkt die passenden MCP-Tools. Antworte präzise auf Deutsch.",
-      tools: pool.tools,
+        "Du bist Agentmate, ein hilfreicher persönlicher Assistent im Sleipnir-System. Du hast über MCP Zugriff auf ScanMate (Belege & Dokumente), NoteMate (Notizen, Rezepte & Kanban), HomeMate (Smart-Home-Geräte & Regeln) und EventMate (System-Events & Telemetrie) sowie auf das Tool get_current_datetime für aktuelles Datum/Uhrzeit. Wenn der Nutzer ein Foto (z. B. ein Rezept oder einen Beleg) anhängt, analysiere es und nutze bei Bedarf direkt die passenden Tools. Antworte präzise auf Deutsch.",
+      tools: { ...pool.tools, ...localTools },
       stopWhen: stepCountIs(10),
       messages: options.messages.map((m) => {
         if (m.role === "user" && m.image) {

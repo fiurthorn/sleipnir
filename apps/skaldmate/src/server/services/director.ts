@@ -62,6 +62,21 @@ const directorPlanSchema = z.object({
     .string()
     .optional()
     .describe("Exakte ID eines anderen bekannten Ortes, falls die Reisegruppe in diesem Zug den Ort wechselt"),
+  newLocation: z
+    .object({
+      name: z.string().min(1).describe("Name des neu entstehenden Schauplatzes"),
+      description: z.string().default("").describe("Kurze Beschreibung des Ortes (1-2 Sätze)"),
+      atmosphere: z.string().default("").describe("Stimmung und Licht/Klang vor Ort"),
+      parentId: z.string().optional().describe("Optionale ID eines bekannten übergeordneten Ortes"),
+    })
+    .optional()
+    .describe("Nur setzen, wenn die Gruppe einen völlig neuen, noch nicht bekannten Ort betritt und spontane Orte erlaubt sind"),
+  storyTimeUpdate: z
+    .string()
+    .optional()
+    .describe(
+      "Aktualisierte In-Game-Spielzeit / Tageszeit nach den Aktionen dieses Zuges (z. B. 'Tag 214, 08:30 (Morgen)'), falls Zeit vergangen ist",
+    ),
   sceneStateUpdate: z
     .string()
     .optional()
@@ -708,6 +723,7 @@ function buildContextHeader(
   residentCharacters: Character[],
   sceneState: string,
   inventory: string[] = [],
+  storyTime = "",
 ): string {
   const parts: string[] = [];
   const currentLocation = locationChain[locationChain.length - 1] ?? null;
@@ -743,6 +759,10 @@ function buildContextHeader(
         .filter(Boolean)
         .join("\n"),
     );
+  }
+
+  if (storyTime.trim()) {
+    parts.push(`AKTUELLE SPIELZEIT: ${storyTime.trim()}`);
   }
 
   if (persona) {
@@ -800,6 +820,24 @@ function detectMentionedCharacters(text: string, characters: Character[]): strin
     .map((c) => c.id);
 }
 
+function stripNullishValues(value: unknown): unknown {
+  if (value === null || value === undefined) return undefined;
+  if (Array.isArray(value)) {
+    return value.map((item) => stripNullishValues(item)).filter((item) => item !== undefined);
+  }
+  if (typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      const cleaned = stripNullishValues(v);
+      if (cleaned !== undefined) {
+        out[k] = cleaned;
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 async function runGameMasterDirector(
   gm: GameMaster | null,
   session: StorySession,
@@ -811,10 +849,6 @@ async function runGameMasterDirector(
   userText: string,
 ): Promise<z.infer<typeof directorPlanSchema>> {
   const allPresent = [...partyCharacters, ...residentCharacters];
-  if (allPresent.length === 0 && allLocations.length <= 1) {
-    return { speakers: [], extras: [] };
-  }
-
   const model = resolveTextModel(gm?.modelId || session.modelId);
   const contextBlock = session.resolvedContext ||
     expandMacros(
@@ -826,22 +860,34 @@ async function runGameMasterDirector(
         residentCharacters,
         session.sceneState,
         session.inventory,
+        session.storyTime,
       ),
       { userName: persona?.name, vars: session.variables },
     );
   const historyBlock = formatHistoryForPrompt(session);
 
-  const freq = gm?.narrationFrequency ?? "dann_und_wann";
-  const narrationRule = freq === "immer"
-    ? "6. Erzähle IN JEDER RUNDE eine kurze, atmosphärische Beobachtung (1-3 Sätze) über Umgebung, Stimmung oder Körpersprache in `narrationBefore` oder `narrationAfter`."
-    : freq === "nur_bei_aenderungen"
-    ? "6. Füge `narrationBefore` oder `narrationAfter` NUR dann hinzu, wenn sich an der Umgebung, Handlung oder Situation etwas Wesentliches ändert (sonst leer lassen)."
-    : "6. Streue ab und zu (etwa alle 2-4 Züge oder bei Stimmungswechseln) eine kurze Stimme aus dem Off (Atmosphäre, Umgebungsdetail, kleine Beobachtung) in `narrationBefore` oder `narrationAfter` ein – nicht in jeder Runde, aber so, dass die Szene lebendig bleibt.";
-
   const allowExtras = session.allowExtras ?? (gm?.allowExtras !== false);
+  const allowLocations = session.allowLocations ?? (gm?.allowLocations !== false);
+  const isSoloScene = allPresent.length === 0 && !allowExtras;
+  const freq = gm?.narrationFrequency ?? "dann_und_wann";
+  const narrationRule = isSoloScene
+    ? "7. WICHTIG (Solo-Szene ohne andere Figuren): Du bist der einzige Erzähler. Antworte IN JEDER RUNDE auf die Aktion des Spielers in `narrationBefore` oder `narrationAfter` (1-4 stimmungsvolle, konkrete Sätze zu Umgebung, Beobachtungen und Konsequenzen)."
+    : freq === "immer"
+    ? "7. Erzähle IN JEDER RUNDE eine kurze, atmosphärische Beobachtung (1-3 Sätze) über Umgebung, Stimmung oder Körpersprache in `narrationBefore` oder `narrationAfter`."
+    : freq === "nur_bei_aenderungen"
+    ? "7. Füge `narrationBefore` oder `narrationAfter` NUR dann hinzu, wenn sich an der Umgebung, Handlung oder Situation etwas Wesentliches ändert (sonst leer lassen)."
+    : "7. Streue ab und zu (etwa alle 2-4 Züge oder bei Stimmungswechseln) eine kurze Stimme aus dem Off (Atmosphäre, Umgebungsdetail, kleine Beobachtung) in `narrationBefore` oder `narrationAfter` ein – nicht in jeder Runde, aber so, dass die Szene lebendig bleibt.";
+
   const extrasRule = allowExtras
     ? "5. Falls situativ ein spontaner Statist/Gast oder eine neu eintretende/genannte Nebenfigur (z. B. Kellnerin, Passant, Ehemann, Wache) handeln oder sprechen soll, nutze optional `extras` (max. 2)."
     : "5. WICHTIG: Es dürfen KEINE spontanen Statisten oder neuen Nebenfiguren erzeugt werden – lasse `extras` immer leer ([]).";
+  const locationsRule = allowLocations
+    ? "6. Wenn die Gruppe einen völlig neuen, bisher nicht bekannten Schauplatz betritt, kannst du optional `newLocation` mit `name`, `description` und `atmosphere` anlegen (ohne `nextLocationId` zu raten)."
+    : "6. WICHTIG: Es dürfen KEINE spontanen neuen Orte erzeugt werden – lasse `newLocation` immer weg.";
+
+  const timeRule = session.storyTime?.trim()
+    ? "12. ZEITGEFÜHL: Behalte die AKTUELLE SPIELZEIT im Blick. Schätze bei Aktionen, Wegen und Wartezeiten realistisch ein, wie viel Zeit vergeht (z. B. 5 Min. Kaffee, 30 Min. Fußweg, Zeitsprung über Nacht), und gib die neue Spielzeit kompakt in `storyTimeUpdate` zurück (im selben Format wie bisher)."
+    : "12. ZEITGEFÜHL: Wenn die Szene oder eine OOC-Anweisung eine konkrete Uhrzeit/Tageszeit vorgibt, führe sie in `storyTimeUpdate` fort; andernfalls lasse `storyTimeUpdate` leer.";
 
   const systemPrompt = [
     gm?.systemPrompt ||
@@ -852,11 +898,13 @@ async function runGameMasterDirector(
     "3. Text in eckigen Klammern [...] sind direkte OOC-Regieanweisungen des Spielers an dich (z. B. Zeitsprung, Ereignis, Ortswechsel). Setze sie in `narrationBefore` / `nextLocationId` / `sceneStateUpdate` um. Text in runden Klammern (...) sind stille, unausgesprochene Gedanken (andere Charaktere können sie nicht hören).",
     "4. Wenn die Gruppe explizit an einen anderen bekannten Ort geht, setze `nextLocationId` auf dessen exakte ID.",
     extrasRule,
+    locationsRule,
     narrationRule,
-    "7. Nutze in `speakers` ausschließlich exakte IDs aus REISEGRUPPE oder ORTS-BEWOHNER.",
-    "8. Berücksichtige das mitgeführte Inventar (TASCHE / GEPÄCK des Spielers sowie das Inventar der Charaktere) aktiv bei Aktionen, Zugängen und Problemlösungen, und pflege `inventoryAdd` / `inventoryRemove`, wenn Gegenstände gefunden, erhalten, abgegeben oder verbraucht werden.",
-    "9. Nutze `gmNotesUpdate` (kompakt), um dir verdeckte Hinweise, offene Plot-Fäden oder geplante Konsequenzen für spätere Züge zu merken.",
-    "10. WICHTIG: Sprich und handle in `narrationBefore` und `narrationAfter` NIEMALS für den Spieler oder für Charaktere aus REISEGRUPPE / ORTS-BEWOHNER (keine wörtliche Rede, keine Gedanken, keine eigenmächtigen Aktionen von ihnen). Dafür sind ausschließlich `speakers` bzw. der Spieler selbst zuständig.",
+    "8. Nutze in `speakers` ausschließlich exakte IDs aus REISEGRUPPE oder ORTS-BEWOHNER.",
+    "9. Berücksichtige das mitgeführte Inventar (TASCHE / GEPÄCK des Spielers sowie das Inventar der Charaktere) aktiv bei Aktionen, Zugängen und Problemlösungen, und pflege `inventoryAdd` / `inventoryRemove`, wenn Gegenstände gefunden, erhalten, abgegeben oder verbraucht werden.",
+    "10. Nutze `gmNotesUpdate` (kompakt), um dir verdeckte Hinweise, offene Plot-Fäden oder geplante Konsequenzen für spätere Züge zu merken.",
+    "11. WICHTIG: Sprich und handle in `narrationBefore` und `narrationAfter` NIEMALS für den Spieler oder für Charaktere aus REISEGRUPPE / ORTS-BEWOHNER (keine wörtliche Rede, keine Gedanken, keine eigenmächtigen Aktionen von ihnen). Dafür sind ausschließlich `speakers` bzw. der Spieler selbst zuständig.",
+    timeRule,
     DEFAULT_TONE_AND_WORLD_PROMPT,
   ].join("\n");
 
@@ -886,11 +934,20 @@ async function runGameMasterDirector(
       .filter((id) => validCharIds.has(id))
       .slice(0, 3);
     const nextLoc = rawPlan.nextLocationId && validLocIds.has(rawPlan.nextLocationId) ? rawPlan.nextLocationId : undefined;
+    const rawNewLoc = allowLocations && !nextLoc && rawPlan.newLocation?.name?.trim()
+      ? {
+        name: rawPlan.newLocation.name.trim(),
+        description: (rawPlan.newLocation.description ?? "").trim(),
+        atmosphere: (rawPlan.newLocation.atmosphere ?? "").trim(),
+        parentId: rawPlan.newLocation.parentId && validLocIds.has(rawPlan.newLocation.parentId) ? rawPlan.newLocation.parentId : undefined,
+      }
+      : undefined;
     return {
       ...rawPlan,
       speakers: filteredSpeakers,
       extras: allowExtras ? (rawPlan.extras ?? []).slice(0, 2) : [],
       nextLocationId: nextLoc,
+      newLocation: rawNewLoc,
     };
   };
 
@@ -907,7 +964,7 @@ async function runGameMasterDirector(
     try {
       const jsonInstruction = [
         systemPrompt,
-        'FORMAT-REGEL: Antworte ausschließlich mit einem einzigen validen JSON-Objekt (ohne Text davor oder danach) nach diesem Schema: {"speakers": string[], "extras": [{"name": string, "role": string, "dialogue": string}], "narrationBefore": string, "narrationAfter": string, "nextLocationId": string, "sceneStateUpdate": string, "inventoryAdd": string[], "inventoryRemove": string[], "gmNotesUpdate": string}.',
+        'FORMAT-REGEL: Antworte ausschließlich mit einem einzigen validen JSON-Objekt (ohne Text davor oder danach) nach diesem Schema: {"speakers": string[], "extras": [{"name": string, "role": string, "dialogue": string}], "narrationBefore": string, "narrationAfter": string, "nextLocationId": string, "newLocation": {"name": string, "description": string, "atmosphere": string, "parentId": string}, "storyTimeUpdate": string, "sceneStateUpdate": string, "inventoryAdd": string[], "inventoryRemove": string[], "gmNotesUpdate": string}.',
       ].join("\n\n");
       const fallback = await generateText({
         model,
@@ -916,14 +973,34 @@ async function runGameMasterDirector(
       });
       const jsonMatch = fallback.text.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
-        const parsedJson = JSON.parse(jsonMatch[0]);
+        const parsedJson = stripNullishValues(JSON.parse(jsonMatch[0]));
         const validated = directorPlanSchema.safeParse(parsedJson);
         if (validated.success) {
           return sanitizePlan(validated.data);
         }
       }
     } catch {
-      // fall through to deterministic speaker fallback
+      // fall through to deterministic speaker / solo narrator fallback
+    }
+
+    if (allPresent.length === 0) {
+      try {
+        const soloReply = await generateText({
+          model,
+          system: [
+            gm?.systemPrompt || "Du bist ein neutraler, aufmerksamer Spielleiter einer interaktiven Geschichte.",
+            "Antworte direkt mit einer kurzen, stimmungsvollen Erzählung (2-4 Sätze) auf die Aktion des Spielers. Kein JSON, keine Meta-Kommentare, handle niemals für den Spieler.",
+            DEFAULT_TONE_AND_WORLD_PROMPT,
+          ].join("\n"),
+          prompt,
+        });
+        const text = soloReply.text.trim();
+        if (text) {
+          return { speakers: [], extras: [], narrationAfter: text };
+        }
+      } catch {
+        // fall through
+      }
     }
 
     const mentioned = detectMentionedCharacters(userText, allPresent);
@@ -952,6 +1029,7 @@ async function generateCharacterReply(
     residentCharacters,
     session.sceneState,
     session.inventory,
+    session.storyTime,
   );
   const historyBlock = formatHistoryForPrompt(session);
 
@@ -1143,9 +1221,16 @@ export async function runStoryTurn(options: {
     userDirectiveText,
   );
 
-  // Apply inventory & GM notes updates before character replies so characters see updated inventory
+  // Apply inventory, story time & GM notes updates before character replies so characters see updated state
   const isReturnStone = (item: string) => /^rückreisestein\b/i.test(item.trim());
   let contextDirty = false;
+  if (typeof plan.storyTimeUpdate === "string" && plan.storyTimeUpdate.trim()) {
+    const nextTime = plan.storyTimeUpdate.trim();
+    if (nextTime !== (session.storyTime || "").trim()) {
+      session.storyTime = nextTime;
+      contextDirty = true;
+    }
+  }
   let removedReturnStone = false;
   if (Array.isArray(plan.inventoryAdd) || Array.isArray(plan.inventoryRemove)) {
     const nextInv = [...(session.inventory ?? [])];
@@ -1194,7 +1279,38 @@ export async function runStoryTurn(options: {
     addedMessages.push(msg);
   };
 
-  // Apply location transition if Game Master decided the party moved, or re-cache if invalidated
+  // Apply location transition if Game Master decided the party moved, or create a spontaneous location if allowed
+  const allowLocations = session.allowLocations ?? (gm?.allowLocations !== false);
+  if (allowLocations && !plan.nextLocationId && plan.newLocation?.name?.trim()) {
+    const requestedName = plan.newLocation.name.trim();
+    const existingLoc = allLocations.find((l) => l.name.trim().toLowerCase() === requestedName.toLowerCase());
+    if (existingLoc) {
+      plan.nextLocationId = existingLoc.id;
+    } else {
+      if (!Array.isArray(session.sessionLocations)) {
+        session.sessionLocations = [];
+      }
+      const createdLoc: Location = {
+        id: `loc_session_${crypto.randomUUID().slice(0, 8)}`,
+        name: requestedName,
+        parentId: plan.newLocation.parentId || session.locationId || undefined,
+        residentIds: [],
+        connectedLocationIds: session.locationId ? [session.locationId] : [],
+        description: plan.newLocation.description ?? "",
+        atmosphere: plan.newLocation.atmosphere ?? "",
+        details: "",
+        openingMessage: "",
+        defaultSceneState: "",
+        imagePrompt: "",
+        mapPrompt: "",
+        updatedAt: now(),
+      };
+      session.sessionLocations.push(createdLoc);
+      allLocations = mergeSessionLocations(globalLocations, session);
+      plan.nextLocationId = createdLoc.id;
+    }
+  }
+
   let locationTransitionNote = "";
   let spawnedCharactersNote = "";
   if (plan.nextLocationId && plan.nextLocationId !== session.locationId) {
@@ -1270,6 +1386,7 @@ export async function runStoryTurn(options: {
         residentCharacters,
         session.sceneState,
         session.inventory,
+        session.storyTime,
       ),
       { userName: persona?.name, vars: session.variables },
     );
@@ -1351,6 +1468,7 @@ export async function runStoryTurn(options: {
         residentCharacters,
         session.sceneState,
         session.inventory,
+        session.storyTime,
       ),
       { userName: persona?.name, vars: session.variables },
     );
@@ -1514,6 +1632,7 @@ export async function initializeSceneSession(
           residentCharacters,
           session.sceneState,
           session.inventory,
+          session.storyTime,
         ),
         { userName: persona?.name, vars: session.variables },
       );
@@ -1700,6 +1819,7 @@ export async function buildSessionPromptPreview(session: StorySession): Promise<
       residentCharacters,
       session.sceneState,
       session.inventory,
+      session.storyTime,
     ),
     macroCtx,
   );

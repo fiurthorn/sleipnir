@@ -91,6 +91,7 @@ export const gameMasterSchema = z.object({
   ttsVoice: ttsVoiceConfigSchema.optional(),
   modelId: z.string().optional(),
   allowExtras: z.boolean().default(true),
+  allowLocations: z.boolean().default(true),
   updatedAt: z.string(),
 });
 
@@ -128,6 +129,8 @@ export const sessionSchema = z.object({
   modelId: z.string().optional(),
   imageModelId: z.string().optional(),
   allowExtras: z.boolean().optional(),
+  allowLocations: z.boolean().optional(),
+  storyTime: z.string().optional(),
   sceneState: z.string().default(""),
   inventory: z.array(z.string()).default([]),
   variables: z.record(z.string(), z.string()).default({}),
@@ -152,7 +155,9 @@ export const sceneTemplateSchema = z.object({
   modelId: z.string().optional(),
   imageModelId: z.string().optional(),
   allowExtras: z.boolean().optional(),
+  allowLocations: z.boolean().optional(),
   openingMessage: z.string().default(""),
+  storyTime: z.string().optional(),
   sceneState: z.string().default(""),
   inventory: z.array(z.string()).default([]),
   gmNotes: z.string().default(""),

@@ -95,15 +95,19 @@ export function createInitialState(Alpine: SkaldAlpineInstance): Partial<SkaldSt
       }
     })(),
     sessionTitleDraft: "",
+    sessionGameMasterIdDraft: "chronist",
     sessionModelIdDraft: "",
     sessionImageModelIdDraft: "",
     sessionAllowExtrasDraft: "",
+    sessionAllowLocationsDraft: "",
     sessionPromptPreview: "",
     sessionPromptLoading: false,
     editingMessageId: "",
     editingMessageContent: "",
+    openMessageMenuId: "",
     speakingMessageId: "",
     speechNextTimer: null,
+    storyTimeDraft: "",
     sceneStateDraft: "",
     gmNotesDraft: "",
     newInventoryItem: "",
@@ -134,6 +138,8 @@ export function createInitialState(Alpine: SkaldAlpineInstance): Partial<SkaldSt
       modelId: "",
       imageModelId: "",
       allowExtrasMode: "",
+      allowLocationsMode: "",
+      storyTime: "",
       openingMessage: "",
     },
 
@@ -199,6 +205,7 @@ export function createInitialState(Alpine: SkaldAlpineInstance): Partial<SkaldSt
       ttsVoice: { engine: "", voice: "", speed: 1.0, pitch: 1.0 },
       modelId: "",
       allowExtras: true,
+      allowLocations: true,
     },
     sceneForm: {
       id: "",
@@ -210,7 +217,9 @@ export function createInitialState(Alpine: SkaldAlpineInstance): Partial<SkaldSt
       modelId: "",
       imageModelId: "",
       allowExtrasMode: "",
+      allowLocationsMode: "",
       openingMessage: "",
+      storyTime: "",
       sceneState: "",
       inventory: [],
       gmNotes: "",
@@ -307,9 +316,12 @@ export function createStateAndNavigationMethods(): ThisType<SkaldStore> {
       if (targetSession) {
         this.activeSession = targetSession;
         this.sessionTitleDraft = targetSession.title || "";
+        this.sessionGameMasterIdDraft = targetSession.gameMasterId || "chronist";
         this.sessionModelIdDraft = targetSession.modelId || "";
         this.sessionImageModelIdDraft = targetSession.imageModelId || "";
         this.sessionAllowExtrasDraft = allowExtrasToMode(targetSession.allowExtras);
+        this.sessionAllowLocationsDraft = allowExtrasToMode(targetSession.allowLocations);
+        this.storyTimeDraft = targetSession.storyTime || "";
         this.sceneStateDraft = targetSession.sceneState || "";
         this.gmNotesDraft = targetSession.gmNotes || "";
         this.compressedSummaryDraft = targetSession.compressedSummary || "";

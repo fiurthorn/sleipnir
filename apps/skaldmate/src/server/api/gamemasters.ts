@@ -21,6 +21,7 @@ const gmBody = z.object({
   ttsVoice: ttsVoiceConfigSchema.optional(),
   modelId: z.string().optional(),
   allowExtras: z.boolean().default(true),
+  allowLocations: z.boolean().default(true),
 });
 
 export const gameMasterRoutes = new Hono();

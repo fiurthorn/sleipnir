@@ -163,6 +163,12 @@
       "name": "HomeMate",
       "url": "{{HOMEMATE_MCP_URL}}",
       "defaultUrl": "http://localhost:3009/mcp"
+    },
+    {
+      "id": "eventmate",
+      "name": "EventMate",
+      "url": "{{EVENTMATE_MCP_URL}}",
+      "defaultUrl": "http://localhost:3008/mcp"
     }
   ]
 }

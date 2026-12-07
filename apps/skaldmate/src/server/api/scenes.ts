@@ -31,7 +31,9 @@ const sceneBody = z.object({
   modelId: z.string().optional(),
   imageModelId: z.string().optional(),
   allowExtras: z.boolean().nullable().optional(),
+  allowLocations: z.boolean().nullable().optional(),
   openingMessage: z.string().default(""),
+  storyTime: z.string().default(""),
   sceneState: z.string().default(""),
   inventory: z.array(z.string()).optional().default([]),
   gmNotes: z.string().default(""),
@@ -47,6 +49,7 @@ sceneRoutes.post("/scenes", async (c) => {
   const item = await saveScene({
     ...parsed.data,
     allowExtras: parsed.data.allowExtras ?? undefined,
+    allowLocations: parsed.data.allowLocations ?? undefined,
     id: parsed.data.id || slugifyName(parsed.data.title, "scene"),
   });
   return c.json({ item });
@@ -85,6 +88,8 @@ sceneRoutes.post("/scenes/:id/start", async (c) => {
     modelId: scene.modelId,
     imageModelId: scene.imageModelId,
     allowExtras: scene.allowExtras,
+    allowLocations: scene.allowLocations,
+    storyTime: scene.storyTime || "",
     sceneState: scene.sceneState || loc?.defaultSceneState || "",
     inventory: Array.isArray(scene.inventory) ? [...scene.inventory] : [],
     variables,

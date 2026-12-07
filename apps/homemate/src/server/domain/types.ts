@@ -28,10 +28,63 @@ export type DeviceCommand = z.infer<typeof deviceCommandSchema>;
 export type DeviceMetadataInput = z.infer<typeof deviceMetadataSchema>;
 export type HistoryRange = z.infer<typeof historyRangeSchema>;
 
+export const ruleConditionSchema = z.object({
+  field: z.string().trim().min(1).max(64),
+  gt: z.number().optional(),
+  lt: z.number().optional(),
+  gte: z.number().optional(),
+  lte: z.number().optional(),
+  eq: z.union([z.string(), z.number(), z.boolean()]).optional(),
+  neq: z.union([z.string(), z.number(), z.boolean()]).optional(),
+});
+
+export const ruleEventmateActionSchema = z.object({
+  type: z.literal("eventmate"),
+  severity: z.enum(["info", "warning", "error", "critical"]).default("warning"),
+  push: z.boolean().optional(),
+  title: z.string().trim().min(1).max(200),
+  details: z.string().max(1000).optional(),
+});
+
+export const ruleZigbeeActionSchema = z.object({
+  type: z.literal("zigbee_command"),
+  ieee: z.string().trim().min(1).optional(),
+  state: z.enum(["ON", "OFF", "TOGGLE"]).optional(),
+  brightness: z.number().min(0).max(254).optional(),
+});
+
+export const ruleActionSchema = z.discriminatedUnion("type", [
+  ruleEventmateActionSchema,
+  ruleZigbeeActionSchema,
+]);
+
+export const ruleSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(120),
+  enabled: z.boolean().default(true),
+  match: z.object({
+    ieee: z.string().trim().min(1).optional(),
+    room: z.string().trim().min(1).optional(),
+  }),
+  when: z.object({
+    all: z.array(ruleConditionSchema).optional(),
+    any: z.array(ruleConditionSchema).optional(),
+  }),
+  cooldownMinutes: z.number().min(0).max(10080).default(30),
+  then: z.array(ruleActionSchema).min(1),
+});
+
+export type RuleCondition = z.infer<typeof ruleConditionSchema>;
+export type RuleAction = z.infer<typeof ruleActionSchema>;
+export type RuleDefinition = z.infer<typeof ruleSchema>;
+
 export interface HistoryPoint {
   ts: string;
   temperature?: number;
   humidity?: number;
+  occupancy?: boolean;
+  illumination?: string;
+  state?: string;
 }
 
 export interface DeviceMetadata {

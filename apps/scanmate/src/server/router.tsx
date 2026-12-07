@@ -6,7 +6,7 @@
  */
 
 import type { SleipnirContext } from "@sleipnir/core";
-import { assets, cors, hsts, Sleipnir, VERSION } from "@sleipnir/core";
+import { assets, cors, hsts, installSleipnirErrorReporting, Sleipnir, VERSION } from "@sleipnir/core";
 import { mountMcp } from "@sleipnir/core/mcp";
 import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
@@ -23,6 +23,7 @@ export default function App(basePath?: string, developMode: boolean = false) {
   );
 
   const app = new Sleipnir().basePath(basePath ?? "");
+  installSleipnirErrorReporting(app, "scanmate");
 
   app.use("*", hsts());
   app.use("*", compress());

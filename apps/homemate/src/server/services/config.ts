@@ -41,6 +41,11 @@ export interface MatterConfig {
   storageDir: string;
 }
 
+export interface EventmateConfig {
+  url: string;
+  token?: string;
+}
+
 function parseIntOrHex(raw: string | undefined, fallback: number): number {
   if (!raw?.trim()) {
     return fallback;
@@ -118,4 +123,11 @@ export function getMatterConfig(): MatterConfig {
     networkInterface,
     storageDir: `${getDataDir()}/matter`,
   };
+}
+
+/** Lädt die Eventmate-URL für ausgehende Regel-Benachrichtigungen. */
+export function getEventmateConfig(): EventmateConfig {
+  const url = (Deno.env.get("EVENTMATE_URL") ?? "http://localhost:3008").trim().replace(/\/+$/, "");
+  const token = Deno.env.get("EVENTMATE_TOKEN")?.trim() || undefined;
+  return { url, token };
 }

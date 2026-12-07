@@ -8,7 +8,7 @@
 import { VERSION } from "@sleipnir/core";
 import { MCP_ANNOTATIONS, McpServer } from "@sleipnir/core/mcp";
 import { z } from "zod";
-import { deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema } from "./domain/types.ts";
+import { deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema, ruleSchema } from "./domain/types.ts";
 import { getZigbeeService } from "./services/zigbee.ts";
 
 /** Erstellt den Homemate MCP-Server mit Parität zu den REST-Endpunkten. */
@@ -128,6 +128,52 @@ export function createHomemateMcpServer(): McpServer {
       const points = await getZigbeeService().getDeviceHistory(ieeeAddr, selectedRange);
       return {
         content: [{ type: "text", text: JSON.stringify({ ieeeAddr, range: selectedRange, points }, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_list_rules",
+    {
+      description: "Listet alle konfigurierten Automatisierungsregeln (rules.yaml) auf.",
+      inputSchema: {},
+      annotations: MCP_ANNOTATIONS.readOnly,
+    },
+    () => {
+      return {
+        content: [{ type: "text", text: JSON.stringify({ rules: getZigbeeService().listRules() }, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_save_rule",
+    {
+      description: "Erstellt oder aktualisiert eine Automatisierungsregel in rules.yaml.",
+      inputSchema: ruleSchema.shape,
+      annotations: MCP_ANNOTATIONS.write,
+    },
+    async (input) => {
+      const rule = await getZigbeeService().saveRule(input);
+      return {
+        content: [{ type: "text", text: JSON.stringify({ ok: true, rule }, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_delete_rule",
+    {
+      description: "Löscht eine Automatisierungsregel anhand ihrer ID.",
+      inputSchema: {
+        id: z.string().min(1).describe("Regel-ID"),
+      },
+      annotations: MCP_ANNOTATIONS.write,
+    },
+    async ({ id }) => {
+      const removed = await getZigbeeService().deleteRule(id);
+      return {
+        content: [{ type: "text", text: JSON.stringify({ ok: removed, id }, null, 2) }],
       };
     },
   );

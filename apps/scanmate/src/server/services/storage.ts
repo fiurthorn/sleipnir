@@ -372,6 +372,7 @@ export async function saveDocument(
     fileNamePdf: pdfRelPath,
     fileNameYaml: yamlRelPath,
     reviewed: payload.reviewed,
+    inactive: payload.inactive,
   };
 
   const validated = documentMetadataSchema.parse(metadata);
@@ -926,7 +927,7 @@ export async function submitScanSession(
  */
 export async function searchDocuments(
   query: string,
-  options?: { category?: string; folder?: string; limit?: number },
+  options?: { category?: string; folder?: string; limit?: number; includeInactive?: boolean },
 ): Promise<Array<DocumentMetadata & { score: number }>> {
   await initStorage();
   const docs = await listAllDocuments();
@@ -962,6 +963,7 @@ export async function searchDocuments(
   for (const hit of hits) {
     const doc = byId.get(hit.id);
     if (!doc) continue;
+    if (!options?.includeInactive && doc.inactive === true) continue;
     if (options?.category && doc.category.toLowerCase() !== options.category.toLowerCase()) continue;
     if (options?.folder !== undefined && (doc.targetPath || "") !== options.folder) continue;
     results.push({ ...doc, score: Number(hit.score.toFixed(2)) });

@@ -27,6 +27,7 @@ export const documentMetadataSchema = z.object({
   fileNameYaml: z.string().optional(), // z.B. 2026-09-30_Finanzamt_Bescheid.yaml
   fileNameJson: z.string().optional(), // Legacy-Sidecar .json (Abwärtskompatibilität)
   reviewed: z.boolean().optional(), // false = vom Agent archiviert, noch zu prüfen
+  inactive: z.boolean().optional(), // true = erledigt/gekündigt, im Standard ausgeblendet
 });
 
 export type DocumentMetadata = z.infer<typeof documentMetadataSchema>;
@@ -50,6 +51,7 @@ export interface SaveDocumentPayload {
   ocrText?: string;
   targetPath?: string; // Optionaler Zielordner
   reviewed?: boolean; // Optional: false für Agent-Ablage ("Zu prüfen")
+  inactive?: boolean; // Optional: true für inaktive/gekündigte Dokumente
   pages?: string[]; // Base64 Data URLs (PNG oder JPEG)
   pdfBytes?: Uint8Array; // Optional: direktes Original-PDF (z. B. aus E-Mail-Anhang)
   pageCount?: number; // Optional: Seitenanzahl bei direktem PDF

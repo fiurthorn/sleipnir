@@ -32,9 +32,15 @@ function parseBase64DataUrl(
   return { format, bytes };
 }
 
+// Standard DIN A4 in PDF-Punkten (72 DPI)
+const A4_WIDTH = 595.28;
+const A4_HEIGHT = 841.89;
+const PAGE_MARGIN = 12;
+
 /**
  * Erstellt aus einer Liste von Base64-Bildern (Seiten) ein mehrseitiges PDF-Dokument.
- * Jede Seite im PDF entspricht genau den Proportionen des gescannten Bildes.
+ * Normiert alle Seiten auf einheitliches DIN-A4-Format (Hoch- oder Querformat je nach Bildorientierung)
+ * und passt das Bild proportional und zentriert ein.
  */
 export async function createPdfFromImages(
   imagesBase64: string[],
@@ -47,13 +53,25 @@ export async function createPdfFromImages(
 
     const embeddedImage = format === "png" ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
 
-    const { width, height } = embeddedImage.scale(1);
-    const page = pdfDoc.addPage([width, height]);
+    const { width: imgW, height: imgH } = embeddedImage.scale(1);
+    const isLandscape = imgW > imgH;
+    const pageW = isLandscape ? A4_HEIGHT : A4_WIDTH;
+    const pageH = isLandscape ? A4_WIDTH : A4_HEIGHT;
+
+    const availW = pageW - PAGE_MARGIN * 2;
+    const availH = pageH - PAGE_MARGIN * 2;
+    const scale = Math.min(availW / imgW, availH / imgH);
+    const drawW = imgW * scale;
+    const drawH = imgH * scale;
+    const x = (pageW - drawW) / 2;
+    const y = (pageH - drawH) / 2;
+
+    const page = pdfDoc.addPage([pageW, pageH]);
     page.drawImage(embeddedImage, {
-      x: 0,
-      y: 0,
-      width,
-      height,
+      x,
+      y,
+      width: drawW,
+      height: drawH,
     });
   }
 

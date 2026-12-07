@@ -106,9 +106,11 @@ api.get("/models", (c) => {
   return c.json({ ok: true, models });
 });
 
-// GET /api/documents - Liste aller archivierten Dokumente
+// GET /api/documents - Liste aller archivierten Dokumente (optional inkl. inaktiver)
 api.get("/documents", async (c) => {
-  const docs = await listAllDocuments();
+  const includeInactive = c.req.query("includeInactive") === "true";
+  const allDocs = await listAllDocuments();
+  const docs = includeInactive ? allDocs : allDocs.filter((d) => d.inactive !== true);
   return c.json({ ok: true, documents: docs });
 });
 

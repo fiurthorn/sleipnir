@@ -8,6 +8,7 @@
       "all": true
     }
   },
+  "unstable": ["cron"],
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "hono/jsx"

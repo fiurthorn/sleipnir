@@ -87,3 +87,17 @@ Deno.test("parseInfluxHistoryCsv handles multiple tables with different headers"
     { ts: "2026-12-05T20:18:00Z", humidity: 41.1 },
   ]);
 });
+
+Deno.test("parseInfluxHistoryCsv parses occupancy, illumination, and state rows", () => {
+  const csv = [
+    ",result,table,_time,illumination,occupancy,state",
+    ",,0,2026-12-07T07:00:00Z,dim,true,",
+    ",,0,2026-12-07T07:02:00Z,bright,false,OFF",
+  ].join("\n");
+
+  const points = parseInfluxHistoryCsv(csv);
+  assertEquals(points, [
+    { ts: "2026-12-07T07:00:00Z", occupancy: true, illumination: "dim" },
+    { ts: "2026-12-07T07:02:00Z", occupancy: false, illumination: "bright", state: "OFF" },
+  ]);
+});

@@ -8,7 +8,7 @@
 import type { SleipnirContext } from "@sleipnir/core";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema } from "../domain/types.ts";
+import { deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema, ruleSchema } from "../domain/types.ts";
 import { getZigbeeService } from "../services/zigbee.ts";
 
 export const homeApi = new Hono();
@@ -143,4 +143,31 @@ homeApi.get("/devices/:ieee/history", async (c: SleipnirContext) => {
     const msg = error instanceof Error ? error.message : String(error);
     return c.json({ error: msg }, 502);
   }
+});
+
+homeApi.get("/rules", (c: SleipnirContext) => {
+  return c.json({ rules: getZigbeeService().listRules() });
+});
+
+homeApi.post("/rules", async (c: SleipnirContext) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = ruleSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: "Ungültige Regeldefinition", details: parsed.error.flatten() }, 400);
+  }
+
+  const saved = await getZigbeeService().saveRule(parsed.data);
+  return c.json({ ok: true, rule: saved });
+});
+
+homeApi.delete("/rules/:id", async (c: SleipnirContext) => {
+  const id = c.req.param("id")?.trim();
+  if (!id) {
+    return c.json({ error: "Fehlende Regel-ID" }, 400);
+  }
+  const removed = await getZigbeeService().deleteRule(id);
+  if (!removed) {
+    return c.json({ error: `Regel '${id}' nicht gefunden` }, 404);
+  }
+  return c.json({ ok: true, id });
 });

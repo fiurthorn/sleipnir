@@ -49,6 +49,7 @@ interface ScanAppStore {
   persistedDocId: string;
   selectedTag: string;
   onlyUnreviewed: boolean;
+  showInactive: boolean;
   previewError: boolean;
   deeplinkCopied: boolean;
   readonly activeDoc: ScanDocument | null;
@@ -77,7 +78,10 @@ interface ScanAppStore {
   matchesSearchAndReview(doc: ScanDocument): boolean;
   readonly unreviewedCount: number;
   toggleUnreviewedFilter(): void;
+  readonly inactiveCount: number;
+  toggleInactiveFilter(): void;
   markDocumentReviewed(doc: ScanDocument): Promise<void>;
+  toggleDocumentInactive(doc: ScanDocument): Promise<void>;
   readonly availableTags: { tag: string; count: number }[];
   toggleTagFilter(tag: string): void;
   clearTagFilter(): void;
@@ -133,6 +137,7 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
       persistedDocId: Alpine.$persist("").using(sessionStorage).as("scanmate_doc_id_v1"),
       selectedTag: "",
       onlyUnreviewed: false,
+      showInactive: false,
       previewError: false,
       deeplinkCopied: false,
 
@@ -293,7 +298,7 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
       async loadDocuments() {
         Alpine.store("scanmate").isLoading = true;
         try {
-          const res = await fetch("./api/documents");
+          const res = await fetch("./api/documents?includeInactive=true");
           if (res.ok) {
             const data = (await res.json()) as { ok?: boolean; documents?: ScanDocument[] };
             if (data.ok && Array.isArray(data.documents)) {
@@ -340,6 +345,7 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
 
       matchesSearchAndReview(d: ScanDocument): boolean {
         const gmStore = Alpine.store("scanmate");
+        if (!this.showInactive && d.inactive === true) return false;
         if (this.onlyUnreviewed && d.reviewed !== false) return false;
 
         if (gmStore.searchQuery && gmStore.searchQuery.trim().length > 0) {
@@ -365,6 +371,45 @@ export function registerScanApp(Alpine: ScanAlpineInstance): void {
 
       toggleUnreviewedFilter() {
         this.onlyUnreviewed = !this.onlyUnreviewed;
+      },
+
+      get inactiveCount(): number {
+        const gmStore = Alpine.store("scanmate");
+        return (gmStore.documents || []).filter((d) => d.inactive === true).length;
+      },
+
+      toggleInactiveFilter() {
+        this.showInactive = !this.showInactive;
+      },
+
+      async toggleDocumentInactive(doc: ScanDocument) {
+        if (!doc?.id) return;
+        const nextInactive = doc.inactive !== true;
+        try {
+          const res = await fetch(`./api/documents/${encodeURIComponent(doc.id)}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ inactive: nextInactive }),
+          });
+          const data = (await res.json()) as { ok?: boolean; error?: string; document?: ScanDocument };
+          if (!res.ok || !data.ok || !data.document) {
+            alert(`Fehler: ${data.error || "Status konnte nicht aktualisiert werden"}`);
+            return;
+          }
+          const updatedDoc = data.document;
+          const gmStore = Alpine.store("scanmate");
+          gmStore.documents = gmStore.documents.map((d) => (d.id === doc.id ? updatedDoc : d));
+          if (gmStore.activeDoc?.id === doc.id) {
+            if (nextInactive && !this.showInactive) {
+              const remaining = this.filteredDocuments();
+              gmStore.activeDoc = remaining[0] ?? null;
+            } else {
+              gmStore.activeDoc = updatedDoc;
+            }
+          }
+        } catch (err) {
+          alert(`Verbindungsfehler: ${err instanceof Error ? err.message : "Unbekannt"}`);
+        }
       },
 
       async markDocumentReviewed(doc: ScanDocument) {

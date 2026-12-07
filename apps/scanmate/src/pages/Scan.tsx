@@ -99,6 +99,23 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
               </button>
             </div>
 
+            {/* Filter: Inaktive / Erledigte Dokumente */}
+            <div
+              x-show="inactiveCount > 0 || showInactive"
+              class="flex items-center justify-between gap-2 pb-1 border-b border-base-content/10"
+              style="display: none;"
+            >
+              <button
+                type="button"
+                x-on:click="toggleInactiveFilter()"
+                class="btn btn-xs w-full justify-between"
+                x-bind:class="showInactive ? 'btn-neutral' : 'btn-ghost border border-base-content/20 opacity-75'"
+              >
+                <span>🗄️ Inaktive zeigen</span>
+                <span class="badge badge-xs font-mono" x-text="inactiveCount"></span>
+              </button>
+            </div>
+
             {/* Sidebar Tag Filter (wie NoteMate) */}
             <div
               x-show="availableTags.length > 0"
@@ -325,6 +342,13 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
                       >
                         Zu prüfen
                       </span>
+                      <span
+                        x-show="activeDoc.inactive === true"
+                        class="badge badge-neutral badge-sm font-semibold"
+                        style="display: none;"
+                      >
+                        Inaktiv
+                      </span>
                     </div>
                     <h2
                       class="text-xl sm:text-2xl font-black text-base-content"
@@ -354,6 +378,15 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
                       style="display: none;"
                     >
                       <span>✓ Geprüft</span>
+                    </button>
+                    <button
+                      type="button"
+                      x-on:click="toggleDocumentInactive(activeDoc)"
+                      class="btn btn-ghost btn-xs sm:btn-sm gap-1"
+                      x-bind:class="activeDoc.inactive ? 'text-success' : 'opacity-75'"
+                      x-bind:title="activeDoc.inactive ? 'Dokument reaktivieren' : 'Dokument als inaktiv ausblenden'"
+                    >
+                      <span x-text="activeDoc.inactive ? '↺ Reaktivieren' : '🗄️ Inaktiv'"></span>
                     </button>
                     <button
                       type="button"

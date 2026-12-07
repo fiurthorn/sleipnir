@@ -258,9 +258,12 @@ export function createWorkshopMethods(): ThisType<SkaldStore> {
             if (refreshed) {
               this.activeSession = refreshed;
               this.sessionTitleDraft = refreshed.title || "";
+              this.sessionGameMasterIdDraft = refreshed.gameMasterId || "chronist";
               this.sessionModelIdDraft = refreshed.modelId || "";
               this.sessionImageModelIdDraft = refreshed.imageModelId || "";
               this.sessionAllowExtrasDraft = allowExtrasToMode(refreshed.allowExtras);
+              this.sessionAllowLocationsDraft = allowExtrasToMode(refreshed.allowLocations);
+              this.storyTimeDraft = refreshed.storyTime || "";
               this.sceneStateDraft = refreshed.sceneState || "";
               this.gmNotesDraft = refreshed.gmNotes || "";
               this.compressedSummaryDraft = refreshed.compressedSummary || "";

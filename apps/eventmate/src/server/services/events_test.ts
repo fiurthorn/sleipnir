@@ -45,6 +45,23 @@ Deno.test("eventmate - ingestEvent deduplicates open events and supports status 
 
     const deleted = await deleteEventById(first.event.id);
     assertEquals(deleted, true);
+
+    const infoNoPush = await ingestEvent({
+      source: "homemate",
+      severity: "info",
+      category: "home",
+      title: "Nur Liste",
+    });
+    assertEquals(infoNoPush.shouldNotify, false);
+
+    const infoWithPush = await ingestEvent({
+      source: "homemate",
+      severity: "info",
+      category: "home",
+      title: "Info mit Push",
+      push: true,
+    });
+    assertEquals(infoWithPush.shouldNotify, true);
   } finally {
     if (prevDir === undefined) {
       Deno.env.delete("EVENTMATE_DATA_DIR");

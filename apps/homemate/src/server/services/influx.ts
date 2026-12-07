@@ -29,6 +29,9 @@ export function parseInfluxHistoryCsv(csv: string): HistoryPoint[] {
   let timeIdx = -1;
   let tempIdx = -1;
   let humIdx = -1;
+  let occIdx = -1;
+  let illumIdx = -1;
+  let stateIdx = -1;
 
   const points: HistoryPoint[] = [];
   for (const line of lines) {
@@ -37,6 +40,9 @@ export function parseInfluxHistoryCsv(csv: string): HistoryPoint[] {
       timeIdx = cols.indexOf("_time");
       tempIdx = cols.indexOf("temperature");
       humIdx = cols.indexOf("humidity");
+      occIdx = cols.indexOf("occupancy");
+      illumIdx = cols.indexOf("illumination");
+      stateIdx = cols.indexOf("state");
       continue;
     }
 
@@ -61,7 +67,25 @@ export function parseInfluxHistoryCsv(csv: string): HistoryPoint[] {
         point.humidity = Math.round(val * 100) / 100;
       }
     }
-    if (point.temperature !== undefined || point.humidity !== undefined) {
+    if (occIdx !== -1 && cols[occIdx]) {
+      const raw = cols[occIdx].trim().toLowerCase();
+      if (raw === "true" || raw === "false") {
+        point.occupancy = raw === "true";
+      }
+    }
+    if (illumIdx !== -1 && cols[illumIdx]?.trim()) {
+      point.illumination = cols[illumIdx].trim();
+    }
+    if (stateIdx !== -1 && cols[stateIdx]?.trim()) {
+      point.state = cols[stateIdx].trim();
+    }
+    if (
+      point.temperature !== undefined ||
+      point.humidity !== undefined ||
+      point.occupancy !== undefined ||
+      point.illumination !== undefined ||
+      point.state !== undefined
+    ) {
       points.push(point);
     }
   }
@@ -192,24 +216,7 @@ export class InfluxDbSink implements EventSink {
     }
   }
 
-  async queryHistory(ieeeAddr: string, range: HistoryRange): Promise<HistoryPoint[]> {
-    if (!this.config.enabled) {
-      return [];
-    }
-
-    const window = RANGE_WINDOWS[range];
-    const flux = [
-      `from(bucket: "${escapeFluxString(this.config.bucket)}")`,
-      `  |> range(start: -${range})`,
-      `  |> filter(fn: (r) => r._measurement == "${escapeFluxString(this.config.measurement)}" and r.ieee == "${
-        escapeFluxString(ieeeAddr)
-      }" and (r._field == "temperature" or r._field == "humidity"))`,
-      `  |> group(columns: ["_field"])`,
-      `  |> aggregateWindow(every: ${window}, fn: mean, createEmpty: false)`,
-      `  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")`,
-      `  |> sort(columns: ["_time"])`,
-    ].join("\n");
-
+  private async runFluxQuery(flux: string): Promise<HistoryPoint[]> {
     const endpoint = `${this.config.url}/api/v2/query?org=${encodeURIComponent(this.config.org)}`;
     const response = await fetch(endpoint, {
       method: "POST",
@@ -228,5 +235,49 @@ export class InfluxDbSink implements EventSink {
 
     const csv = await response.text();
     return parseInfluxHistoryCsv(csv);
+  }
+
+  async queryHistory(ieeeAddr: string, range: HistoryRange): Promise<HistoryPoint[]> {
+    if (!this.config.enabled) {
+      return [];
+    }
+
+    const window = RANGE_WINDOWS[range];
+    const measurement = escapeFluxString(this.config.measurement);
+    const ieee = escapeFluxString(ieeeAddr);
+    const bucket = escapeFluxString(this.config.bucket);
+
+    const numericFlux = [
+      `from(bucket: "${bucket}")`,
+      `  |> range(start: -${range})`,
+      `  |> filter(fn: (r) => r._measurement == "${measurement}" and r.ieee == "${ieee}" and (r._field == "temperature" or r._field == "humidity"))`,
+      `  |> group(columns: ["_field"])`,
+      `  |> aggregateWindow(every: ${window}, fn: mean, createEmpty: false)`,
+      `  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")`,
+      `  |> sort(columns: ["_time"])`,
+    ].join("\n");
+
+    const stateFlux = [
+      `from(bucket: "${bucket}")`,
+      `  |> range(start: -${range})`,
+      `  |> filter(fn: (r) => r._measurement == "${measurement}" and r.ieee == "${ieee}" and (r._field == "occupancy" or r._field == "illumination" or r._field == "state"))`,
+      `  |> group(columns: ["_field"])`,
+      `  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")`,
+      `  |> sort(columns: ["_time"])`,
+      `  |> limit(n: 300)`,
+    ].join("\n");
+
+    const [numericPoints, statePoints] = await Promise.all([
+      this.runFluxQuery(numericFlux),
+      this.runFluxQuery(stateFlux),
+    ]);
+
+    const merged = new Map<string, HistoryPoint>();
+    for (const p of [...numericPoints, ...statePoints]) {
+      const existing = merged.get(p.ts);
+      merged.set(p.ts, existing ? { ...existing, ...p } : p);
+    }
+
+    return [...merged.values()].sort((a, b) => a.ts.localeCompare(b.ts));
   }
 }

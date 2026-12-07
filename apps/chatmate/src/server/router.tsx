@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import { assets, cors, hsts, Sleipnir, type SleipnirContext, VERSION } from "@sleipnir/core";
+import { assets, cors, hsts, installSleipnirErrorReporting, Sleipnir, type SleipnirContext, VERSION } from "@sleipnir/core";
 import { compress } from "hono/compress";
 import { secureHeaders } from "hono/secure-headers";
 import { ChatPage } from "../pages/Chat.tsx";
@@ -20,6 +20,7 @@ export default function App(basePath?: string, developMode: boolean = false) {
   );
 
   const app = new Sleipnir().basePath(basePath ?? "");
+  installSleipnirErrorReporting(app, "chatmate");
   app.use("*", hsts());
   app.use("*", compress());
   app.use("*", cors());

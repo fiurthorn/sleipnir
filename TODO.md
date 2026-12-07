@@ -158,3 +158,27 @@
   - Lizenzfreie Loop-Clips (Pexels/Pixabay) oder lokale „Ken Burns“-Kamerafahrten über generierte Szenenbilder mit sanften `xfade`-Blenden, optional Sprecher-/Untertitel-Leiste und YouTube-KI-Kennzeichnung.
 - [ ] **Pilot-Episode:**
   - Eine erste 10-Minuten-Folge (z. B. _Akte Voss #01_ oder eine Portal-Geschichte) komplett durch die Pipeline rendern und mit Kopfhörern auf Aussprache & Tempo prüfen.
+
+---
+
+## 8. Infrastruktur: Native `systemd`-Dienste & Wildcard-Domain (`fiurthorn.de`)
+
+- [x] **Mates von Podman-Containern auf native `systemd --user`-Dienste umstellen:**
+  - Einheitliches Template (`~/.config/systemd/user/sleipnir-mate@.service`) direkt mit Host-Deno (`WorkingDirectory`, gemeinsames `.env` + `~/.config/sleipnir/<app>.env`, feste Ports `3002`–`3009`), statt pro App einen Container zu betreiben.
+  - Tailscale-Services pro App entfernt zugunsten des zentralen Caddy Reverse Proxys (`proxy.service`).
+- [x] **Wildcard-HTTPS & DNS auf `fiurthorn.de` umstellen:**
+  - Wildcard-A-Record bei IONOS (`*.mate.fiurthorn.de`) eingerichtet.
+  - User-`systemd`-Caddy (`proxy.service`) mit `xcaddy` + `github.com/caddy-dns/ionos` und `IONOS_API_TOKEN` zieht das Let's-Encrypt-Wildcard-Zertifikat per DNS-01 und reicht alle Mates per Subdomain (`chat`, `note`, `scan`, `agent`, `skald`, `schatten`, `event`, `home`) durch.
+
+---
+
+## 9. Mail-Integration (Markdown → HTML, Gmail-Drafts & IONOS)
+
+- [ ] **Markdown-to-HTML Mail-Renderer (Multipart MIME):**
+  - E-Mails in Markdown verfassen und mit `marked` + Inline-CSS als saubere `multipart/alternative`-MIME-Nachricht (`text/plain` + `text/html`) rendern.
+- [ ] **Gmail-Entwürfe & Versand in `agentmate`:**
+  - Vorhandenen `gmail.modify`-Scope nutzen (`POST /gmail/v1/users/me/drafts` für Entwürfe bzw. `.../send` optional), ohne neue Secrets oder zusätzliche OAuth-Scopes.
+- [ ] **IONOS-Postfach (`stefan@fiurthorn.de`) ohne lokale Mail-Datenhaltung:**
+  - Zustandsloser IMAP/SMTP-Adapter (`imap.ionos.de:993` + `smtp.ionos.de:465/587`, Credentials nur in `.env`) zum Live-Lesen, Entwürfe ablegen (`IMAP APPEND`) und Senden — wahlweise in `agentmate` oder als eigener `mailmate`.
+- [ ] **MCP-Parität (Gesetz ⑥):**
+  - Mail-Funktionen (`mail_draft`, `mail_send`, `mail_list`, `mail_read`) direkt als MCP-Tools für `agentmate` bereitstellen.

@@ -32,6 +32,7 @@ export interface ScanDocument {
   targetPath?: string;
   fileNamePdf?: string;
   reviewed?: boolean;
+  inactive?: boolean;
 }
 
 export interface ScanPage {

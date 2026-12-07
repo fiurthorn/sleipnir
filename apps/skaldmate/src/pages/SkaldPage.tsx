@@ -90,7 +90,7 @@ const VoiceConfigFields = ({ form }: { form: string }) => (
 
 export const SkaldPage = () => {
   return (
-    <div x-data="skaldmate" class="flex flex-col h-dvh overflow-hidden bg-base-100">
+    <div x-data="skaldmate" x-on:click="closeMessageMenu" class="flex flex-col h-dvh overflow-hidden bg-base-100">
       <MateSwitcher current="skald" />
       <div class="flex flex-1 min-h-0 overflow-hidden relative">
         {/* Mobile Backdrop */}
@@ -412,6 +412,12 @@ export const SkaldPage = () => {
                 x-show="viewMode === 'chat' && activeSession"
                 class="badge badge-sm badge-ghost border border-base-content/15 font-mono hidden lg:inline-flex shrink-0"
                 x-text="'📍 ' + activeLocationName"
+                style="display: none;"
+              />
+              <span
+                x-show="viewMode === 'chat' && storyTimeDraft"
+                class="badge badge-sm badge-ghost border border-base-content/15 font-mono hidden xl:inline-flex shrink-0"
+                x-text="'🕒 ' + storyTimeDraft"
                 style="display: none;"
               />
             </div>
@@ -1299,6 +1305,10 @@ export const SkaldPage = () => {
                       <input type="checkbox" class="checkbox checkbox-sm checkbox-primary" x-model="gmForm.allowExtras" />
                       <span class="label-text text-xs">Spontane Statisten / Nebenfiguren spawnen erlauben</span>
                     </label>
+                    <label class="label cursor-pointer justify-start gap-2.5 py-1">
+                      <input type="checkbox" class="checkbox checkbox-sm checkbox-primary" x-model="gmForm.allowLocations" />
+                      <span class="label-text text-xs">Spontane neue Orte / Schauplätze erstellen erlauben</span>
+                    </label>
                     <div class="flex justify-end gap-2 pt-2">
                       <button x-show="gmForm.id" type="button" class="btn btn-xs btn-error btn-outline mr-auto" x-on:click="deleteGmForm">
                         Löschen
@@ -1387,6 +1397,14 @@ export const SkaldPage = () => {
                         </select>
                       </label>
                       <label class="flex flex-col gap-1 w-full">
+                        <span class="label-text text-xs mb-1">Spontane Orte</span>
+                        <select class="select select-sm select-bordered w-full" x-model="sceneForm.allowLocationsMode">
+                          <option value="">Wie Spielleiter</option>
+                          <option value="true">Ja</option>
+                          <option value="false">Nein</option>
+                        </select>
+                      </label>
+                      <label class="flex flex-col gap-1 w-full">
                         <span class="label-text text-xs mb-1">Text-Modell</span>
                         <ModelSelect
                           groupsExpr="textModelGroups"
@@ -1403,6 +1421,15 @@ export const SkaldPage = () => {
                         />
                       </label>
                     </div>
+                    <label class="flex flex-col gap-1 w-full">
+                      <span class="label-text text-xs mb-1">Start-Spielzeit / Datum (optional)</span>
+                      <input
+                        type="text"
+                        placeholder="z. B. Tag 214, 08:15 (Morgen)"
+                        class="input input-sm input-bordered w-full"
+                        x-model="sceneForm.storyTime"
+                      />
+                    </label>
                     <label class="flex flex-col gap-1 w-full">
                       <span class="label-text text-xs mb-1">Start-Szenenzustand (optional)</span>
                       <textarea
@@ -1557,6 +1584,14 @@ export const SkaldPage = () => {
                       <option value="false">Nein</option>
                     </select>
                   </label>
+                  <label class="flex flex-col gap-1 w-full">
+                    <span class="label-text text-xs mb-1">Spontane Orte</span>
+                    <select class="select select-sm select-bordered w-full" x-model="newSessionForm.allowLocationsMode">
+                      <option value="">Wie Spielleiter</option>
+                      <option value="true">Ja</option>
+                      <option value="false">Nein</option>
+                    </select>
+                  </label>
 
                   <label class="flex flex-col gap-1 w-full">
                     <span class="label-text text-xs mb-1">Text-Modell</span>
@@ -1574,6 +1609,16 @@ export const SkaldPage = () => {
                     />
                   </label>
                 </div>
+
+                <label class="flex flex-col gap-1 w-full">
+                  <span class="label-text text-xs mb-1">Start-Spielzeit / Datum (optional)</span>
+                  <input
+                    type="text"
+                    class="input input-sm input-bordered w-full"
+                    placeholder="z. B. Tag 1, 08:00 (Morgen)"
+                    x-model="newSessionForm.storyTime"
+                  />
+                </label>
 
                 <label class="flex flex-col gap-1 w-full">
                   <span class="label-text text-xs mb-1">Eröffnungsdialog / Start-Szene (optional, Makros erlaubt)</span>
@@ -1803,8 +1848,24 @@ export const SkaldPage = () => {
                       />
                     </label>
                     <label class="flex flex-col gap-1 w-full">
+                      <span class="text-xs sm:text-[11px] font-semibold opacity-70">Spielleiter</span>
+                      <select class="select select-sm sm:select-xs select-bordered w-full text-sm sm:text-xs" x-model="sessionGameMasterIdDraft">
+                        <template x-for="g in gameMasters" x-bind:key="g.id">
+                          <option x-bind:value="g.id" x-text="g.name" />
+                        </template>
+                      </select>
+                    </label>
+                    <label class="flex flex-col gap-1 w-full">
                       <span class="text-xs sm:text-[11px] font-semibold opacity-70">Spontane Nebenfiguren</span>
                       <select class="select select-sm sm:select-xs select-bordered w-full text-sm sm:text-xs" x-model="sessionAllowExtrasDraft">
+                        <option value="">Wie Spielleiter</option>
+                        <option value="true">Ja</option>
+                        <option value="false">Nein</option>
+                      </select>
+                    </label>
+                    <label class="flex flex-col gap-1 w-full">
+                      <span class="text-xs sm:text-[11px] font-semibold opacity-70">Spontane Orte</span>
+                      <select class="select select-sm sm:select-xs select-bordered w-full text-sm sm:text-xs" x-model="sessionAllowLocationsDraft">
                         <option value="">Wie Spielleiter</option>
                         <option value="true">Ja</option>
                         <option value="false">Nein</option>
@@ -1839,6 +1900,15 @@ export const SkaldPage = () => {
                       <span class="badge badge-sm sm:badge-xs badge-outline font-mono" x-text="'{{$' + item.key + '}} = ' + item.value" />
                     </template>
                   </div>
+                  <label class="flex flex-col gap-1 w-full">
+                    <span class="text-xs sm:text-[11px] font-semibold opacity-70">Aktuelle Spielzeit / Datum (optional)</span>
+                    <input
+                      type="text"
+                      placeholder="z. B. Tag 214, 08:15 (Morgen)"
+                      class="input input-sm sm:input-xs input-bordered w-full text-base sm:text-xs"
+                      x-model="storyTimeDraft"
+                    />
+                  </label>
                   <label class="flex flex-col gap-1 w-full">
                     <span class="text-xs sm:text-[11px] font-semibold opacity-70">Aktueller Szenenzustand (Spielleiter-Notiz)</span>
                     <textarea
@@ -1955,7 +2025,7 @@ export const SkaldPage = () => {
                 <div
                   class="group"
                   x-bind:data-msg-id="msg.id"
-                  x-bind:class="isFreshMessage(msg.id) ? 'skald-msg-enter' : ''"
+                  x-bind:class="messageGroupClass(msg.id)"
                   x-bind:style="freshMessageStyle(msg.id)"
                 >
                   {/* User */}
@@ -1966,33 +2036,47 @@ export const SkaldPage = () => {
                           <img x-bind:src="msg.portraitFile ? './api/assets/' + msg.portraitFile : ''" class="object-cover" />
                         </div>
                       </div>
-                      <div class="chat-header text-xs opacity-70 mb-1 flex items-center gap-1.5">
+                      <div
+                        class="chat-header text-xs opacity-70 mb-1 flex items-center gap-1.5"
+                        x-bind:class="openMessageMenuId === msg.id ? 'relative z-30 opacity-100' : ''"
+                      >
                         <span x-text="msg.speakerName" />
-                        <span class="inline-flex items-center gap-0.5 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                        <span
+                          class="inline-flex items-center gap-1 transition-opacity"
+                          x-bind:class="openMessageMenuId === msg.id || speakingMessageId === msg.id ? 'opacity-100' : 'opacity-75 sm:opacity-35 sm:group-hover:opacity-100 focus-within:opacity-100'"
+                        >
                           <button
                             type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
+                            class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
                             x-bind:class="speakingMessageId === msg.id ? 'text-primary opacity-100' : ''"
                             x-bind:title="speakingMessageId === msg.id ? 'Vorlesen stoppen' : 'Nachricht vorlesen'"
                             x-on:click="toggleSpeakMessage(msg)"
                             x-text="speakingMessageId === msg.id ? '⏹' : '🔊'"
                           />
-                          <div class="dropdown dropdown-end">
-                            <button type="button" tabindex={0} class="btn btn-ghost btn-xs px-1 min-h-0 h-5" title="Nachricht-Aktionen">
+                          <div class="relative inline-block">
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
+                              title="Nachricht-Aktionen"
+                              x-on:click="toggleMessageMenu(msg.id, $event)"
+                            >
                               ⋯
                             </button>
                             <ul
-                              tabindex={0}
-                              class="dropdown-content menu bg-base-200 border border-base-content/15 rounded-box z-40 w-44 p-1.5 shadow-lg text-xs"
+                              x-show="openMessageMenuId === msg.id"
+                              style="display: none;"
+                              class="menu bg-base-200 border border-base-content/15 rounded-box z-50 w-48 p-1.5 shadow-xl text-xs absolute right-0 top-full mt-1"
                             >
                               <li>
-                                <button type="button" x-on:click="startEditMessage(msg)">✎ Bearbeiten</button>
+                                <button type="button" class="py-2" x-on:click="startEditMessage(msg, $event)">✎ Bearbeiten</button>
                               </li>
                               <li>
-                                <button type="button" x-on:click="deleteChatMessage(msg.id, false)">🗑 Löschen</button>
+                                <button type="button" class="py-2" x-on:click="deleteChatMessage(msg.id, false)">🗑 Löschen</button>
                               </li>
                               <li>
-                                <button type="button" class="text-error" x-on:click="deleteChatMessage(msg.id, true)">✂ Ab hier abschneiden</button>
+                                <button type="button" class="py-2 text-error" x-on:click="deleteChatMessage(msg.id, true)">
+                                  ✂ Ab hier abschneiden
+                                </button>
                               </li>
                             </ul>
                           </div>
@@ -2027,33 +2111,47 @@ export const SkaldPage = () => {
                       class="my-2 px-3 sm:px-4 py-2.5 rounded-xl bg-base-200/80 border border-base-content/10 italic text-base-content/85"
                       x-bind:class="chatFontSizeClass"
                     >
-                      <div class="flex items-center justify-between gap-2 mb-1 not-italic">
+                      <div
+                        class="flex items-center justify-between gap-2 mb-1 not-italic"
+                        x-bind:class="openMessageMenuId === msg.id ? 'relative z-30' : ''"
+                      >
                         <span class="font-semibold text-primary text-xs sm:text-sm" x-text="msg.speakerName + ':'" />
-                        <span class="inline-flex items-center gap-0.5 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                        <span
+                          class="inline-flex items-center gap-1 transition-opacity"
+                          x-bind:class="openMessageMenuId === msg.id || speakingMessageId === msg.id ? 'opacity-100' : 'opacity-75 sm:opacity-35 sm:group-hover:opacity-100 focus-within:opacity-100'"
+                        >
                           <button
                             type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
+                            class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
                             x-bind:class="speakingMessageId === msg.id ? 'text-primary opacity-100' : ''"
                             x-bind:title="speakingMessageId === msg.id ? 'Vorlesen stoppen' : 'Nachricht vorlesen'"
                             x-on:click="toggleSpeakMessage(msg)"
                             x-text="speakingMessageId === msg.id ? '⏹' : '🔊'"
                           />
-                          <div class="dropdown dropdown-end">
-                            <button type="button" tabindex={0} class="btn btn-ghost btn-xs px-1 min-h-0 h-5" title="Nachricht-Aktionen">
+                          <div class="relative inline-block">
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
+                              title="Nachricht-Aktionen"
+                              x-on:click="toggleMessageMenu(msg.id, $event)"
+                            >
                               ⋯
                             </button>
                             <ul
-                              tabindex={0}
-                              class="dropdown-content menu bg-base-200 border border-base-content/15 rounded-box z-40 w-44 p-1.5 shadow-lg text-xs"
+                              x-show="openMessageMenuId === msg.id"
+                              style="display: none;"
+                              class="menu bg-base-200 border border-base-content/15 rounded-box z-50 w-48 p-1.5 shadow-xl text-xs absolute right-0 top-full mt-1"
                             >
                               <li>
-                                <button type="button" x-on:click="startEditMessage(msg)">✎ Bearbeiten</button>
+                                <button type="button" class="py-2" x-on:click="startEditMessage(msg, $event)">✎ Bearbeiten</button>
                               </li>
                               <li>
-                                <button type="button" x-on:click="deleteChatMessage(msg.id, false)">🗑 Löschen</button>
+                                <button type="button" class="py-2" x-on:click="deleteChatMessage(msg.id, false)">🗑 Löschen</button>
                               </li>
                               <li>
-                                <button type="button" class="text-error" x-on:click="deleteChatMessage(msg.id, true)">✂ Ab hier abschneiden</button>
+                                <button type="button" class="py-2 text-error" x-on:click="deleteChatMessage(msg.id, true)">
+                                  ✂ Ab hier abschneiden
+                                </button>
                               </li>
                             </ul>
                           </div>
@@ -2080,58 +2178,57 @@ export const SkaldPage = () => {
 
                   {/* Scene State (collapsible, excluded from TTS) */}
                   <template x-if="isSceneStateMessage(msg)">
-                    <details class="my-1.5 rounded-lg bg-base-200/50 border border-base-content/10 text-base-content/75">
-                      <summary class="px-3 py-1.5 cursor-pointer select-none flex items-center justify-between gap-2 text-xs hover:text-base-content">
-                        <span class="font-medium opacity-80">🎬 Szenenzustand</span>
-                        <span
-                          class="inline-flex items-center gap-1 opacity-75 sm:opacity-35 sm:group-hover:opacity-100 transition-opacity"
-                          x-on:click="$event.stopPropagation(); $event.preventDefault();"
+                    <div class="relative my-1.5 rounded-lg bg-base-200/50 border border-base-content/10 text-base-content/75">
+                      <div class="absolute right-2 top-1 z-10 inline-flex items-center gap-0.5 opacity-80 sm:opacity-40 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
+                          title="Bearbeiten"
+                          x-on:click="startEditMessage(msg, $event)"
                         >
-                          <button
-                            type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
-                            title="Bearbeiten"
-                            x-on:click="$event.stopPropagation(); $event.preventDefault(); startEditMessage(msg); $el.closest('details').open = true;"
-                          >
-                            ✎
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
-                            title="Nur diese Nachricht löschen"
-                            x-on:click="$event.stopPropagation(); $event.preventDefault(); deleteChatMessage(msg.id, false);"
-                          >
-                            🗑
-                          </button>
-                          <button
-                            type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
-                            title="Diese und alle folgenden Nachrichten entfernen"
-                            x-on:click="$event.stopPropagation(); $event.preventDefault(); deleteChatMessage(msg.id, true);"
-                          >
-                            ✂
-                          </button>
-                        </span>
-                      </summary>
-                      <div class="px-3 pb-2.5 pt-1.5 border-t border-base-content/10 italic text-base-content/85" x-bind:class="chatFontSizeClass">
-                        <template x-if="editingMessageId !== msg.id">
-                          <div x-html="formatChatText(msg.content)" />
-                        </template>
-                        <template x-if="editingMessageId === msg.id">
-                          <div class="not-italic flex flex-col gap-2 mt-1">
-                            <textarea
-                              rows={3}
-                              class="textarea textarea-bordered w-full text-base sm:text-sm leading-snug"
-                              x-model="editingMessageContent"
-                            />
-                            <div class="flex justify-end gap-1.5">
-                              <button type="button" class="btn btn-xs btn-ghost" x-on:click="cancelEditMessage">Abbrechen</button>
-                              <button type="button" class="btn btn-xs btn-primary" x-on:click="saveEditedMessage">Speichern</button>
-                            </div>
-                          </div>
-                        </template>
+                          ✎
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
+                          title="Nur diese Nachricht löschen"
+                          x-on:click="deleteChatMessage(msg.id, false)"
+                        >
+                          🗑
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
+                          title="Diese und alle folgenden Nachrichten entfernen"
+                          x-on:click="deleteChatMessage(msg.id, true)"
+                        >
+                          ✂
+                        </button>
                       </div>
-                    </details>
+                      <details>
+                        <summary class="px-3 py-2 pr-28 cursor-pointer select-none flex items-center gap-2 text-xs hover:text-base-content">
+                          <span class="font-medium opacity-80">🎬 Szenenzustand</span>
+                        </summary>
+                        <div class="px-3 pb-2.5 pt-1.5 border-t border-base-content/10 italic text-base-content/85" x-bind:class="chatFontSizeClass">
+                          <template x-if="editingMessageId !== msg.id">
+                            <div x-html="formatChatText(msg.content)" />
+                          </template>
+                          <template x-if="editingMessageId === msg.id">
+                            <div class="not-italic flex flex-col gap-2 mt-1">
+                              <textarea
+                                rows={3}
+                                class="textarea textarea-bordered w-full text-base sm:text-sm leading-snug"
+                                x-model="editingMessageContent"
+                              />
+                              <div class="flex justify-end gap-1.5">
+                                <button type="button" class="btn btn-xs btn-ghost" x-on:click="cancelEditMessage">Abbrechen</button>
+                                <button type="button" class="btn btn-xs btn-primary" x-on:click="saveEditedMessage">Speichern</button>
+                              </div>
+                            </div>
+                          </template>
+                        </div>
+                      </details>
+                    </div>
                   </template>
 
                   {/* Character */}
@@ -2142,33 +2239,47 @@ export const SkaldPage = () => {
                           <img x-bind:src="msg.portraitFile ? './api/assets/' + msg.portraitFile : ''" class="object-cover" />
                         </div>
                       </div>
-                      <div class="chat-header text-xs opacity-70 mb-1 flex items-center gap-1.5">
+                      <div
+                        class="chat-header text-xs opacity-70 mb-1 flex items-center gap-1.5"
+                        x-bind:class="openMessageMenuId === msg.id ? 'relative z-30 opacity-100' : ''"
+                      >
                         <span x-text="msg.speakerName" />
-                        <span class="inline-flex items-center gap-0.5 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                        <span
+                          class="inline-flex items-center gap-1 transition-opacity"
+                          x-bind:class="openMessageMenuId === msg.id || speakingMessageId === msg.id ? 'opacity-100' : 'opacity-75 sm:opacity-35 sm:group-hover:opacity-100 focus-within:opacity-100'"
+                        >
                           <button
                             type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
+                            class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
                             x-bind:class="speakingMessageId === msg.id ? 'text-primary opacity-100' : ''"
                             x-bind:title="speakingMessageId === msg.id ? 'Vorlesen stoppen' : 'Nachricht vorlesen'"
                             x-on:click="toggleSpeakMessage(msg)"
                             x-text="speakingMessageId === msg.id ? '⏹' : '🔊'"
                           />
-                          <div class="dropdown dropdown-start sm:dropdown-end">
-                            <button type="button" tabindex={0} class="btn btn-ghost btn-xs px-1 min-h-0 h-5" title="Nachricht-Aktionen">
+                          <div class="relative inline-block">
+                            <button
+                              type="button"
+                              class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
+                              title="Nachricht-Aktionen"
+                              x-on:click="toggleMessageMenu(msg.id, $event)"
+                            >
                               ⋯
                             </button>
                             <ul
-                              tabindex={0}
-                              class="dropdown-content menu bg-base-200 border border-base-content/15 rounded-box z-40 w-44 p-1.5 shadow-lg text-xs"
+                              x-show="openMessageMenuId === msg.id"
+                              style="display: none;"
+                              class="menu bg-base-200 border border-base-content/15 rounded-box z-50 w-48 p-1.5 shadow-xl text-xs absolute left-0 top-full mt-1"
                             >
                               <li>
-                                <button type="button" x-on:click="startEditMessage(msg)">✎ Bearbeiten</button>
+                                <button type="button" class="py-2" x-on:click="startEditMessage(msg, $event)">✎ Bearbeiten</button>
                               </li>
                               <li>
-                                <button type="button" x-on:click="deleteChatMessage(msg.id, false)">🗑 Löschen</button>
+                                <button type="button" class="py-2" x-on:click="deleteChatMessage(msg.id, false)">🗑 Löschen</button>
                               </li>
                               <li>
-                                <button type="button" class="text-error" x-on:click="deleteChatMessage(msg.id, true)">✂ Ab hier abschneiden</button>
+                                <button type="button" class="py-2 text-error" x-on:click="deleteChatMessage(msg.id, true)">
+                                  ✂ Ab hier abschneiden
+                                </button>
                               </li>
                             </ul>
                           </div>
@@ -2202,10 +2313,10 @@ export const SkaldPage = () => {
                     <div class="chat chat-start">
                       <div class="chat-header text-xs opacity-70 mb-1 flex items-center gap-2">
                         <span>Szenenbild</span>
-                        <span class="inline-flex items-center gap-1 opacity-75 sm:opacity-35 sm:group-hover:opacity-100 transition-opacity">
+                        <span class="inline-flex items-center gap-0.5 opacity-80 sm:opacity-40 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           <button
                             type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
+                            class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
                             title="Bild-Nachricht löschen"
                             x-on:click="deleteChatMessage(msg.id, false)"
                           >
@@ -2213,7 +2324,7 @@ export const SkaldPage = () => {
                           </button>
                           <button
                             type="button"
-                            class="btn btn-ghost btn-xs px-1 min-h-0 h-5"
+                            class="btn btn-ghost btn-xs h-7 min-h-7 px-2 text-sm"
                             title="Diese und alle folgenden Nachrichten entfernen"
                             x-on:click="deleteChatMessage(msg.id, true)"
                           >

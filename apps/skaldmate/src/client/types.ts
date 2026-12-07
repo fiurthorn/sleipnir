@@ -128,6 +128,7 @@ export interface GameMasterItem {
   ttsVoice?: TtsVoiceConfig;
   modelId?: string;
   allowExtras?: boolean;
+  allowLocations?: boolean;
 }
 
 export interface SceneTemplateItem {
@@ -140,7 +141,9 @@ export interface SceneTemplateItem {
   modelId?: string;
   imageModelId?: string;
   allowExtras?: boolean | null;
+  allowLocations?: boolean | null;
   openingMessage?: string;
+  storyTime?: string;
   sceneState?: string;
   inventory?: string[];
   gmNotes?: string;
@@ -168,6 +171,8 @@ export interface SessionItem {
   modelId?: string;
   imageModelId?: string;
   allowExtras?: boolean | null;
+  allowLocations?: boolean | null;
+  storyTime?: string;
   sceneState?: string;
   inventory?: string[];
   variables?: Record<string, string>;
@@ -293,15 +298,19 @@ export interface SkaldStore extends SkaldAlpineMagics {
   workshopDefaultPrompt: string;
   workshopSystemPrompt: string | null;
   sessionTitleDraft: string;
+  sessionGameMasterIdDraft: string;
   sessionModelIdDraft: string;
   sessionImageModelIdDraft: string;
   sessionAllowExtrasDraft: string;
+  sessionAllowLocationsDraft: string;
   sessionPromptPreview: string;
   sessionPromptLoading: boolean;
   editingMessageId: string;
   editingMessageContent: string;
+  openMessageMenuId: string;
   speakingMessageId: string;
   speechNextTimer: ReturnType<typeof setTimeout> | null;
+  storyTimeDraft: string;
   sceneStateDraft: string;
   gmNotesDraft: string;
   newInventoryItem: string;
@@ -332,6 +341,8 @@ export interface SkaldStore extends SkaldAlpineMagics {
     modelId: string;
     imageModelId: string;
     allowExtrasMode: string;
+    allowLocationsMode: string;
+    storyTime: string;
     openingMessage: string;
   };
 
@@ -400,6 +411,7 @@ export interface SkaldStore extends SkaldAlpineMagics {
     ttsVoice: TtsVoiceConfig;
     modelId: string;
     allowExtras?: boolean;
+    allowLocations?: boolean;
   };
 
   sceneForm: {
@@ -412,7 +424,9 @@ export interface SkaldStore extends SkaldAlpineMagics {
     modelId: string;
     imageModelId: string;
     allowExtrasMode: string;
+    allowLocationsMode: string;
     openingMessage: string;
+    storyTime: string;
     sceneState: string;
     inventory?: string[];
     gmNotes: string;
@@ -575,12 +589,15 @@ export interface SkaldStore extends SkaldAlpineMagics {
   scrollToMessageStart(messageId?: string): void;
   markFreshMessages(addedMessages: SessionMessage[]): void;
   isFreshMessage(messageId: string): boolean;
+  messageGroupClass(messageId: string): string;
   freshMessageStyle(messageId: string): string;
   resizeTextarea(el: HTMLElement | null): void;
   shouldSubmitOnEnter(event: KeyboardEvent): boolean;
   autoResizeChatInput(event?: Event): void;
   handleChatKeydown(event: KeyboardEvent): void;
-  startEditMessage(msg: SessionMessage): void;
+  toggleMessageMenu(messageId: string, event?: Event): void;
+  closeMessageMenu(): void;
+  startEditMessage(msg: SessionMessage, event?: Event): void;
   cancelEditMessage(): void;
   saveEditedMessage(): Promise<void>;
   deleteChatMessage(messageId: string, fromHere?: boolean): Promise<void>;

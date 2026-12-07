@@ -169,6 +169,10 @@ const SKALD_TOOLS = [
       allowExtras: z.boolean().nullable().optional().describe(
         "Spontane Statisten/Nebenfiguren erlauben (true=Ja, false=Nein, null/weggelassen=Wie Spielleiter)",
       ),
+      allowLocations: z.boolean().nullable().optional().describe(
+        "Spontane Orte/Schauplätze erstellen erlauben (true=Ja, false=Nein, null/weggelassen=Wie Spielleiter)",
+      ),
+      storyTime: z.string().optional().describe("Optionale Start-Spielzeit / Datum (z. B. 'Tag 214, 08:15 (Morgen)')"),
       sceneState: z.string().optional().describe("Initialer Szenenzustand"),
       inventory: z.union([z.array(z.string()), z.string()]).optional().describe("Start-Inventar / Tascheninhalt der Szene"),
       gmNotes: z.string().optional().describe("Geheime Spielleiter-Notizen"),
@@ -193,6 +197,8 @@ const SKALD_TOOLS = [
         modelId: args.modelId ?? existing?.modelId,
         imageModelId: args.imageModelId ?? existing?.imageModelId,
         allowExtras: args.allowExtras === undefined ? existing?.allowExtras : (args.allowExtras ?? undefined),
+        allowLocations: args.allowLocations === undefined ? existing?.allowLocations : (args.allowLocations ?? undefined),
+        storyTime: args.storyTime ?? existing?.storyTime ?? "",
         sceneState: args.sceneState ?? existing?.sceneState ?? "",
         inventory: normalizeStringList(args.inventory) ?? existing?.inventory ?? [],
         gmNotes: args.gmNotes ?? existing?.gmNotes ?? "",
@@ -360,6 +366,7 @@ const SKALD_TOOLS = [
       voiceGender: z.enum(["", "female", "male"]).optional().describe("Stimm-Geschlecht für Browser-TTS ('female', 'male' oder '')"),
       modelId: z.string().optional().describe("Optionales Text-Modell für diesen Spielleiter"),
       allowExtras: z.boolean().optional().describe("Darf der Spielleiter spontane Statisten/Nebenfiguren spawnen? (Standard: true)"),
+      allowLocations: z.boolean().optional().describe("Darf der Spielleiter spontane Orte/Schauplätze erstellen? (Standard: true)"),
     },
     annotations: MCP_ANNOTATIONS.writeIdempotent,
     mutatesData: true,
@@ -375,6 +382,7 @@ const SKALD_TOOLS = [
         voiceGender: args.voiceGender ?? existing?.voiceGender ?? "",
         modelId: args.modelId ?? existing?.modelId,
         allowExtras: args.allowExtras ?? existing?.allowExtras ?? true,
+        allowLocations: args.allowLocations ?? existing?.allowLocations ?? true,
       });
       return { saved: true, item };
     },
@@ -575,6 +583,8 @@ const SKALD_TOOLS = [
         characterIds: session.characterIds,
         gameMasterId: session.gameMasterId,
         allowExtras: session.allowExtras,
+        allowLocations: session.allowLocations,
+        storyTime: session.storyTime,
         sceneState: session.sceneState,
         inventory: session.inventory,
         variables: session.variables,
@@ -597,6 +607,8 @@ const SKALD_TOOLS = [
       modelId: z.string().optional().describe("Neues Text-Modell (leer für Standard)"),
       imageModelId: z.string().optional().describe("Neues Bild-Modell (leer für Standard)"),
       allowExtras: z.boolean().nullable().optional().describe("Spontane Nebenfiguren (true=Ja, false=Nein, null=Wie Spielleiter)"),
+      allowLocations: z.boolean().nullable().optional().describe("Spontane Orte/Schauplätze (true=Ja, false=Nein, null=Wie Spielleiter)"),
+      storyTime: z.string().optional().describe("Aktualisierte In-Game-Spielzeit / Datum (z. B. 'Tag 214, 09:30')"),
       sceneState: z.string().optional().describe("Aktualisierter Szenenzustand"),
       inventory: z.array(z.string()).optional().describe("Aktualisierte Inventar-Liste"),
       gmNotes: z.string().optional().describe("Aktualisierte geheime Spielleiter-Notizen"),
@@ -612,9 +624,11 @@ const SKALD_TOOLS = [
       const nextCharacterIds = args.characterIds ?? existing.characterIds;
       const nextInventory = args.inventory ? args.inventory.map((i) => i.trim()).filter(Boolean) : existing.inventory;
       const nextSceneState = args.sceneState ?? existing.sceneState;
+      const nextStoryTime = args.storyTime ?? existing.storyTime;
       const contextChanged = nextLocationId !== existing.locationId ||
         nextPersonaId !== existing.personaId ||
         nextSceneState !== existing.sceneState ||
+        nextStoryTime !== existing.storyTime ||
         JSON.stringify(nextCharacterIds) !== JSON.stringify(existing.characterIds) ||
         JSON.stringify(nextInventory) !== JSON.stringify(existing.inventory);
       const item = await saveSession({
@@ -629,6 +643,8 @@ const SKALD_TOOLS = [
         modelId: args.modelId !== undefined ? args.modelId || undefined : existing.modelId,
         imageModelId: args.imageModelId !== undefined ? args.imageModelId || undefined : existing.imageModelId,
         allowExtras: args.allowExtras === undefined ? existing.allowExtras : (args.allowExtras ?? undefined),
+        allowLocations: args.allowLocations === undefined ? existing.allowLocations : (args.allowLocations ?? undefined),
+        storyTime: nextStoryTime,
         sceneState: nextSceneState,
         resolvedContext: contextChanged ? "" : existing.resolvedContext,
       });

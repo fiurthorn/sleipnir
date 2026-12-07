@@ -16,13 +16,15 @@ import type {
   HistoryRange,
   HubStatus,
   MetricValue,
+  RuleDefinition,
   TelemetryEvent,
   ZigbeeDeviceInfo,
 } from "../domain/types.ts";
-import { getInfluxConfig, getMatterConfig, getZigbeeConfig, type ZigbeeConfig } from "./config.ts";
+import { getEventmateConfig, getInfluxConfig, getMatterConfig, getZigbeeConfig, type ZigbeeConfig } from "./config.ts";
 import { DeviceConfigStore, DeviceStateStore } from "./devices.ts";
 import { InfluxDbSink } from "./influx.ts";
 import { HomemateMatterBridge } from "./matter.ts";
+import { RuleEngine } from "./rules.ts";
 
 const MAX_EVENT_HISTORY = 100;
 const RECONNECT_DELAY_MS = 10_000;
@@ -116,6 +118,7 @@ export class HomemateZigbeeService {
     private readonly sink: InfluxDbSink,
     private readonly deviceStore: DeviceConfigStore,
     private readonly stateStore: DeviceStateStore,
+    private readonly ruleEngine: RuleEngine,
   ) {}
 
   attachMatterBridge(bridge: HomemateMatterBridge): void {
@@ -133,6 +136,7 @@ export class HomemateZigbeeService {
     try {
       await Deno.mkdir(this.config.dataDir, { recursive: true });
       await this.deviceStore.load();
+      await this.ruleEngine.load();
       const loadedStates = await this.stateStore.load();
       for (const [ieee, st] of loadedStates.entries()) {
         this.deviceStates.set(ieee, st);
@@ -392,6 +396,7 @@ export class HomemateZigbeeService {
 
     if (event.type === "telemetry") {
       await this.sink.write(event);
+      void this.ruleEngine.evaluate(event);
     }
   }
 
@@ -460,6 +465,18 @@ export class HomemateZigbeeService {
 
   async getDeviceHistory(ieeeAddr: string, range: HistoryRange): Promise<HistoryPoint[]> {
     return await this.sink.queryHistory(ieeeAddr, range);
+  }
+
+  listRules(): RuleDefinition[] {
+    return this.ruleEngine.list();
+  }
+
+  async saveRule(rule: RuleDefinition): Promise<RuleDefinition> {
+    return await this.ruleEngine.upsert(rule);
+  }
+
+  async deleteRule(id: string): Promise<boolean> {
+    return await this.ruleEngine.remove(id);
   }
 
   async permitJoin(seconds: number): Promise<{ permitJoinRemaining: number }> {
@@ -563,7 +580,14 @@ export function getZigbeeService(): HomemateZigbeeService {
     const influxSink = new InfluxDbSink(getInfluxConfig());
     const deviceStore = new DeviceConfigStore(zigbeeConfig.dataDir);
     const stateStore = new DeviceStateStore(zigbeeConfig.dataDir);
-    const service = new HomemateZigbeeService(zigbeeConfig, influxSink, deviceStore, stateStore);
+    let serviceRef: HomemateZigbeeService | null = null;
+    const ruleEngine = new RuleEngine(zigbeeConfig.dataDir, getEventmateConfig(), async (ieeeAddr, command) => {
+      if (serviceRef) {
+        await serviceRef.sendCommand(ieeeAddr, command);
+      }
+    });
+    const service = new HomemateZigbeeService(zigbeeConfig, influxSink, deviceStore, stateStore, ruleEngine);
+    serviceRef = service;
     const matterBridge = new HomemateMatterBridge(getMatterConfig(), async (ieeeAddr, command) => {
       await service.sendCommand(ieeeAddr, command);
     });

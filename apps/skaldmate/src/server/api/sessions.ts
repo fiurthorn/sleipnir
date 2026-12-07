@@ -32,6 +32,8 @@ const createSessionBody = z.object({
   modelId: z.string().optional(),
   imageModelId: z.string().optional(),
   allowExtras: z.boolean().nullable().optional(),
+  allowLocations: z.boolean().nullable().optional(),
+  storyTime: z.string().default(""),
   sceneState: z.string().default(""),
   inventory: z.array(z.string()).default([]),
   gmNotes: z.string().default(""),
@@ -66,6 +68,8 @@ const patchSessionBody = z.object({
   modelId: z.string().optional(),
   imageModelId: z.string().optional(),
   allowExtras: z.boolean().nullable().optional(),
+  allowLocations: z.boolean().nullable().optional(),
+  storyTime: z.string().optional(),
   sceneState: z.string().optional(),
   compressedSummary: z.string().optional(),
 });
@@ -242,6 +246,7 @@ sessionRoutes.post("/sessions", async (c) => {
   const created = await saveSession({
     ...sessionData,
     allowExtras: sessionData.allowExtras ?? undefined,
+    allowLocations: sessionData.allowLocations ?? undefined,
     title: expandedTitle,
     sceneState: sessionData.sceneState || loc?.defaultSceneState || "",
     variables,
@@ -339,10 +344,12 @@ sessionRoutes.patch("/sessions/:id", async (c) => {
   const nextCharacterIds = body.characterIds ?? existing.characterIds;
   const nextInventory = body.inventory ? body.inventory.map((item) => item.trim()).filter(Boolean) : existing.inventory;
   const nextSceneState = body.sceneState ?? existing.sceneState;
+  const nextStoryTime = body.storyTime ?? existing.storyTime;
   const nextGmNotes = body.gmNotes ?? existing.gmNotes;
   const contextChanged = nextLocationId !== existing.locationId ||
     nextPersonaId !== existing.personaId ||
     nextSceneState !== existing.sceneState ||
+    nextStoryTime !== existing.storyTime ||
     JSON.stringify(nextCharacterIds) !== JSON.stringify(existing.characterIds) ||
     JSON.stringify(nextInventory) !== JSON.stringify(existing.inventory);
 
@@ -358,6 +365,8 @@ sessionRoutes.patch("/sessions/:id", async (c) => {
     modelId: body.modelId !== undefined ? body.modelId || undefined : existing.modelId,
     imageModelId: body.imageModelId !== undefined ? body.imageModelId || undefined : existing.imageModelId,
     allowExtras: body.allowExtras === undefined ? existing.allowExtras : (body.allowExtras ?? undefined),
+    allowLocations: body.allowLocations === undefined ? existing.allowLocations : (body.allowLocations ?? undefined),
+    storyTime: nextStoryTime,
     sceneState: nextSceneState,
     resolvedContext: contextChanged ? "" : existing.resolvedContext,
     compressedSummary: body.compressedSummary ?? existing.compressedSummary,

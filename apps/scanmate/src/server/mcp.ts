@@ -355,15 +355,21 @@ export function createScanmateMcpServer(
         .max(200)
         .default(50)
         .describe("Maximale Anzahl Ergebnisse"),
+      includeInactive: z
+        .boolean()
+        .optional()
+        .default(false)
+        .describe("Auch als inaktiv/gekündigt markierte Dokumente einbeziehen (Standard: false)"),
     },
     MCP_ANNOTATIONS.readOnly,
-    async ({ query, category, folder, limit }) => {
+    async ({ query, category, folder, limit, includeInactive }) => {
       try {
         if (query && query.trim().length > 0) {
           const hits = await searchDocuments(query, {
             category,
             folder,
             limit,
+            includeInactive,
           });
           const documents = hits.map(
             ({ ocrText: _ocr, ...summary }) => summary,
@@ -376,6 +382,10 @@ export function createScanmateMcpServer(
         }
 
         let docs = await listAllDocuments();
+
+        if (!includeInactive) {
+          docs = docs.filter((d) => d.inactive !== true);
+        }
 
         if (category) {
           const catLower = category.toLowerCase();
@@ -443,6 +453,7 @@ export function createScanmateMcpServer(
       summary: z.string().optional().describe("Aktualisierte Zusammenfassung"),
       ocrText: z.string().optional().describe("Aktualisierter OCR-Text"),
       reviewed: z.boolean().optional().describe("Review-Status (true/false)"),
+      inactive: z.boolean().optional().describe("Inaktiv-Status (true = im Standard ausgeblendet, false = aktiv)"),
     },
     MCP_ANNOTATIONS.writeIdempotent,
     async ({ id, ...updates }) => {
