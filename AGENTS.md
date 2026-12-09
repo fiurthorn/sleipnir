@@ -128,18 +128,13 @@ if (user.isAuthenticated) {
 ```text
 sleipnir/
 ├── deno.json                       # Workspace-Root ("workspace": ["./packages/*", "./apps/*"])
-├── Justfile                        # Zentrale Lifecycle-Orchestrierung (Module: chatmate, notemate, scanmate, theme)
+├── Justfile                        # Zentrale Lifecycle-Orchestrierung (Module: notemate, scanmate, theme)
 ├── packages/
 │   ├── sleipnir/                   # @sleipnir/core
 │   │   ├── mod.ts                  # Öffentliche Schnittstelle des Core-Frameworks
 │   │   └── src/                    # Sleipnir (Hono-Wrapper), Sessions, KV, JSONPath, Assets
 │   └── sleipnir-theme/             # Corvus & Fiurthorn Theme-Paket
 └── apps/
-    ├── chatmate/                   # Chat- & Bildgenerator-App (Port 3002)
-    │   ├── Justfile                # App-Justfile (serve, check, build-css, watch-css)
-    │   ├── main.ts                 # App-Einstieg
-    │   ├── src/                    # Chat-UI, SSE / Prompt-Handling, Image-Gen
-    │   └── static/                 # Styles, Vendor-Scripts
     │
     ├── notemate/                   # Hierarchische Markdown-Notizen, Rezepte & Kanban (Port 3003)
     │   ├── Justfile                # App-Justfile (serve, check, build-css, watch-css)
@@ -163,8 +158,8 @@ sleipnir/
 
 ### Strikte Domänen- & Inhalts-Trennung (Alltag vs. Kreativ/NSFW):
 
-- **Produktivität/Alltag** (`notemate`, `scanmate`, `agentmate`) und **Kreativ/RPG/NSFW** (`chatmate`, `skaldmate`, `schattenbild`) sind **zwingend getrennt** zu halten.
-- `agentmate` (inkl. `providers.json` `mcpServers`, MCP-Lookup, Triage und Assistant-Chat) darf **niemals** an `skaldmate` (Fantasy-RPG / Werkstatt), `chatmate` (freier Chat / stark NSFW) oder `schattenbild` angebunden werden.
+- **Produktivität/Alltag** (`notemate`, `scanmate`, `agentmate`) und **Kreativ/RPG/NSFW** (`skaldmate`, `schattenbild`) sind **zwingend getrennt** zu halten.
+- `agentmate` (inkl. `providers.json` `mcpServers`, MCP-Lookup, Triage und Assistant-Chat) darf **niemals** an `skaldmate` (Fantasy-RPG / Werkstatt, freier Chat / stark NSFW) oder `schattenbild` angebunden werden.
 - Fantasy-RPG- und stark NSFW-lastige Inhalte haben in `agentmate`, `notemate` und `scanmate` nichts zu suchen (und umgekehrt bleiben Produktivitäts-MCPs aus der Kreativ-/RPG-Domäne isoliert).
 
 ---
@@ -175,7 +170,6 @@ Alle Operationen werden über das [`Justfile`](file:///Justfile) gesteuert. Durc
 
 | Task                     | Befehl (Root)         | Befehl (App-Verzeichnis) | Zweck                                                     |
 | ------------------------ | --------------------- | ------------------------ | --------------------------------------------------------- |
-| **Chatmate starten**     | `just chatmate serve` | `just serve`             | Startet Chatmate auf `http://localhost:3002` (Watch-Mode) |
 | **Notemate starten**     | `just notemate serve` | `just serve`             | Startet Notemate auf `http://localhost:3003` (Watch-Mode) |
 | **Scanmate starten**     | `just scanmate serve` | `just serve`             | Startet Scanmate auf `http://localhost:3004` (Watch-Mode) |
 | **CSS kompilieren**      | `just build-css`      | `just build-css`         | Baut Tailwind v4 + DaisyUI für alle Apps                  |

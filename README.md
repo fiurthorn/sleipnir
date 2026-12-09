@@ -22,7 +22,6 @@ flowchart TB
     end
 
     subgraph Apps["Sleipnir Apps (Deno 2 + Hono)"]
-        CM["chatmate :3002\nMulti-Provider Chat & Image API"]
         NM["notemate :3003\nMarkdown-Notizen, Tags & /mcp"]
         SM["scanmate :3004\nScanner, PDF-Sidecars & /mcp"]
         AM["agentmate :3005\nOpenRouter-Agent, Cron-Triage & MCP-Chat"]
@@ -51,17 +50,6 @@ flowchart TB
 ---
 
 ## 🧩 Die vier Komponenten
-
-### 1. `chatmate` (`apps/chatmate`, Port `3002`)
-
-Multi-Provider-Frontend und API-Proxy für Text-Chat und Bildgenerierung.
-
-- **Backend (`src/server/`):**
-  - `api/models.ts`, `api/chat.ts`, `api/image.ts`: Einheitliche Endpunkte für verschiedene LLM-/Image-Provider.
-  - `services/config.ts` & `services/provider.ts`: Lädt Provider-Konfigurationen und löst `{{ENV_VAR}}`-Platzhalter sicher auf.
-- **Frontend (`src/pages/Chat.tsx`, `static/chatmate.js`):**
-  - Markdown-Rendering mit Syntax-Highlighting (`marked` + `highlight.js`).
-  - Multimodaler Chat mit Token-Schutz (nur das Bild des aktuellsten Turns wird als volles Base64-Payload gesendet; ältere Bilder werden durch Referenzmarker ersetzt).
 
 ### 2. `notemate` (`apps/notemate`, Port `3003`)
 

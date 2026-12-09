@@ -122,13 +122,12 @@ update-vendor url vendor:
 
 [group('vendor')]
 sync-vendor:
-    @mkdir -p apps/chatmate/static/vendor apps/notemate/static/vendor apps/scanmate/static/vendor apps/agentmate/static/vendor apps/skaldmate/static/vendor apps/schattenbild/static/vendor
-    @cp -r {{vendor_dir}}/* apps/chatmate/static/vendor/
+    @mkdir -p apps/notemate/static/vendor apps/scanmate/static/vendor apps/agentmate/static/vendor apps/skaldmate/static/vendor apps/schattenbild/static/vendor
     @cp -r {{vendor_dir}}/* apps/notemate/static/vendor/
     @cp -r {{vendor_dir}}/* apps/scanmate/static/vendor/
     @cp -r {{vendor_dir}}/* apps/agentmate/static/vendor/
     @cp -r {{vendor_dir}}/* apps/skaldmate/static/vendor/
     @cp -r {{vendor_dir}}/* apps/schattenbild/static/vendor/
-    @echo "✅ Vendor-Assets synchronisiert nach Chatmate, Notemate, Scanmate, Agentmate, Skaldmate & Schattenbild."
+    @echo "✅ Vendor-Assets synchronisiert nach Notemate, Scanmate, Agentmate, Skaldmate & Schattenbild."
 
 

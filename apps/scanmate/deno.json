@@ -1,8 +1,8 @@
 {
   "tasks": {
     "dev": "deno run -P=app --watch main.ts",
-    "check": "deno check main.ts src/client/main.ts",
-    "build:client": "deno run -A npm:esbuild src/client/main.ts --bundle --format=iife --alias:@sleipnir/client=../../packages/sleipnir/src/client/mod.ts --outfile=static/client.js --minify",
+    "check": "deno check main.ts src/client/main.ts src/client/mini-client.ts src/client/session-client.ts",
+    "build:client": "deno run -A npm:esbuild src/client/main.ts --bundle --format=iife --alias:@sleipnir/client=../../packages/sleipnir/src/client/mod.ts --outfile=static/client.js --minify && deno run -A npm:esbuild src/client/mini-client.ts --bundle --format=iife --alias:@sleipnir/client=../../packages/sleipnir/src/client/mod.ts --outfile=static/mini-client.js --minify && deno run -A npm:esbuild src/client/session-client.ts --bundle --format=iife --alias:@sleipnir/client=../../packages/sleipnir/src/client/mod.ts --outfile=static/session-client.js --minify",
     "watch:client": "deno run -A npm:esbuild src/client/main.ts --bundle --format=iife --alias:@sleipnir/client=../../packages/sleipnir/src/client/mod.ts --outfile=static/client.js --watch",
     "build:css": "deno run -A npm:@tailwindcss/cli -i ./src/input.css -o ./static/styles.css",
     "watch:css": "deno run -A npm:@tailwindcss/cli -i ./src/input.css -o ./static/styles.css --watch"
