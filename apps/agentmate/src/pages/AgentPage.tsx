@@ -225,7 +225,7 @@ export const AgentPage = () => {
 
         {/* TAB 2: ASSISTENT CHAT */}
         <section x-show="tab === 'chat'" class="flex flex-col gap-3 flex-1 min-h-0" style="display: none;">
-          <div class="card bg-base-100 border border-base-content/10 shadow-sm flex-1 flex flex-col min-h-[460px]">
+          <div class="card bg-base-100 border border-base-content/10 shadow-sm flex-1 flex flex-col h-[calc(100dvh-13rem)] min-h-[420px]">
             <div class="px-4 py-2 border-b border-base-content/10 flex items-center justify-between gap-2">
               <span class="text-xs font-mono text-base-content/70">
                 Globaler MCP-Assistent (ScanMate · NoteMate)
@@ -242,7 +242,7 @@ export const AgentPage = () => {
               </button>
             </div>
 
-            <div id="agent-chat-thread" class="card-body flex-1 flex flex-col gap-3 overflow-y-auto max-h-[65vh]">
+            <div id="agent-chat-thread" class="card-body flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto">
               <div
                 x-show="chatMessages.length === 0 && !chatLoading"
                 class="my-auto text-center py-8 flex flex-col items-center gap-4"
@@ -374,7 +374,7 @@ export const AgentPage = () => {
                 />
                 <button
                   type="submit"
-                  class="btn btn-primary px-5 shadow-sm"
+                  class="btn btn-sm md:btn-md btn-primary px-4 sm:px-5 shadow-sm"
                   x-bind:disabled="chatLoading || (!chatInput.trim() && !attachedImage)"
                 >
                   <span x-show="chatLoading" class="loading loading-spinner loading-xs" style="display: none;" />
@@ -382,7 +382,7 @@ export const AgentPage = () => {
                 </button>
               </form>
 
-              <div class="text-[11px] opacity-60 px-1">
+              <div class="hidden sm:block text-[11px] opacity-60 px-1">
                 Enter = Senden (Mobile: Strg+Enter) · Shift+Enter = Umbruch · Bilder per Strg+V oder Drag &amp; Drop
               </div>
             </div>

@@ -399,15 +399,18 @@ export const MailView = () => {
                     Frag die KI z. B. nach Web-Infos, deinen NoteMate-/ScanMate-/HomeMate-Daten oder lass den Mail-Text direkt umschreiben.
                   </p>
                   <template x-for="cm in mailChatMessages" x-bind:key="cm.id">
-                    <div class="flex flex-col gap-0.5">
+                    <div
+                      class="chat py-0.5"
+                      x-bind:class="isMailChatUser(cm.role) ? 'chat-end' : 'chat-start'"
+                    >
                       <div
-                        class="px-2.5 py-1.5 rounded-lg whitespace-pre-wrap break-words"
-                        x-bind:class="isMailChatUser(cm.role) ? 'bg-primary/15 text-base-content self-end max-w-[90%]' : 'bg-base-100 border border-base-content/10 text-base-content self-start max-w-[95%]'"
+                        class="chat-bubble text-xs whitespace-pre-wrap break-words py-2 px-3 min-h-0"
+                        x-bind:class="isMailChatUser(cm.role) ? 'chat-bubble-primary' : 'bg-base-100 border border-base-content/10 text-base-content'"
                         x-text="cm.content"
                       />
-                      <span
+                      <div
                         x-show="hasMailChatTools(cm)"
-                        class="text-[10px] opacity-60 font-mono"
+                        class="chat-footer text-[10px] opacity-60 font-mono mt-0.5"
                         x-text="formatMailChatTools(cm)"
                       />
                     </div>
@@ -432,7 +435,7 @@ export const MailView = () => {
                   />
                   <button
                     type="submit"
-                    class="btn btn-xs btn-primary shrink-0"
+                    class="btn btn-sm sm:btn-xs btn-primary shrink-0"
                     x-bind:disabled="mailChatLoading"
                   >
                     Senden
