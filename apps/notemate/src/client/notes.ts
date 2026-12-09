@@ -7,6 +7,7 @@
 
 /// <reference lib="dom" />
 
+import { createMarkdownEditor, type MarkdownEditorController } from "@sleipnir/client";
 import type { NotemateStore, SearchResult, TagCount, TreeNode, VisibleTreeNode } from "./types.ts";
 
 interface MarkedGlobal {
@@ -19,7 +20,53 @@ const win = globalThis as unknown as {
 };
 
 export function createNotesMethods(): ThisType<NotemateStore> {
+  let noteEditor: MarkdownEditorController | null = null;
+
   return {
+    initNoteEditor(this: NotemateStore, el: HTMLElement) {
+      if (noteEditor) {
+        noteEditor.destroy();
+        noteEditor = null;
+      }
+      el.innerHTML = "";
+      const editor = createMarkdownEditor({
+        parent: el,
+        value: this.noteContent ?? "",
+        readOnly: !this.notePath || this.isLoading,
+        placeholder: "Beginne hier zu schreiben... (Markdown, Strg+F Suchen, Alt+Shift+F Formatieren, Strg+V Bild)",
+        onChange: (val) => {
+          if (this.noteContent !== val) {
+            this.noteContent = val;
+            this.markDirty();
+          }
+        },
+        onSave: () => {
+          void this.saveCurrentNote();
+        },
+        onFormat: () => {
+          void this.saveCurrentNote();
+        },
+        onPaste: (event, controller) => {
+          void this.handlePaste(event, controller);
+        },
+        onDrop: (event, controller) => {
+          void this.handleDrop(event, controller);
+        },
+      });
+      noteEditor = editor;
+
+      this.$watch("noteContent", (next: unknown) => {
+        if (typeof next === "string") {
+          editor.setValue(next);
+        }
+      });
+      this.$watch("notePath", () => {
+        editor.setReadOnly(!this.notePath || this.isLoading);
+      });
+      this.$watch("isLoading", () => {
+        editor.setReadOnly(!this.notePath || this.isLoading);
+      });
+    },
     showToast(message: string, duration = 3000) {
       if (typeof win.showAlert === "function") {
         const lower = String(message).toLowerCase();
@@ -606,7 +653,7 @@ export function createNotesMethods(): ThisType<NotemateStore> {
       }
     },
 
-    handlePaste(event: ClipboardEvent) {
+    handlePaste(event: ClipboardEvent, editor?: MarkdownEditorController) {
       const items = event.clipboardData?.items;
       if (!items) return;
 
@@ -616,27 +663,27 @@ export function createNotesMethods(): ThisType<NotemateStore> {
           const file = item.getAsFile();
           if (file) {
             event.preventDefault();
-            this.uploadAndInsertImage(file, event.target as HTMLTextAreaElement | null);
+            this.uploadAndInsertImage(file, editor ?? noteEditor ?? (event.target as HTMLTextAreaElement | null));
             return;
           }
         }
       }
     },
 
-    handleDrop(event: DragEvent) {
+    handleDrop(event: DragEvent, editor?: MarkdownEditorController) {
       const files = event.dataTransfer?.files;
       if (!files || files.length === 0) return;
 
       for (let i = 0; i < files.length; i++) {
         if (files[i].type.startsWith("image/")) {
           event.preventDefault();
-          this.uploadAndInsertImage(files[i], event.target as HTMLTextAreaElement | null);
+          this.uploadAndInsertImage(files[i], editor ?? noteEditor ?? (event.target as HTMLTextAreaElement | null));
           return;
         }
       }
     },
 
-    uploadAndInsertImage(file: File, textarea: HTMLTextAreaElement | null) {
+    uploadAndInsertImage(file: File, target: MarkdownEditorController | HTMLTextAreaElement | null) {
       this.showToast("🖼️ Lade Bild hoch...");
 
       const reader = new FileReader();
@@ -659,7 +706,7 @@ export function createNotesMethods(): ThisType<NotemateStore> {
           }
 
           const data = (await res.json()) as { markdown: string };
-          this.insertTextAtCursor(textarea, `\n${data.markdown}\n`);
+          this.insertTextAtCursor(target, `\n${data.markdown}\n`);
           this.markDirty();
           this.showToast("✓ Bild eingefügt");
         } catch (err) {
@@ -669,21 +716,26 @@ export function createNotesMethods(): ThisType<NotemateStore> {
       reader.readAsDataURL(file);
     },
 
-    insertTextAtCursor(textarea: HTMLTextAreaElement | null, text: string) {
-      if (!textarea) {
+    insertTextAtCursor(target: MarkdownEditorController | HTMLTextAreaElement | null, text: string) {
+      if (!target) {
         this.noteContent += text;
         return;
       }
 
-      const start = textarea.selectionStart || 0;
-      const end = textarea.selectionEnd || 0;
+      if ("insertAtCursor" in target) {
+        target.insertAtCursor(text);
+        return;
+      }
+
+      const start = target.selectionStart || 0;
+      const end = target.selectionEnd || 0;
       const current = this.noteContent;
 
       this.noteContent = current.substring(0, start) + text + current.substring(end);
 
       this.$nextTick(() => {
-        textarea.focus();
-        textarea.setSelectionRange(start + text.length, start + text.length);
+        target.focus();
+        target.setSelectionRange(start + text.length, start + text.length);
       });
     },
 

@@ -650,18 +650,11 @@ export const NotesPage = () => {
               class="flex-1 flex flex-col bg-base-100 overflow-hidden relative border-r border-base-content/5"
               x-show="notePath && (viewMode === 'edit' || viewMode === 'split')"
             >
-              {/* Editor Textarea with Clipboard Paste & Drop */}
-              <textarea
-                x-model="noteContent"
-                x-on:input="markDirty()"
-                x-on:paste="handlePaste($event)"
-                x-on:drop="handleDrop($event)"
-                x-on:dragover="$event.preventDefault()"
-                placeholder="Beginne hier zu schreiben... (Markdown unterstützt. Bilder direkt per Strg+V einfügen!)"
-                class="flex-1 p-3 sm:p-6 font-mono text-sm leading-relaxed outline-none resize-none bg-transparent text-base-content/90 placeholder:opacity-40"
-                x-bind:disabled="!notePath || isLoading"
-              >
-              </textarea>
+              {/* CodeMirror Markdown Editor with Clipboard Paste & Drop */}
+              <div
+                x-init="initNoteEditor($el)"
+                class="flex-1 min-h-0 overflow-hidden bg-transparent text-base-content/90"
+              />
 
               {/* Footer Statusbar */}
               <div class="px-3 sm:px-6 py-2 border-t border-base-content/5 bg-base-200/30 flex justify-between items-center text-[10px] sm:text-[11px] opacity-60 font-mono">

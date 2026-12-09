@@ -7,6 +7,7 @@
 
 /// <reference lib="dom" />
 
+import { createMarkdownEditor, type MarkdownEditorController } from "@sleipnir/client";
 import type { MailAccountStatusItem, MailAiModelGroupItem, MailChatMessageItem, MailDetailItem, MailSummaryItem, NotemateStore } from "./types.ts";
 
 interface MarkedGlobal {
@@ -543,11 +544,38 @@ export function createMailMethods(): Partial<NotemateStore> {
       this.mailReplyToSubject = "";
     },
 
+    initMailEditor(this: NotemateStore, el: HTMLElement) {
+      el.innerHTML = "";
+      const editor = createMarkdownEditor({
+        parent: el,
+        value: this.mailBody ?? "",
+        placeholder: "E-Mail als GitHub-Flavored Markdown schreiben… (Strg+F Suchen, Alt+Shift+F Formatieren, Bild-Paste)",
+        onChange: (val) => {
+          if (this.mailBody !== val) {
+            this.mailBody = val;
+            this.updateMailPreview();
+          }
+        },
+        onFormat: () => {
+          void this.formatMailDraft();
+        },
+        onPaste: (event, controller) => {
+          void this.onMailPaste(event, controller);
+        },
+      });
+
+      this.$watch("mailBody", (next: unknown) => {
+        if (typeof next === "string") {
+          editor.setValue(next);
+        }
+      });
+    },
+
     onMailBodyInput(this: NotemateStore) {
       this.updateMailPreview();
     },
 
-    async onMailPaste(this: NotemateStore, event: ClipboardEvent) {
+    async onMailPaste(this: NotemateStore, event: ClipboardEvent, editor?: MarkdownEditorController) {
       const items = event.clipboardData?.items;
       if (!items) return;
       let imageFile: File | null = null;
@@ -560,9 +588,6 @@ export function createMailMethods(): Partial<NotemateStore> {
       if (!imageFile) return;
 
       event.preventDefault();
-      const target = event.target as HTMLTextAreaElement | null;
-      const start = target?.selectionStart ?? this.mailBody.length;
-      const end = target?.selectionEnd ?? this.mailBody.length;
 
       try {
         const dataUrl = await blobToScaledPngDataUrl(imageFile);
@@ -570,6 +595,13 @@ export function createMailMethods(): Partial<NotemateStore> {
         const cid = `paste-${this.mailPasteCounter}@notemate.mail`;
         this.mailPastedImages[cid] = dataUrl;
         const snippet = `![Bild](cid:${cid})`;
+        if (editor) {
+          editor.insertAtCursor(snippet);
+          return;
+        }
+        const target = event.target as HTMLTextAreaElement | null;
+        const start = target?.selectionStart ?? this.mailBody.length;
+        const end = target?.selectionEnd ?? this.mailBody.length;
         this.mailBody = this.mailBody.slice(0, start) + snippet + this.mailBody.slice(end);
         this.updateMailPreview();
       } catch (err) {
@@ -801,19 +833,6 @@ export function createMailMethods(): Partial<NotemateStore> {
       const editorPct = Math.min(80, Math.max(15, Number(this.mailEditorSplitPercent) || 58));
       const chatPct = 100 - editorPct;
       return `height: ${chatPct}%;`;
-    },
-
-    getMailLineNumbers(this: NotemateStore): string {
-      const lineCount = Math.max(1, (this.mailBody ?? "").split("\n").length);
-      return Array.from({ length: lineCount }, (_v, i) => String(i + 1)).join("\n");
-    },
-
-    syncMailEditorGutterScroll(event: Event): void {
-      const target = event.target;
-      const gutter = document.getElementById("mail-editor-gutter");
-      if (target instanceof HTMLTextAreaElement && gutter) {
-        gutter.scrollTop = target.scrollTop;
-      }
     },
 
     getMailChatToggleClass(this: NotemateStore): string {

@@ -7,6 +7,8 @@
 
 /// <reference lib="dom" />
 
+import type { MarkdownEditorController } from "@sleipnir/client";
+
 import type { AlpineInstance } from "@sleipnir/client";
 
 export interface TreeNode {
@@ -87,6 +89,7 @@ export interface NotemateAlpineInstance extends AlpineInstance {
 
 export interface NotemateAlpineMagics {
   $nextTick: (cb: () => void) => void;
+  $watch: (prop: string, cb: (value: unknown) => void) => void;
 }
 
 export interface MailAccountStatusItem {
@@ -257,10 +260,11 @@ export interface NotemateStore extends NotemateAlpineMagics {
   openMoveModal(path: string, event?: Event | null): void;
   closeMoveModal(): void;
   confirmMoveItem(): Promise<void>;
-  handlePaste(event: ClipboardEvent): Promise<void>;
-  handleDrop(event: DragEvent): Promise<void>;
-  uploadAndInsertImage(file: File, textarea: HTMLTextAreaElement | null): void;
-  insertTextAtCursor(textarea: HTMLTextAreaElement | null, text: string): void;
+  initNoteEditor(el: HTMLElement): void;
+  handlePaste(event: ClipboardEvent, editor?: MarkdownEditorController): void;
+  handleDrop(event: DragEvent, editor?: MarkdownEditorController): void;
+  uploadAndInsertImage(file: File, target: MarkdownEditorController | HTMLTextAreaElement | null): void;
+  insertTextAtCursor(target: MarkdownEditorController | HTMLTextAreaElement | null, text: string): void;
   performSearch(): Promise<void>;
   clearSearch(): void;
   onSearchKeydown(event: KeyboardEvent): void;
@@ -395,7 +399,8 @@ export interface NotemateStore extends NotemateAlpineMagics {
   replyToSelectedMail(): void;
   cancelMailReply(): void;
   onMailBodyInput(): void;
-  onMailPaste(event: ClipboardEvent): Promise<void>;
+  onMailPaste(event: ClipboardEvent, editor?: MarkdownEditorController): Promise<void>;
+  initMailEditor(el: HTMLElement): void;
   updateMailPreview(): void;
   renderMailMermaidDiagrams(): Promise<void>;
   formatMailDraft(): Promise<void>;
@@ -405,8 +410,6 @@ export interface NotemateStore extends NotemateAlpineMagics {
   runMailAction(action: "delete" | "markRead" | "archive" | "scanmateQueue"): Promise<void>;
   toggleMailChat(): void;
   getMailChatPaneStyle(): string;
-  getMailLineNumbers(): string;
-  syncMailEditorGutterScroll(event: Event): void;
   getMailChatToggleClass(): string;
   isMailChatUser(role: string): boolean;
   isMailChatAssistant(role: string): boolean;

@@ -430,23 +430,11 @@ export const MailView = () => {
                 <span class="w-10 h-0.5 rounded-full bg-base-content/30" />
               </div>
 
-              {/* Editor Box mit Zeilennummern (unten) */}
-              <div class="flex-1 min-h-0 flex overflow-hidden bg-base-100">
-                <div
-                  id="mail-editor-gutter"
-                  aria-hidden="true"
-                  class="w-10 sm:w-12 shrink-0 overflow-hidden select-none text-right font-mono text-sm leading-relaxed py-4 pr-2 pl-1 text-base-content/40 bg-base-200/40 border-r border-base-content/10 whitespace-pre"
-                  x-text="getMailLineNumbers()"
-                />
-                <textarea
-                  x-model="mailBody"
-                  x-on:input="onMailBodyInput"
-                  x-on:paste="onMailPaste($event)"
-                  x-on:scroll="syncMailEditorGutterScroll($event)"
-                  placeholder="E-Mail als GitHub-Flavored Markdown schreiben… (inkl. Tabellen, Code, ```mermaid & Bild-Paste)"
-                  class="textarea textarea-ghost w-full h-full flex-1 rounded-none resize-none focus:outline-none font-mono text-sm leading-relaxed py-4 px-3"
-                />
-              </div>
+              {/* CodeMirror Markdown Editor (unten) */}
+              <div
+                x-init="initMailEditor($el)"
+                class="flex-1 min-h-0 overflow-hidden bg-base-100"
+              />
             </div>
 
             {/* Live Paper Preview */}

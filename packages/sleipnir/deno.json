@@ -14,7 +14,15 @@
     "./client": "./src/client/mod.ts"
   },
   "imports": {
+    "@codemirror/commands": "npm:@codemirror/commands@^6.8.0",
+    "@codemirror/lang-markdown": "npm:@codemirror/lang-markdown@^6.3.2",
+    "@codemirror/language": "npm:@codemirror/language@^6.11.0",
+    "@codemirror/language-data": "npm:@codemirror/language-data@^6.5.1",
+    "@codemirror/search": "npm:@codemirror/search@^6.5.10",
+    "@codemirror/state": "npm:@codemirror/state@^6.5.2",
+    "@codemirror/view": "npm:@codemirror/view@^6.36.5",
     "@hono/deno": "npm:@hono/deno@^1.0.2",
+    "@lezer/highlight": "npm:@lezer/highlight@^1.2.1",
     "@modelcontextprotocol/sdk": "npm:@modelcontextprotocol/sdk@^1.27.1",
     "@std/assert": "jsr:@std/assert@^1.0.19",
     "hono": "npm:hono@^4.13.10",
