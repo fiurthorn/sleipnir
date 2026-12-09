@@ -128,25 +128,19 @@ if (user.isAuthenticated) {
 ```text
 sleipnir/
 ├── deno.json                       # Workspace-Root ("workspace": ["./packages/*", "./apps/*"])
-├── Justfile                        # Zentrale Lifecycle-Orchestrierung (Module: notemate, scanmate, theme)
+├── Justfile                        # Zentrale Lifecycle-Orchestrierung (Module je App + theme)
 ├── packages/
-│   ├── sleipnir/                   # @sleipnir/core
-│   │   ├── mod.ts                  # Öffentliche Schnittstelle des Core-Frameworks
-│   │   └── src/                    # Sleipnir (Hono-Wrapper), Sessions, KV, JSONPath, Assets
+│   ├── sleipnir/                   # @sleipnir/core (Sleipnir/Hono-Wrapper, MCP, Search, Assets, Client)
 │   └── sleipnir-theme/             # Corvus & Fiurthorn Theme-Paket
 └── apps/
-    │
-    ├── notemate/                   # Hierarchische Markdown-Notizen, Rezepte & Kanban (Port 3003)
-    │   ├── Justfile                # App-Justfile (serve, check, build-css, watch-css)
-    │   ├── main.ts                 # App-Einstieg
-    │   ├── src/                    # Notes-UI, Kanban, Storage-Service, Attachments
-    │   └── static/                 # Styles, Client-Script
-    │
-    └── scanmate/                   # Dokumenten-Scanner & Archiv-App (Port 3004)
-        ├── Justfile                # App-Justfile (serve, check, build-css, watch-css)
-        ├── main.ts                 # App-Einstieg
-        ├── src/                    # Scan-UI, PDF- & KI-Triage-Services
-        └── static/                 # Styles, Vendor-Scripts
+    ├── notemate/                   # Markdown-Notizen, Rezepte, Kanban, Collections & Mail (Port 3003)
+    ├── scanmate/                   # Dokumenten-Scanner, PDF-Sidecars & Queue (Port 3004)
+    ├── agentmate/                  # KI-Assistent, Triage-Cron & MCP-Client (Port 3005)
+    ├── skaldmate/                  # Kreativ- & RPG-Werkstatt, Sessions & TTS (Port 3006)
+    ├── schattenbild/               # Lokales Medien- & Bild-Studio (Port 3007)
+    ├── eventmate/                  # Event-Queue, Telemetrie, Disk-Health & Push (Port 3008)
+    └── homemate/                   # Zigbee2MQTT, Matter, InfluxDB & Smart-Home-Regeln (Port 3009)
+```
 ```
 
 ### Abhängigkeits-Richtung (Clean Architecture):

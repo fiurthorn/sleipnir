@@ -404,7 +404,9 @@ export interface NotemateStore extends NotemateAlpineMagics {
   disconnectGmail(): Promise<void>;
   runMailAction(action: "delete" | "markRead" | "archive" | "scanmateQueue"): Promise<void>;
   toggleMailChat(): void;
-  getMailEditorPaneStyle(): string;
+  getMailChatPaneStyle(): string;
+  getMailLineNumbers(): string;
+  syncMailEditorGutterScroll(event: Event): void;
   getMailChatToggleClass(): string;
   isMailChatUser(role: string): boolean;
   isMailChatAssistant(role: string): boolean;

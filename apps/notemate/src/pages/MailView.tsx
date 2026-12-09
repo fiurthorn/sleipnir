@@ -335,41 +335,17 @@ export const MailView = () => {
 
           {/* Split Editor & Live Paper Preview */}
           <div class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
-            {/* Left Column: Markdown Editor + Resizable Splitter + KI Chat */}
+            {/* Left Column: KI Chat + Resizable Splitter + Markdown Editor */}
             <div
               id="mail-editor-chat-col"
               x-show="mailViewMode !== 'preview'"
               class="flex-1 min-h-0 flex flex-col border-b lg:border-b-0 lg:border-r border-base-content/10 overflow-hidden"
             >
-              {/* Editor Box */}
-              <div
-                class="min-h-0 flex flex-col shrink-0"
-                x-bind:style="getMailEditorPaneStyle()"
-              >
-                <textarea
-                  x-model="mailBody"
-                  x-on:input="onMailBodyInput"
-                  x-on:paste="onMailPaste($event)"
-                  placeholder="E-Mail als GitHub-Flavored Markdown schreiben… (inkl. Tabellen, Code, ```mermaid & Bild-Paste)"
-                  class="textarea textarea-ghost w-full h-full flex-1 rounded-none resize-none focus:outline-none font-mono text-sm leading-relaxed p-4"
-                />
-              </div>
-
-              {/* Resizable Horizontal Splitter */}
+              {/* KI Compose Chat (oben) */}
               <div
                 x-show="mailChatOpen"
-                x-on:mousedown="startMailSplitDrag($event)"
-                x-on:touchstart="startMailSplitDrag($event)"
-                class="h-2 bg-base-200 hover:bg-primary/40 border-y border-base-content/15 cursor-row-resize shrink-0 flex items-center justify-center select-none transition-colors"
-                title="Größe zwischen Editor und KI-Chat verschieben"
-              >
-                <span class="w-10 h-0.5 rounded-full bg-base-content/30" />
-              </div>
-
-              {/* KI Compose Chat */}
-              <div
-                x-show="mailChatOpen"
-                class="flex-1 min-h-0 flex flex-col bg-base-200/30 overflow-hidden"
+                x-bind:style="getMailChatPaneStyle()"
+                class="min-h-0 flex flex-col shrink-0 bg-base-200/30 overflow-hidden"
               >
                 <div class="px-3 py-1.5 border-b border-base-content/10 bg-base-200/60 flex items-center justify-between gap-2 shrink-0">
                   <div class="flex items-center gap-2 min-w-0">
@@ -441,6 +417,35 @@ export const MailView = () => {
                     Senden
                   </button>
                 </form>
+              </div>
+
+              {/* Resizable Horizontal Splitter */}
+              <div
+                x-show="mailChatOpen"
+                x-on:mousedown="startMailSplitDrag($event)"
+                x-on:touchstart="startMailSplitDrag($event)"
+                class="h-2 bg-base-200 hover:bg-primary/40 border-y border-base-content/15 cursor-row-resize shrink-0 flex items-center justify-center select-none transition-colors"
+                title="Größe zwischen KI-Chat und Editor verschieben"
+              >
+                <span class="w-10 h-0.5 rounded-full bg-base-content/30" />
+              </div>
+
+              {/* Editor Box mit Zeilennummern (unten) */}
+              <div class="flex-1 min-h-0 flex overflow-hidden bg-base-100">
+                <div
+                  id="mail-editor-gutter"
+                  aria-hidden="true"
+                  class="w-10 sm:w-12 shrink-0 overflow-hidden select-none text-right font-mono text-sm leading-relaxed py-4 pr-2 pl-1 text-base-content/40 bg-base-200/40 border-r border-base-content/10 whitespace-pre"
+                  x-text="getMailLineNumbers()"
+                />
+                <textarea
+                  x-model="mailBody"
+                  x-on:input="onMailBodyInput"
+                  x-on:paste="onMailPaste($event)"
+                  x-on:scroll="syncMailEditorGutterScroll($event)"
+                  placeholder="E-Mail als GitHub-Flavored Markdown schreiben… (inkl. Tabellen, Code, ```mermaid & Bild-Paste)"
+                  class="textarea textarea-ghost w-full h-full flex-1 rounded-none resize-none focus:outline-none font-mono text-sm leading-relaxed py-4 px-3"
+                />
               </div>
             </div>
 

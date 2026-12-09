@@ -1,14 +1,14 @@
 # Sleipnir Stack 🐎
 
-Ein modulares Monorepo für lokale, dateibasierte Produktivitäts- und KI-Tools auf Basis von **Deno 2**, **Hono** (Server-Side JSX), **Alpine.js (CSP)**, **DaisyUI / Tailwind CSS** und **Model Context Protocol (MCP)**.
+Ein modulares Monorepo für lokale, dateibasierte Produktivitäts-, Smart-Home- und Kreativ-Tools auf Basis von **Deno 2**, **Hono** (Server-Side JSX), **Alpine.js (CSP)**, **DaisyUI / Tailwind CSS** und **Model Context Protocol (MCP)**.
 
-Das Projekt folgt konsequent dem **Filesystem-as-Single-Source-of-Truth**-Prinzip: keine schwere Datenbank, alle Assets lokal gebündelt (kein Laufzeit-CDN) und alle Dienste bereit für Reverse-Proxies (`BASE_PATH`) sowie `podman compose` mit `--watch`.
+Das Projekt folgt konsequent dem **Filesystem-as-Single-Source-of-Truth**-Prinzip: keine schwere Datenbank, alle Assets lokal gebündelt (kein Laufzeit-CDN) und alle Dienste bereit für Reverse-Proxies (`BASE_PATH`) sowie den Betrieb via `systemd`-User-Services (`sleipnir-mate@*`) oder `just`.
 
-Ein zweites Kernprinzip ist die **tief eingewobene MCP-Integration**: `notemate` und `scanmate` sind nicht nur Web-Apps, sondern stellen ihre gesamte Domänenlogik nativ über **Streamable-HTTP-MCP (`/mcp`)** bereit. Sowohl externe KI-Clients als auch der eigene `agentmate`-Service greifen darüber direkt auf denselben Werkzeugkasten zu – ohne doppelte Business-Logik.
+Ein zweites Kernprinzip ist die **tief eingewobene MCP-Integration**: Produktivitäts-Apps (`notemate`, `scanmate`, `eventmate`, `homemate`) stellen ihre Domänenlogik nativ über **Streamable-HTTP-MCP (`/mcp`)** bereit. Sowohl externe KI-Clients als auch `agentmate` greifen darüber direkt auf denselben Werkzeugkasten zu – ohne doppelte Business-Logik.
 
 > [!IMPORTANT]
 > **Sicherheitshinweis für den Betrieb (Self-Hosting):**
-> Alle Dienste in diesem Stack sind für den Betrieb in einem **privaten Netzwerk (z. B. via Tailscale)** oder hinter einem **Reverse-Proxy mit vorgelagerter Authentifizierung** ausgelegt. Die Apps bringen bewusst **keine eigene Benutzer-Authentifizierung** mit (abgesehen vom optionalen 1h-NSFW-Pin-Gate in `notemate`) und sollten **nicht ungeschützt direkt aus dem öffentlichen Internet erreichbar** gemacht werden. API-Keys und Zugangsdaten gehören ausschließlich in lokale `.env`-Dateien (durch `.gitignore` ausgeschlossen).
+> Alle Dienste in diesem Stack sind für den Betrieb in einem **privaten Netzwerk (z. B. via Tailscale)** oder hinter einem **Reverse-Proxy mit vorgelagerter Authentifizierung** ausgelegt. Die Apps bringen bewusst **keine eigene Benutzer-Authentifizierung** mit (abgesehen vom optionalen NSFW-Pin-Gate in `notemate`) und sollten **nicht ungeschützt direkt aus dem öffentlichen Internet erreichbar** gemacht werden. API-Keys und Zugangsdaten gehören ausschließlich in lokale `.env`-Dateien (durch `.gitignore` ausgeschlossen).
 
 ---
 
@@ -18,18 +18,25 @@ Ein zweites Kernprinzip ist die **tief eingewobene MCP-Integration**: `notemate`
 flowchart TB
     subgraph Clients["Browser & KI-Agenten"]
         UI["Web-UI (Alpine.js CSP + DaisyUI)"]
-        Agent["MCP-Client / KI-Agent"]
+        Agent["Externer MCP-Client"]
     end
 
-    subgraph Apps["Sleipnir Apps (Deno 2 + Hono)"]
-        NM["notemate :3003\nMarkdown-Notizen, Tags & /mcp"]
+    subgraph Productivity["Produktivität & Alltag (Deno 2 + Hono)"]
+        NM["notemate :3003\nNotizen, Mail, Kanban & /mcp"]
         SM["scanmate :3004\nScanner, PDF-Sidecars & /mcp"]
-        AM["agentmate :3005\nOpenRouter-Agent, Cron-Triage & MCP-Chat"]
+        AM["agentmate :3005\nKI-Assistent & Cron-Triage"]
+        EM["eventmate :3008\nEvents, Telemetrie, Push & /mcp"]
+        HM["homemate :3009\nZigbee, Matter, Influx & /mcp"]
+    end
+
+    subgraph Creative["Kreativ & RPG (strikt getrennt)"]
+        SK["skaldmate :3006\nRPG-Werkstatt, Sessions & TTS"]
+        SB["schattenbild :3007\nMedien- & Bild-Studio"]
     end
 
     subgraph Core["packages/sleipnir (@sleipnir/core)"]
         Router["Sleipnir Router, BASE_PATH, HSTS, CORS, CSP"]
-        Assets["Static Assets, ETag-Cache & Client-Bundle"]
+        Assets["Static Assets, ETag-Cache & @sleipnir/client"]
         Search["PersistentSearchIndex (MiniSearch + mtime-Sync)"]
         MCP["MCP Streamable-HTTP Mount (/mcp)"]
     end
@@ -37,96 +44,99 @@ flowchart TB
     subgraph Storage["Filesystem (./data)"]
         Notes["./data/notes\n(.md, .attachments/, .search-index.json)"]
         Docs["./data/documents\n(.pdf, .json-Sidecars, Pending-Queue)"]
+        Events["./data/events\n(Event-Queue & Telemetrie)"]
     end
 
-    UI --> CM & NM & SM & AM
-    Agent -->|MCP Streamable HTTP| NM & SM
-    AM -->|MCP Client / HTTP| NM & SM
-    CM & NM & SM & AM --> Core
+    UI --> NM & SM & AM & EM & HM & SK & SB
+    Agent -->|MCP Streamable HTTP| NM & SM & EM & HM
+    AM -->|MCP Client / HTTP| NM & SM & EM & HM
+    NM & SM & AM & EM & HM & SK & SB --> Core
     NM --> Notes
     SM --> Docs
+    EM --> Events
 ```
 
----
-
-## 🧩 Die vier Komponenten
-
-### 2. `notemate` (`apps/notemate`, Port `3003`)
-
-Hierarchisches Markdown-Notizbuch und Rezept-Archiv direkt auf dem Dateisystem (`./data/notes`).
-
-- **Backend (`src/server/`):**
-  - `services/storage.ts`: Dateibaum-Verwaltung, Path-Traversal-Schutz, Markdown-Formatierung (`formatter.ts`), `.attachments/`-Ablage und `PersistentSearchIndex` (`MiniSearch`).
-  - `services/tags.ts`: Kontrolliertes Tag-Vokabular (Rezepte, Wissen & `nsfw`) im YAML-Frontmatter.
-  - `api/notes.ts`: REST-API für Tree, CRUD, Suche, Attachments und Tag-Verwaltung (`/api/tags`, `/api/notes/tags`).
-  - `mcp.ts` (`/mcp`): 10 MCP-Tools (`notemate_get_tree`, `notemate_read_note`, `notemate_write_note`, `notemate_search`, `notemate_create_folder`, `notemate_rename_item`, `notemate_delete_item`, `notemate_list_untagged`, `notemate_list_tags`, `notemate_add_tags`).
-- **Frontend (`src/pages/Notes.tsx`, `static/notemate.js`):**
-  - Verzeichnisbaum in der Sidebar mit **Tag-Filter-Chips** und `nsfw`-Badge.
-  - Edit-/Split-/Preview-Modus, `Strg+V`-Image-Paste, Rezept-Portionsskalierung und Tag-Picker im Notiz-Header.
-
-### 3. `scanmate` (`apps/scanmate`, Port `3004`)
-
-Mobile-First Dokumenten-, Beleg- und Rezept-Scanner mit PDF-Bündelung und JSON-Sidecars (`./data/documents`).
-
-- **Drei UI-Modi (`src/pages/`):**
-  - `/` (`Scan.tsx`): Vollständiger Dokumenten-Scanner mit Kamera-Erfassung, Perspektiv-Korrektur/Cropping, Kontrastfiltern, PDF-Export (`pdf-lib`) und optionaler Vision-KI-Analyse (`services/ai.ts`).
-  - `/mini` (`MiniScan.tsx`): Schlanke Agent-Inbox für schnelle Uploads ohne direkte KI-Abhängigkeit.
-  - `/scan/:token` (`SessionScan.tsx`): Zeitlich begrenzte Scan-Session per Link/QR-Code.
-- **Backend & MCP (`src/server/`):**
-  - `services/storage.ts`: Verwaltet Pending-Scans, Ordner und archivierte Paare aus `[YYYY-MM-DD]_[Titel].pdf` + `[YYYY-MM-DD]_[Titel].json` inkl. `MiniSearch`-Index.
-  - `mcp.ts` (`/mcp`): 10 MCP-Tools (`scanmate_create_scan_session`, `scanmate_list_pending`, `scanmate_get_pending_images`, `scanmate_archive_pending`, `scanmate_delete_pending`, `scanmate_list_documents`, `scanmate_get_document`, `scanmate_update_document`, `scanmate_list_folders`, `scanmate_create_folder`).
-
-### 4. `agentmate` (`apps/agentmate`, Port `3005`)
-
-Serverseitiger KI-Agent und Cron-Worker auf Basis von **Vercel AI SDK (`ai`)**, **`@ai-sdk/mcp`** und **OpenRouter** (`google/gemma-4-31b-it` als Default).
-
-- **Automatische Beleg-Triage (`Deno.cron`):**
-  - Läuft täglich um `03:00` Uhr (`TRIAGE_CRON="0 3 * * *"`) sowie manuell per UI-Trigger.
-  - Holt offene Scans per MCP von `scanmate`, analysiert die Bilder per Vision und legt sie direkt als PDF + Metadaten im Archiv ab (`reviewed: false` → in `scanmate` unter _„Zu prüfen“_ abhakbar).
-- **Aufgabenoffener Assistent (MCP-Chat):**
-  - Verbindet sich per HTTP-MCP-Client mit `scanmate` und `notemate` und führt Tool-Loops über Dokumente, Notizen und Kanban-Boards aus (`chatmate` bleibt davon bewusst getrennt).
+> [!NOTE]
+> **Strikte Domänen-Trennung:** Produktivität/Alltag (`notemate`, `scanmate`, `agentmate`, `eventmate`, `homemate`) und Kreativ/RPG (`skaldmate`, `schattenbild`) sind organisatorisch und technisch getrennt. `agentmate` verbindet sich ausschließlich mit den Produktivitäts-MCPs.
 
 ---
 
-## 🛠 Gemeinsamer Core (`packages/sleipnir`)
+## 🧩 Die Apps im Monorepo
 
-Alle drei Apps teilen sich `@sleipnir/core`:
+### Produktivität & Alltag
+
+1. **`notemate`** (`apps/notemate`, Port `3003`)
+   - **Markdown-Notizen & Rezepte:** Hierarchischer Dateibaum (`./data/notes`), YAML-Frontmatter-Tags, Portionsskalierung, `Strg+V`-Bild-Paste (`.attachments/`), Edit-/Split-/Preview-Modus, Kanban-Boards, Collections, Kalender und TTS.
+   - **Mail-Client (`/mail`):** IONOS (IMAP/SMTP) & Gmail (OAuth2), Markdown-Mail-Compose mit Zeilennummern, Live-Papiervorschau, Mermaid-Diagramm-Rendering, Bild-Paste und integriertem KI-Compose-Chat (Websuche + MCP-Zugriff).
+   - **MCP (`/mcp`):** Stellt Notizen-, Tag-, Kanban- und Collection-Tools bereit.
+
+2. **`scanmate`** (`apps/scanmate`, Port `3004`)
+   - **Drei UI-Modi:** `/` (`Scan.tsx` – Kamera/Upload, Perspektiv-Korrektur, Filter, PDF-Export mit einheitlicher Seitengröße via `pdf-lib`, optionale Vision-KI), `/mini` (`MiniScan.tsx` – schnelle Agent-Inbox) und `/scan/:token` (`SessionScan.tsx` – zeitlich begrenzte QR-/Link-Scan-Session).
+   - **Speicher & MCP (`/mcp`):** Verwaltet Pending-Queue, Ordner und archivierte Paare aus `[YYYY-MM-DD]_[Titel].pdf` + `[YYYY-MM-DD]_[Titel].json` inkl. `MiniSearch`-Index.
+
+3. **`agentmate`** (`apps/agentmate`, Port `3005`)
+   - **Automatische Beleg-Triage (`Deno.cron`):** Holt offene Scans per MCP von `scanmate`, analysiert sie per Vision-KI und legt sie im Archiv ab (`reviewed: false` → in `scanmate` unter _„Zu prüfen“_ abhakbar).
+   - **Assistent (MCP-Chat):** Verbindet sich per Streamable-HTTP-MCP mit `notemate`, `scanmate`, `eventmate` und `homemate`.
+
+4. **`eventmate`** (`apps/eventmate`, Port `3008`)
+   - Zentrale Event-Queue mit Severity-Stufen (inkl. reiner Listen-Info und Info mit Push), System-Telemetrie, Disk-Health-Checks (`smartctl`), Push-Benachrichtigungen und `/mcp`.
+
+5. **`homemate`** (`apps/homemate`, Port `3009`)
+   - Smart-Home-Steuerung für Zigbee2MQTT und Matter inkl. InfluxDB-Verlaufsdiagrammen, Automationsregeln und `/mcp`.
+
+### Kreativ & RPG
+
+6. **`skaldmate`** (`apps/skaldmate`, Port `3006`)
+   - Kreativ- und RPG-Werkstatt für Szenen, Charaktere, Orte, Spielleiter, Sessions, Makros, TTS-Wiedergabe und freien KI-Chat (siehe [`apps/skaldmate/SPIELANLEITUNG.md`](apps/skaldmate/SPIELANLEITUNG.md)).
+
+7. **`schattenbild`** (`apps/schattenbild`, Port `3007`)
+   - Lokales Medien- und Bild-Studio (siehe [`apps/schattenbild/KONZEPT.md`](apps/schattenbild/KONZEPT.md)).
+
+---
+
+## 🛠 Gemeinsamer Core (`packages/sleipnir` & `packages/sleipnir-theme`)
+
+Alle Apps teilen sich `@sleipnir/core` und `@sleipnir/theme`:
 
 - **`sleipnir.ts` & Middleware:** `Sleipnir`-Router (Hono-Wrapper mit `BASE_PATH`), `hsts.ts`, `cors.ts`, `csp.ts`, `assets.ts` (ETag & Cache-Control).
 - **`search.ts`:** `PersistentSearchIndex` auf Basis von `MiniSearch` mit `.search-index.json`-Persistenz und `mtime`-Delta-Sync beim Start.
 - **`mcp.ts`:** `mountMcp()` stellt pro App einen Streamable-HTTP-MCP-Endpunkt unter `/mcp` sowie eine HTML-Übersichtsseite bereit.
-- **`client/` (`@sleipnir/client`) & `components/`:** Gemeinsame Client-Module und Alpine-Helpers (per `esbuild` mit Tree-Shaking in die App-Bundles kompiliert) für Theme-Persistenz (`ThemeToggle`), Toast-Alerts (`Alerts`), Dialoge und `MateSwitcher`.
+- **`client/` (`@sleipnir/client`) & `components/`:** Gemeinsame TypeScript-Client-Module (per `esbuild` in die App-Bundles `static/client.js` etc. kompiliert) für Theme-Persistenz (`ThemeToggle`), Toast-Alerts (`Alerts`), `ModelSelect` und `MateSwitcher`.
 
 ---
 
 ## 🚀 Start & Entwicklung
 
-### Mit Podman / Docker Compose (empfohlen für den Dauerbetrieb)
-
-Alle drei Dienste laufen mit `--watch` auf `./workspace` und persistieren Daten in `./data`:
-
-```bash
-podman compose up -d
-```
-
-- **Chatmate:** `http://localhost:3002`
-- **Notemate:** `http://localhost:3003` (MCP: `http://localhost:3003/mcp`)
-- **Scanmate:** `http://localhost:3004` (MCP: `http://localhost:3004/mcp`)
-- **Agentmate:** `http://localhost:3005` (Vercel AI SDK + OpenRouter + MCP-Client)
-
 ### Lokal mit Deno / Just
 
 ```bash
 # Einzelne Apps im Watch-Modus starten
-deno task dev:chatmate
 deno task dev:notemate
 deno task dev:scanmate
 deno task dev:agentmate
+deno task dev:eventmate
+deno task dev:homemate
+deno task dev:skaldmate
+deno task dev:schattenbild
 
-# Qualitäts-Checks & Tests
+# Oder via Just-Submodule
+just notemate serve
+just scanmate serve
+
+# Client-JS & CSS bauen
+just build-client
+just build-css
+
+# Qualitäts-Checks & Tests (laufen auch im Pre-Commit-Hook)
+just fmt
 just check
+just lint
 just test
 ```
+
+### Dauerbetrieb (systemd User Services)
+
+Im Produktivbetrieb laufen die Apps über die systemd-Unit-Vorlage `sleipnir-mate@<app>` (z. B. `systemctl --user restart sleipnir-mate@notemate`).
 
 ---
 

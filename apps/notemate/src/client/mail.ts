@@ -794,12 +794,26 @@ export function createMailMethods(): Partial<NotemateStore> {
       }
     },
 
-    getMailEditorPaneStyle(this: NotemateStore): string {
+    getMailChatPaneStyle(this: NotemateStore): string {
       if (!this.mailChatOpen) {
-        return "height: 100%;";
+        return "height: 0%;";
       }
-      const pct = Math.min(85, Math.max(20, Number(this.mailEditorSplitPercent) || 58));
-      return `height: ${pct}%;`;
+      const editorPct = Math.min(80, Math.max(15, Number(this.mailEditorSplitPercent) || 58));
+      const chatPct = 100 - editorPct;
+      return `height: ${chatPct}%;`;
+    },
+
+    getMailLineNumbers(this: NotemateStore): string {
+      const lineCount = Math.max(1, (this.mailBody ?? "").split("\n").length);
+      return Array.from({ length: lineCount }, (_v, i) => String(i + 1)).join("\n");
+    },
+
+    syncMailEditorGutterScroll(event: Event): void {
+      const target = event.target;
+      const gutter = document.getElementById("mail-editor-gutter");
+      if (target instanceof HTMLTextAreaElement && gutter) {
+        gutter.scrollTop = target.scrollTop;
+      }
     },
 
     getMailChatToggleClass(this: NotemateStore): string {
@@ -830,8 +844,9 @@ export function createMailMethods(): Partial<NotemateStore> {
       const updateFromClientY = (clientY: number) => {
         const rect = col.getBoundingClientRect();
         if (rect.height <= 0) return;
-        const rawPct = ((clientY - rect.top) / rect.height) * 100;
-        this.mailEditorSplitPercent = Math.round(Math.min(85, Math.max(20, rawPct)));
+        const rawTopPct = ((clientY - rect.top) / rect.height) * 100;
+        const editorPct = 100 - rawTopPct;
+        this.mailEditorSplitPercent = Math.round(Math.min(80, Math.max(15, editorPct)));
       };
 
       const onMouseMove = (e: MouseEvent) => updateFromClientY(e.clientY);
