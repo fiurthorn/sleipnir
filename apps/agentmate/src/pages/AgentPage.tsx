@@ -59,12 +59,12 @@ export const AgentPage = () => {
           </div>
         </header>
 
-        <div role="tablist" class="tabs tabs-boxed bg-base-200 self-start">
+        <div role="tablist" class="join border border-base-content/15 rounded-lg p-0.5 bg-base-200 self-start">
           <button
             type="button"
             role="tab"
-            class="tab gap-1.5"
-            x-bind:class="tab === 'triage' ? 'tab-active' : ''"
+            class="join-item btn btn-xs sm:btn-sm gap-1.5"
+            x-bind:class="tab === 'triage' ? 'btn-primary font-medium' : 'btn-ghost'"
             x-on:click="setTabTriage"
           >
             <span>Beleg-Triage (ScanMate)</span>
@@ -79,8 +79,8 @@ export const AgentPage = () => {
           <button
             type="button"
             role="tab"
-            class="tab"
-            x-bind:class="tab === 'chat' ? 'tab-active' : ''"
+            class="join-item btn btn-xs sm:btn-sm"
+            x-bind:class="tab === 'chat' ? 'btn-primary font-medium' : 'btn-ghost'"
             x-on:click="setTabChat"
           >
             Assistent (MCP-Chat)

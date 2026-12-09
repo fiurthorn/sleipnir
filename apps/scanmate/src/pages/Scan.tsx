@@ -50,7 +50,6 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
               </div>
 
               <div class="flex items-center gap-1">
-                <ThemeToggle />
                 {/* Close-Button nur Mobile */}
                 <button
                   type="button"
@@ -279,11 +278,11 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
             </div>
 
             <div class="flex items-center gap-2 shrink-0">
-              <div class="join">
+              <div class="join border border-base-content/15 rounded-lg p-0.5 bg-base-200">
                 <button
                   type="button"
                   x-on:click="activeTab = 'archive'"
-                  x-bind:class="activeTab === 'archive' ? 'btn-active btn-primary' : 'btn-ghost'"
+                  x-bind:class="activeTab === 'archive' ? 'btn-primary font-medium' : 'btn-ghost'"
                   class="btn btn-xs join-item"
                 >
                   Archiv
@@ -291,7 +290,7 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
                 <button
                   type="button"
                   x-on:click="activeTab = 'new'"
-                  x-bind:class="activeTab === 'new' ? 'btn-active btn-primary' : 'btn-ghost'"
+                  x-bind:class="activeTab === 'new' ? 'btn-primary font-medium' : 'btn-ghost'"
                   class="btn btn-xs join-item"
                 >
                   Erfassung{" "}
@@ -299,6 +298,7 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
                   </span>
                 </button>
               </div>
+              <ThemeToggle />
             </div>
           </header>
 

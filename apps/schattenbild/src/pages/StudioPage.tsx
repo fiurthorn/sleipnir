@@ -53,7 +53,7 @@ export const StudioPage = () => {
               x-on:click="sendSelectionToLektor"
               title="Markierten Text / Absatz direkt ins Lektorat schicken (Strg+L)"
             >
-              ✒️ Lektorat (Strg+L)
+              ✒️ Lektorat
             </button>
             <button
               type="button"
@@ -63,7 +63,7 @@ export const StudioPage = () => {
               title="Markierten Text / aktuelle Zeile vorhören (Strg+Alt+P)"
             >
               <span x-show="previewLoading" class="loading loading-spinner loading-xs" style="display: none;" />
-              <span>🔊 Auswahl (Strg+Alt+P)</span>
+              <span>🔊 Auswahl</span>
             </button>
             <button
               x-show="playingAudio"
@@ -116,47 +116,49 @@ export const StudioPage = () => {
 
           {/* Right: Segments, Global Lexicon, Cast & Plot */}
           <section class="flex flex-col min-h-0 bg-base-200/40">
-            <div class="px-3 pt-2 bg-base-200 border-b border-base-content/10 flex items-center gap-1 shrink-0 flex-wrap pb-1.5">
-              <button
-                type="button"
-                class="btn btn-xs"
-                x-bind:class="rightTab === 'segments' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="rightTab = 'segments'"
-              >
-                🎙 Segmente (<span x-text="parsed.segments ? parsed.segments.length : 0" />)
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs"
-                x-bind:class="rightTab === 'lexicon' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="rightTab = 'lexicon'"
-              >
-                📖 Lexikon (<span x-text="lexicon.length" />)
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs"
-                x-bind:class="rightTab === 'meta' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="rightTab = 'meta'"
-              >
-                🎭 Figuren &amp; Plot
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs"
-                x-bind:class="rightTab === 'workshop' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="rightTab = 'workshop'"
-              >
-                🧠 Werkstatt
-              </button>
-              <button
-                type="button"
-                class="btn btn-xs"
-                x-bind:class="rightTab === 'lektor' ? 'btn-primary' : 'btn-ghost'"
-                x-on:click="rightTab = 'lektor'"
-              >
-                ✒️ Lektorat
-              </button>
+            <div class="px-3 py-1.5 bg-base-200 border-b border-base-content/10 flex items-center gap-1 shrink-0 overflow-x-auto">
+              <div class="join border border-base-content/15 rounded-lg p-0.5 bg-base-100/60 shrink-0">
+                <button
+                  type="button"
+                  class="join-item btn btn-xs"
+                  x-bind:class="rightTab === 'segments' ? 'btn-primary font-medium' : 'btn-ghost'"
+                  x-on:click="rightTab = 'segments'"
+                >
+                  🎙 Segmente (<span x-text="parsed.segments ? parsed.segments.length : 0" />)
+                </button>
+                <button
+                  type="button"
+                  class="join-item btn btn-xs"
+                  x-bind:class="rightTab === 'lexicon' ? 'btn-primary font-medium' : 'btn-ghost'"
+                  x-on:click="rightTab = 'lexicon'"
+                >
+                  📖 Lexikon (<span x-text="lexicon.length" />)
+                </button>
+                <button
+                  type="button"
+                  class="join-item btn btn-xs"
+                  x-bind:class="rightTab === 'meta' ? 'btn-primary font-medium' : 'btn-ghost'"
+                  x-on:click="rightTab = 'meta'"
+                >
+                  🎭 Figuren &amp; Plot
+                </button>
+                <button
+                  type="button"
+                  class="join-item btn btn-xs"
+                  x-bind:class="rightTab === 'workshop' ? 'btn-primary font-medium' : 'btn-ghost'"
+                  x-on:click="rightTab = 'workshop'"
+                >
+                  🧠 Werkstatt
+                </button>
+                <button
+                  type="button"
+                  class="join-item btn btn-xs"
+                  x-bind:class="rightTab === 'lektor' ? 'btn-primary font-medium' : 'btn-ghost'"
+                  x-on:click="rightTab = 'lektor'"
+                >
+                  ✒️ Lektorat
+                </button>
+              </div>
               <button
                 type="button"
                 class="btn btn-xs"
