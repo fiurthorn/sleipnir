@@ -18,7 +18,7 @@ import {
   indentOnInput,
   syntaxHighlighting,
 } from "@codemirror/language";
-import { highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
+import { highlightSelectionMatches, openSearchPanel, search, searchKeymap, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
 import {
   crosshairCursor,
@@ -91,7 +91,11 @@ const sleipnirEditorTheme = EditorView.theme({
   },
   ".cm-content": {
     padding: "12px 12px",
-    caretColor: "currentColor",
+    caretColor: "var(--color-base-content, currentColor)",
+  },
+  ".cm-cursor, .cm-dropCursor": {
+    borderLeftColor: "var(--color-base-content, currentColor) !important",
+    borderLeftWidth: "2px",
   },
   ".cm-gutters": {
     backgroundColor: "color-mix(in oklab, currentColor 4%, transparent)",
@@ -175,6 +179,16 @@ export function createMarkdownEditor(options: MarkdownEditorOptions): MarkdownEd
 
   const customKeymap = keymap.of([
     {
+      key: "Mod-d",
+      preventDefault: true,
+      run: selectNextOccurrence,
+    },
+    {
+      key: "Mod-Shift-l",
+      preventDefault: true,
+      run: selectSelectionMatches,
+    },
+    {
       key: "Mod-b",
       run: (view) => wrapSelection(view, "**"),
     },
@@ -230,13 +244,13 @@ export function createMarkdownEditor(options: MarkdownEditorOptions): MarkdownEd
     sleipnirEditorTheme,
     readOnlyCompartment.of(EditorState.readOnly.of(Boolean(options.readOnly))),
     ...(options.placeholder ? [cmPlaceholder(options.placeholder)] : []),
+    customKeymap,
     keymap.of([
       ...defaultKeymap,
       ...searchKeymap,
       ...historyKeymap,
       ...foldKeymap,
     ]),
-    customKeymap,
     EditorView.updateListener.of((update) => {
       if (!update.docChanged || suppressOnChange) {
         return;
