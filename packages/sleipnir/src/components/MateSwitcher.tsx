@@ -7,7 +7,7 @@
 
 import type { HtmlEscapedString } from "hono/utils/html";
 
-export type MateAppId = "chat" | "notes" | "scan" | "agent" | "skald" | "schatten" | "event" | "home";
+export type MateAppId = "notes" | "mail" | "scan" | "agent" | "skald" | "schatten" | "event" | "home";
 
 interface MateEntry {
   id: MateAppId;
@@ -16,10 +16,10 @@ interface MateEntry {
   icon: string;
   subdomain: string;
   port: number;
+  pathSuffix?: string;
 }
 
 const MATES: MateEntry[] = [
-  { id: "chat", name: "Chatmate", shortName: "Chat", icon: "💬", subdomain: "chat", port: 3002 },
   { id: "notes", name: "Notemate", shortName: "Notes", icon: "📝", subdomain: "notes", port: 3003 },
   { id: "scan", name: "Scanmate", shortName: "Scan", icon: "📷", subdomain: "scan", port: 3004 },
   { id: "agent", name: "Agentmate", shortName: "Agent", icon: "🤖", subdomain: "agent", port: 3005 },
@@ -46,9 +46,10 @@ export const MateSwitcher = (props: {
           const isCurrent = props.current === m.id;
           return (
             <a
-              href={`http://localhost:${m.port}/`}
+              href={`http://localhost:${m.port}/${m.pathSuffix ?? ""}`}
               data-mate-sub={m.subdomain}
               data-mate-port={String(m.port)}
+              data-mate-path={m.pathSuffix ?? ""}
               class={`btn btn-xs rounded-lg gap-1 sm:gap-1.5 px-1.5 sm:px-2 font-medium whitespace-nowrap ${
                 isCurrent ? "btn-primary font-bold shadow-xs" : "btn-ghost text-base-content/75 hover:text-base-content"
               }`}

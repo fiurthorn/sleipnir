@@ -29,8 +29,11 @@ export const Index = ({
         <meta name="viewport" content="width=device-width, initial-scale=1.0" />
         <link rel="icon" type="image/svg+xml" href={LOGO} />
         <link href={`./static/styles.css?v=${ASSET_BUSTER}`} rel="stylesheet" />
+        <link href="./static/vendor/nord.min.css" rel="stylesheet" />
 
         <script defer src="./static/vendor/alpine-persist.min.js"></script>
+        <script defer src="./static/vendor/marked.min.js"></script>
+        <script defer src="./static/vendor/highlight.min.js"></script>
         <script defer src={`./static/client.js?v=${ASSET_BUSTER}`}></script>
         <script defer src="./static/vendor/alpine.min.js"></script>
 

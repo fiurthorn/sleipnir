@@ -6,6 +6,8 @@
  */
 
 import { LOGO_WORDMARK, LOGO_WORDMARK_LIGHT, MateSwitcher, ModelSelect, ThemeToggle } from "@sleipnir/core";
+import { AppModeSwitch } from "./AppModeSwitch.tsx";
+import { FreeChatView } from "./FreeChatView.tsx";
 
 const VoiceConfigFields = ({ form }: { form: string }) => (
   <div class="flex flex-col gap-2 p-2.5 rounded-lg bg-base-100/60 border border-base-content/10">
@@ -90,9 +92,14 @@ const VoiceConfigFields = ({ form }: { form: string }) => (
 
 export const SkaldPage = () => {
   return (
-    <div x-data="skaldmate" x-on:click="closeMessageMenu" class="flex flex-col h-dvh overflow-hidden bg-base-100">
+    <div class="flex flex-col h-dvh overflow-hidden bg-base-100">
       <MateSwitcher current="skald" />
-      <div class="flex flex-1 min-h-0 overflow-hidden relative">
+      <div
+        x-data="skaldmate"
+        x-show="$store.skaldApp.mode === 'skald'"
+        x-on:click="closeMessageMenu"
+        class="flex flex-1 min-h-0 overflow-hidden relative"
+      >
         {/* Mobile Backdrop */}
         <div
           x-show="mobileMenuOpen"
@@ -491,6 +498,7 @@ export const SkaldPage = () => {
                 🧠 Werkstatt
               </button>
 
+              <AppModeSwitch />
               <ThemeToggle />
 
               {/* Unified Overflow / Utility Menu */}
@@ -3101,6 +3109,14 @@ export const SkaldPage = () => {
             </div>
           </form>
         </div>
+      </div>
+      <div
+        x-data="freeChat"
+        x-show="$store.skaldApp.mode === 'chat'"
+        class="flex flex-1 min-h-0 overflow-hidden relative"
+        style="display: none;"
+      >
+        <FreeChatView />
       </div>
     </div>
   );

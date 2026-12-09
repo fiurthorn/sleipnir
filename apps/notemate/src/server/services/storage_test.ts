@@ -9,19 +9,24 @@ import { assertEquals, assertRejects } from "@std/assert";
 import { NoteStorage } from "./storage.ts";
 
 Deno.test("NoteStorage - getAttachmentSubdir maps note paths correctly", () => {
-  const storage = new NoteStorage({ dataDir: "./data/notes" });
+  const tempDir = Deno.makeTempDirSync();
+  try {
+    const storage = new NoteStorage({ dataDir: tempDir });
 
-  assertEquals(storage.getAttachmentSubdir("Hallo Welt.md"), "Hallo_Welt");
-  assertEquals(storage.getAttachmentSubdir("/Hallo Welt.md"), "Hallo_Welt");
-  assertEquals(
-    storage.getAttachmentSubdir("Rezepte/Pasta/Carbonara.md"),
-    "Rezepte/Pasta/Carbonara",
-  );
-  assertEquals(
-    storage.getAttachmentSubdir("/Rezept/Pasta/Carbonara.md"),
-    "Rezept/Pasta/Carbonara",
-  );
-  assertEquals(storage.getAttachmentSubdir(""), "default");
+    assertEquals(storage.getAttachmentSubdir("Hallo Welt.md"), "Hallo_Welt");
+    assertEquals(storage.getAttachmentSubdir("/Hallo Welt.md"), "Hallo_Welt");
+    assertEquals(
+      storage.getAttachmentSubdir("Rezepte/Pasta/Carbonara.md"),
+      "Rezepte/Pasta/Carbonara",
+    );
+    assertEquals(
+      storage.getAttachmentSubdir("/Rezept/Pasta/Carbonara.md"),
+      "Rezept/Pasta/Carbonara",
+    );
+    assertEquals(storage.getAttachmentSubdir(""), "default");
+  } finally {
+    Deno.removeSync(tempDir, { recursive: true });
+  }
 });
 
 Deno.test("NoteStorage - save and retrieve attachments hierarchically", async () => {

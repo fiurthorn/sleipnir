@@ -34,8 +34,9 @@ export function registerMateSwitcher(Alpine: AlpineInstance): void {
       root.querySelectorAll<HTMLAnchorElement>("a[data-mate-sub]").forEach((link) => {
         const sub = link.dataset.mateSub;
         const targetPort = link.dataset.matePort;
+        const pathSuffix = link.dataset.matePath || "";
         if (!sub || !targetPort) return;
-        link.href = hasSubdomainHost ? `${protocol}//${sub}${restHost}/` : `${protocol}//${hostname}:${targetPort}/`;
+        link.href = hasSubdomainHost ? `${protocol}//${sub}${restHost}/${pathSuffix}` : `${protocol}//${hostname}:${targetPort}/${pathSuffix}`;
       });
     },
   }));

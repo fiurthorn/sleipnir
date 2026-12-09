@@ -1027,13 +1027,16 @@ export function createNotesMethods(): ThisType<NotemateStore> {
     },
 
     async switchAppMode(mode: string) {
-      if (mode !== "notes" && mode !== "kanban" && mode !== "collections") return;
+      if (mode !== "notes" && mode !== "kanban" && mode !== "collections" && mode !== "mail") return;
       this.appMode = mode;
       this.mobileMenuOpen = false;
       if (mode === "kanban") {
         await this.refreshKanban();
       } else if (mode === "collections") {
         await this.refreshCollections();
+      } else if (mode === "mail") {
+        await this.refreshMailStatus();
+        this.updateMailPreview();
       }
     },
   };

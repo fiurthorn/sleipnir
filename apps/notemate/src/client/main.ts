@@ -10,9 +10,10 @@
 import { registerDialogSystem, registerMateSwitcher, registerSafeHtmlDirective, registerThemeStore } from "@sleipnir/client";
 import { createCollectionsMethods } from "./collections.ts";
 import { createKanbanMethods } from "./kanban.ts";
+import { createMailMethods } from "./mail.ts";
 import { createNotesMethods } from "./notes.ts";
 import { createTtsMethods } from "./tts.ts";
-import { mergeDescriptors, type NotemateAlpineInstance, type NotemateStore } from "./types.ts";
+import { type MailSummaryItem, mergeDescriptors, type NotemateAlpineInstance, type NotemateStore } from "./types.ts";
 
 interface MarkedGlobal {
   use: (ext: {
@@ -153,6 +154,61 @@ function createInitialState(Alpine: NotemateAlpineInstance): Partial<NotemateSto
     collectionSchemaFields: [],
     collectionFormError: "",
 
+    mailAccount: Alpine.$persist("ionos").using(sessionStorage).as("notemate_mail_account_v1") as "ionos" | "gmail",
+    mailAccountsStatus: [],
+    mailGoogleClientId: "",
+    mailGoogleLoading: false,
+    mailGmailToken: Alpine.$persist("").using(sessionStorage).as("notemate_gmail_token_v1"),
+    mailQuery: (() => {
+      try {
+        const acct = sessionStorage.getItem("notemate_mail_account_v1");
+        const account = acct && JSON.parse(acct) === "gmail" ? "gmail" : "ionos";
+        return sessionStorage.getItem(`notemate_mail_query_v1_${account}`) || "";
+      } catch {
+        return "";
+      }
+    })(),
+    mailMessages: (() => {
+      try {
+        const acct = sessionStorage.getItem("notemate_mail_account_v1");
+        const account = acct && JSON.parse(acct) === "gmail" ? "gmail" : "ionos";
+        const raw = sessionStorage.getItem(`notemate_mail_messages_v1_${account}`);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? (parsed as MailSummaryItem[]) : [];
+      } catch {
+        return [] as MailSummaryItem[];
+      }
+    })(),
+    mailSelected: null,
+    mailViewMode: Alpine.$persist(globalThis.innerWidth < 1024 ? "edit" : "split").using(sessionStorage).as("notemate_mail_view_mode_v1") as
+      | "edit"
+      | "split"
+      | "preview",
+    mailReadFormat: "html",
+    mailTo: Alpine.$persist("").using(sessionStorage).as("notemate_mail_to_v1"),
+    mailCc: Alpine.$persist("").using(sessionStorage).as("notemate_mail_cc_v1"),
+    mailSubject: Alpine.$persist("").using(sessionStorage).as("notemate_mail_subject_v1"),
+    mailBody: Alpine.$persist("").using(sessionStorage).as("notemate_mail_body_v1"),
+    mailReplyToId: "",
+    mailReplyToSubject: "",
+    mailRenderedHtml: "",
+    mailSearchLoading: false,
+    mailReadLoading: false,
+    mailFormatting: false,
+    mailSending: false,
+    mailActionLoading: false,
+    mailShowComposer: true,
+    mailPastedImages: Alpine.$persist({}).using(sessionStorage).as("notemate_mail_pasted_images_v1") as Record<string, string>,
+    mailPasteCounter: Alpine.$persist(0).using(sessionStorage).as("notemate_mail_paste_counter_v1"),
+    mailChatOpen: Alpine.$persist(true).using(sessionStorage).as("notemate_mail_chat_open_v1"),
+    mailEditorSplitPercent: Alpine.$persist(58).using(sessionStorage).as("notemate_mail_split_v1"),
+    mailChatModels: [],
+    mailChatModelId: Alpine.$persist("").using(sessionStorage).as("notemate_mail_chat_model_v1"),
+    mailChatMessages: [],
+    mailChatInput: "",
+    mailChatLoading: false,
+    _mailMermaidTimer: null,
+
     get currentNote() {
       const self = this as unknown as NotemateStore;
       return {
@@ -179,6 +235,10 @@ function createInitialState(Alpine: NotemateAlpineInstance): Partial<NotemateSto
       await Promise.all([this.refreshTree(), this.refreshTags()]);
 
       const params = new URLSearchParams(globalThis.location.search || "");
+      const modeParam = params.get("mode");
+      if (modeParam === "notes" || modeParam === "kanban" || modeParam === "collections" || modeParam === "mail") {
+        this.appMode = modeParam;
+      }
       const linkedNote = params.get("note");
       if (linkedNote) {
         this.appMode = "notes";
@@ -196,6 +256,9 @@ function createInitialState(Alpine: NotemateAlpineInstance): Partial<NotemateSto
         await this.refreshKanban();
       } else if (this.appMode === "collections") {
         await this.refreshCollections();
+      } else if (this.appMode === "mail") {
+        await this.refreshMailStatus();
+        this.updateMailPreview();
       }
 
       globalThis.addEventListener("keydown", (e) => {
@@ -262,5 +325,6 @@ document.addEventListener("alpine:init", () => {
       createKanbanMethods(),
       createTtsMethods(),
       createCollectionsMethods(),
+      createMailMethods(),
     ));
 });

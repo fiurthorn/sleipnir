@@ -11,6 +11,7 @@ import { resolveSkaldId } from "../services/lookup.ts";
 import { characterRoutes } from "./characters.ts";
 import { chatRoutes } from "./chat.ts";
 import { configRoutes } from "./config.ts";
+import { freeChatRoutes } from "./free-chat.ts";
 import { gameMasterRoutes } from "./gamemasters.ts";
 import { locationRoutes } from "./locations.ts";
 import { personaRoutes } from "./personas.ts";
@@ -29,6 +30,7 @@ skaldApi.route("/", gameMasterRoutes);
 skaldApi.route("/", sceneRoutes);
 skaldApi.route("/", sessionRoutes);
 skaldApi.route("/", chatRoutes);
+skaldApi.route("/", freeChatRoutes);
 skaldApi.route("/", workshopRoutes);
 skaldApi.route("/", ttsRoutes);
 

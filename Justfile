@@ -3,7 +3,6 @@ default:
 	@just --list
 
 mod agentmate 'apps/agentmate/Justfile'
-mod chatmate 'apps/chatmate/Justfile'
 mod eventmate 'apps/eventmate/Justfile'
 mod notemate 'apps/notemate/Justfile'
 mod scanmate 'apps/scanmate/Justfile'
@@ -36,9 +35,9 @@ install-hooks:
 
 [group('lifecycle')]
 check:
-    deno check
     deno fmt
     deno lint --fix
+    deno check
 
 [group('lifecycle')]
 test:
@@ -63,7 +62,6 @@ update-dependencies:
 
 [group('lifecycle')]
 build-css:
-    @just chatmate build-css
     @just notemate build-css
     @just scanmate build-css
     @just agentmate build-css
@@ -73,7 +71,6 @@ build-css:
 
 [group('lifecycle')]
 build-client:
-    @just chatmate build-client
     @just notemate build-client
     @just scanmate build-client
     @just agentmate build-client
@@ -110,6 +107,7 @@ update-libs:
     just update-vendor "https://cdn.jsdelivr.net/npm/marked/marked.min.js"                     "marked.min.js"
     just update-vendor "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" "highlight.min.js"
     just update-vendor "https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/nord.min.css" "nord.min.css"
+    just update-vendor "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js" "mermaid.min.js"
     just update-vendor "https://cdn.jsdelivr.net/npm/minisearch@7.1.1/dist/umd/index.min.js"   "minisearch.min.js"
     just sync-vendor
 

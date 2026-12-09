@@ -10,6 +10,7 @@
 import { registerDialogSystem, registerMateSwitcher, registerSafeHtmlDirective, registerThemeStore } from "@sleipnir/client";
 import { createChatMethods } from "./chat.ts";
 import { createEntitiesMethods } from "./entities.ts";
+import { registerFreeChatData, registerSkaldAppStore } from "./free-chat.ts";
 import { createInitialState, createStateAndNavigationMethods } from "./state.ts";
 import { createTtsMethods } from "./tts.ts";
 import { mergeDescriptors, type SkaldAlpineInstance } from "./types.ts";
@@ -27,6 +28,8 @@ document.addEventListener("alpine:init", () => {
   registerDialogSystem(Alpine);
   registerMateSwitcher(Alpine);
   registerSafeHtmlDirective(Alpine);
+  registerSkaldAppStore(Alpine);
+  registerFreeChatData(Alpine);
 
   Alpine.data("skaldmate", () =>
     mergeDescriptors(

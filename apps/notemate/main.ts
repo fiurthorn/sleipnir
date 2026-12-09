@@ -5,7 +5,10 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
+import { ensureSharedEnvLoaded } from "@sleipnir/core";
 import app from "./src/server/router.tsx";
+
+ensureSharedEnvLoaded();
 
 const rawPort = Deno.env.get("PORT") ?? "3003";
 const parsedPort = Number(rawPort);

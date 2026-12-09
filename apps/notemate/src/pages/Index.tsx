@@ -37,8 +37,10 @@ export const Index = ({
         <script defer src="./static/vendor/alpine-persist.min.js"></script>
         <script defer src="./static/vendor/marked.min.js"></script>
         <script defer src="./static/vendor/highlight.min.js"></script>
+        <script defer src="./static/vendor/mermaid.min.js"></script>
         <script defer src={`./static/notemate.js?v=${ASSET_BUSTER}`}></script>
         <script defer src="./static/vendor/alpine.min.js"></script>
+        <script async defer src="https://accounts.google.com/gsi/client"></script>
 
         <script
           dangerouslySetInnerHTML={{

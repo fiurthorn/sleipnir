@@ -6,6 +6,7 @@
  */
 
 import { MateSwitcher, ThemeToggle } from "@sleipnir/core";
+import { MailView } from "./MailView.tsx";
 
 export const NotesPage = () => {
   return (
@@ -375,6 +376,15 @@ export const NotesPage = () => {
                 >
                   📊<span class="hidden sm:inline ml-1">Daten</span>
                 </button>
+                <button
+                  type="button"
+                  class="join-item btn btn-xs px-2 font-normal"
+                  x-bind:class="appMode === 'mail' ? 'btn-primary font-medium' : 'btn-ghost'"
+                  x-on:click="switchAppMode('mail')"
+                  title="E-Mail-Client (IONOS & Gmail)"
+                >
+                  ✉️<span class="hidden sm:inline ml-1">Mail</span>
+                </button>
               </div>
 
               <span
@@ -406,6 +416,13 @@ export const NotesPage = () => {
                 x-show="appMode === 'collections'"
                 class="font-bold text-xs sm:text-sm md:text-base text-base-content truncate"
                 x-text="activeCollectionTitle || 'Datensammlungen'"
+                style="display: none;"
+              >
+              </span>
+              <span
+                x-show="appMode === 'mail'"
+                class="font-bold text-xs sm:text-sm md:text-base text-base-content truncate"
+                x-text="'Mail • ' + getMailAccountLabel()"
                 style="display: none;"
               >
               </span>
@@ -1167,6 +1184,8 @@ export const NotesPage = () => {
               </div>
             </div>
           </div>
+
+          <MailView />
         </main>
 
         {/* Kanban Card Create / Edit Modal */}
