@@ -1396,7 +1396,7 @@ export const NotesPage = () => {
           style="display: none;"
         >
           <div
-            class="bg-base-100 border border-base-content/15 rounded-xl shadow-2xl max-w-lg w-full p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto"
+            class="bg-base-100 border border-base-content/15 rounded-xl shadow-2xl max-w-lg w-full p-5 flex flex-col gap-3 max-h-[90dvh] overflow-y-auto"
             x-on:click="$event.stopPropagation()"
           >
             <h3
@@ -1497,7 +1497,7 @@ export const NotesPage = () => {
           style="display: none;"
         >
           <div
-            class="bg-base-100 border border-base-content/15 rounded-xl shadow-2xl max-w-2xl w-full p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto"
+            class="bg-base-100 border border-base-content/15 rounded-xl shadow-2xl max-w-2xl w-full p-5 flex flex-col gap-3 max-h-[90dvh] overflow-y-auto"
             x-on:click="$event.stopPropagation()"
           >
             <h3

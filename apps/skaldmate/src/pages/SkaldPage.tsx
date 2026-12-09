@@ -2559,7 +2559,7 @@ export const SkaldPage = () => {
           class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
           style="display: none;"
         >
-          <div class="card bg-base-200 border border-base-content/15 max-w-2xl w-full max-h-[88vh] overflow-y-auto shadow-2xl">
+          <div class="card bg-base-200 border border-base-content/15 max-w-2xl w-full max-h-[90dvh] overflow-y-auto shadow-2xl">
             <div class="card-body gap-4">
               <div class="flex justify-between items-center border-b border-base-content/10 pb-2">
                 <h3 class="font-bold text-base">📖 Skaldmate-Spielanleitung &amp; Makros</h3>
@@ -3069,12 +3069,13 @@ export const SkaldPage = () => {
         {/* CLONE SESSION MODAL */}
         <div
           x-show="showCloneModal"
+          x-on:click="if ($event.target === $event.currentTarget) closeCloneModal()"
           class="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
           style="display: none;"
         >
           <form
             x-on:submit="submitCloneSession"
-            class="card bg-base-200 border border-base-content/15 max-w-md w-full shadow-2xl"
+            class="card bg-base-200 border border-base-content/15 max-w-md w-full max-h-[90dvh] overflow-y-auto shadow-2xl"
           >
             <div class="card-body gap-4">
               <div class="flex justify-between items-center border-b border-base-content/10 pb-2">
@@ -3100,8 +3101,8 @@ export const SkaldPage = () => {
               </label>
 
               <div class="card-actions justify-end gap-2 pt-1">
-                <button type="button" class="btn btn-xs btn-ghost" x-on:click="closeCloneModal">Abbrechen</button>
-                <button type="submit" class="btn btn-xs btn-primary" x-bind:disabled="cloneLoading">
+                <button type="button" class="btn btn-sm btn-ghost" x-on:click="closeCloneModal">Abbrechen</button>
+                <button type="submit" class="btn btn-sm btn-primary" x-bind:disabled="cloneLoading">
                   <span x-show="cloneLoading" class="loading loading-spinner loading-xs" style="display: none;" />
                   <span>Klonen</span>
                 </button>

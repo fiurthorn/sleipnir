@@ -828,7 +828,7 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
           style="display: none;"
         >
           <div
-            class="bg-base-100 w-full max-w-2xl rounded-2xl shadow-2xl border border-base-300 overflow-hidden flex flex-col max-h-[92vh]"
+            class="bg-base-100 w-full max-w-2xl rounded-2xl shadow-2xl border border-base-300 overflow-hidden flex flex-col max-h-[90dvh]"
             {...{ "x-on:click.outside": "closeEditModal()" }}
           >
             <div class="px-5 py-4 border-b border-base-300 bg-base-200/50 flex items-center justify-between shrink-0">
