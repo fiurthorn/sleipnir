@@ -7,7 +7,7 @@
 
 /// <reference lib="dom" />
 
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { addCursorAbove, addCursorBelow, defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import {
   bracketMatching,
@@ -187,6 +187,16 @@ export function createMarkdownEditor(options: MarkdownEditorOptions): MarkdownEd
       key: "Mod-Shift-l",
       preventDefault: true,
       run: selectSelectionMatches,
+    },
+    {
+      key: "Mod-Alt-ArrowUp",
+      preventDefault: true,
+      run: addCursorAbove,
+    },
+    {
+      key: "Mod-Alt-ArrowDown",
+      preventDefault: true,
+      run: addCursorBelow,
     },
     {
       key: "Mod-b",
