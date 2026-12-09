@@ -16,7 +16,7 @@ export const SessionScanPage = ({ token }: SessionScanPageProps) => {
   return (
     <div
       x-data={`sessionScanApp(${JSON.stringify(token)})`}
-      class="flex flex-col min-h-screen bg-base-100"
+      class="flex flex-col min-h-dvh bg-base-100"
     >
       <script defer src="./static/session-client.js"></script>
 

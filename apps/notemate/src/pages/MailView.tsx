@@ -427,7 +427,7 @@ export const MailView = () => {
                     x-model="mailChatInput"
                     x-on:keydown="onMailChatKeydown($event)"
                     placeholder="Anweisung an Mail-KI (Enter = senden, Shift+Enter = Umbruch)…"
-                    class="textarea textarea-xs textarea-bordered flex-1 resize-y min-h-10 max-h-32 leading-snug"
+                    class="textarea textarea-xs textarea-bordered flex-1 resize-y min-h-10 max-h-32 text-base sm:text-xs leading-snug"
                     x-bind:disabled="mailChatLoading"
                   />
                   <button

@@ -88,7 +88,7 @@ export const FreeChatView = () => {
 
                 <button
                   type="button"
-                  class="opacity-0 group-hover:opacity-100 hover:text-error transition px-1.5 text-xs shrink-0"
+                  class="opacity-75 md:opacity-0 md:group-hover:opacity-100 hover:text-error transition px-1.5 text-xs shrink-0"
                   x-on:click="deleteChat(chat.id, $event)"
                   title="Löschen"
                 >

@@ -9,7 +9,7 @@ import { ThemeToggle } from "@sleipnir/core";
 
 export const MiniScanPage = () => {
   return (
-    <div x-data="miniScanClient" class="flex flex-col min-h-screen">
+    <div x-data="miniScanClient" class="flex flex-col min-h-dvh">
       <script defer src="./static/mini-client.js"></script>
 
       {/* Header */}

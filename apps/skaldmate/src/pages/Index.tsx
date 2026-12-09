@@ -26,7 +26,7 @@ export const Index = ({
       <head>
         <base href={basePath || "."} />
         <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
         <link rel="icon" type="image/svg+xml" href={LOGO} />
         <link href={`./static/styles.css?v=${ASSET_BUSTER}`} rel="stylesheet" />
         <link href="./static/vendor/nord.min.css" rel="stylesheet" />
@@ -45,7 +45,7 @@ export const Index = ({
         <title>{title}</title>
       </head>
 
-      <body class="bg-base-300 text-base-content min-h-screen flex flex-col relative antialiased">
+      <body class="bg-base-300 text-base-content min-h-dvh flex flex-col relative antialiased">
         <AlertZone />
         {content}
       </body>

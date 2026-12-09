@@ -368,7 +368,7 @@ export const AgentPage = () => {
                   x-on:drop="handleDrop($event)"
                   x-on:dragover="onDragOver($event)"
                   rows={1}
-                  class="textarea textarea-bordered flex-1 min-h-[52px] max-h-36 resize-none focus:outline-primary leading-snug"
+                  class="textarea textarea-bordered flex-1 min-h-[52px] max-h-36 resize-none focus:outline-primary text-base sm:text-sm leading-snug"
                   placeholder="Nachricht an Agentmate (Bilder per Strg+V / Drag & Drop anhängen)..."
                   x-bind:disabled="chatLoading"
                 />

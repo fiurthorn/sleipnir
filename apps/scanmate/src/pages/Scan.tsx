@@ -10,7 +10,7 @@ import { MateSwitcher, ThemeToggle } from "@sleipnir/core";
 
 export function ScanPage({ basePath: _basePath }: { basePath: string }) {
   return (
-    <div class="flex flex-col h-screen overflow-hidden bg-base-100">
+    <div class="flex flex-col h-dvh overflow-hidden bg-base-100">
       <MateSwitcher current="scan" />
       <div
         x-data="scanApp"
@@ -261,7 +261,7 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
               {/* Hamburger Button auf Mobile */}
               <button
                 type="button"
-                class="btn btn-ghost btn-xs btn-square md:hidden shrink-0"
+                class="btn btn-ghost btn-sm sm:btn-xs btn-square md:hidden shrink-0"
                 x-on:click="mobileMenuOpen = !mobileMenuOpen"
                 title="Menü öffnen"
               >

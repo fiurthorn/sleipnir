@@ -50,7 +50,7 @@ export const MateSwitcher = (props: {
               data-mate-sub={m.subdomain}
               data-mate-port={String(m.port)}
               data-mate-path={m.pathSuffix ?? ""}
-              class={`btn btn-xs rounded-lg gap-1 sm:gap-1.5 px-1.5 sm:px-2 font-medium whitespace-nowrap ${
+              class={`btn btn-sm sm:btn-xs rounded-lg gap-1 sm:gap-1.5 px-2 font-medium whitespace-nowrap ${
                 isCurrent ? "btn-primary font-bold shadow-xs" : "btn-ghost text-base-content/75 hover:text-base-content"
               }`}
               aria-current={isCurrent ? "page" : undefined}

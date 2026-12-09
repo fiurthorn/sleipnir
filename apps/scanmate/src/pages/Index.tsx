@@ -26,7 +26,7 @@ export const Index = ({
         <meta charset="UTF-8" />
         <meta
           name="viewport"
-          content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+          content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content"
         />
         <link rel="icon" type="image/x-icon" href={LOGO}></link>
         <link href="./static/styles.css" rel="stylesheet" />
@@ -52,7 +52,7 @@ export const Index = ({
         <title>{title}</title>
       </head>
 
-      <body class="bg-base-300 text-base-content min-h-screen flex flex-col relative">
+      <body class="bg-base-300 text-base-content min-h-dvh flex flex-col relative">
         <AlertZone />
         {content}
       </body>

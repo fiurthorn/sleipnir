@@ -10,7 +10,7 @@ import { MailView } from "./MailView.tsx";
 
 export const NotesPage = () => {
   return (
-    <div class="flex flex-col h-screen overflow-hidden">
+    <div class="flex flex-col h-dvh overflow-hidden">
       <MateSwitcher current="notes" />
       <div
         x-data="notemate"
@@ -340,7 +340,7 @@ export const NotesPage = () => {
               <button
                 type="button"
                 x-show="appMode === 'notes'"
-                class="btn btn-ghost btn-xs btn-square md:hidden shrink-0"
+                class="btn btn-ghost btn-sm sm:btn-xs btn-square md:hidden shrink-0"
                 x-on:click="mobileMenuOpen = !mobileMenuOpen"
                 title="Menü öffnen"
               >
@@ -1539,23 +1539,23 @@ export const NotesPage = () => {
 
             <div class="flex flex-col gap-2">
               <template x-for="(f, idx) in collectionSchemaFields" x-bind:key="idx">
-                <div class="grid grid-cols-12 gap-1.5 items-center bg-base-200/50 p-2 rounded-lg border border-base-content/10">
+                <div class="grid grid-cols-2 sm:grid-cols-12 gap-1.5 items-center bg-base-200/50 p-2 rounded-lg border border-base-content/10">
                   <input
                     type="text"
-                    class="input input-bordered input-xs col-span-3"
+                    class="input input-bordered input-xs col-span-1 sm:col-span-3"
                     placeholder="Label"
                     x-bind:value="f.label"
                     x-on:input="updateSchemaField(idx, 'label', $event.target.value)"
                   />
                   <input
                     type="text"
-                    class="input input-bordered input-xs col-span-2 font-mono"
+                    class="input input-bordered input-xs col-span-1 sm:col-span-2 font-mono"
                     placeholder="key"
                     x-bind:value="f.key"
                     x-on:input="updateSchemaField(idx, 'key', $event.target.value)"
                   />
                   <select
-                    class="select select-bordered select-xs col-span-3 font-mono"
+                    class="select select-bordered select-xs col-span-1 sm:col-span-3 font-mono"
                     x-bind:value="f.type"
                     x-on:change="updateSchemaField(idx, 'type', $event.target.value)"
                   >
@@ -1569,7 +1569,7 @@ export const NotesPage = () => {
                   </select>
                   <select
                     x-show="f.type === 'list-of-x'"
-                    class="select select-bordered select-xs col-span-2 font-mono"
+                    class="select select-bordered select-xs col-span-1 sm:col-span-2 font-mono"
                     x-bind:value="f.itemType || 'string'"
                     x-on:change="updateSchemaField(idx, 'itemType', $event.target.value)"
                     title="Basistyp für list-of-x"
@@ -1584,12 +1584,12 @@ export const NotesPage = () => {
                   <input
                     x-show="f.type !== 'list-of-x'"
                     type="text"
-                    class="input input-bordered input-xs col-span-2 font-mono"
+                    class="input input-bordered input-xs col-span-1 sm:col-span-2 font-mono"
                     placeholder="Einheit"
                     x-bind:value="f.unit"
                     x-on:input="updateSchemaField(idx, 'unit', $event.target.value)"
                   />
-                  <label class="col-span-1 flex items-center justify-center gap-1 cursor-pointer" title="Pflichtfeld">
+                  <label class="col-span-1 flex items-center justify-start sm:justify-center gap-1 cursor-pointer" title="Pflichtfeld">
                     <input
                       type="checkbox"
                       class="checkbox checkbox-xs"
