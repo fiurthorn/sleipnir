@@ -8,6 +8,8 @@
 import { Controller } from "zigbee-herdsman";
 import zhc from "zigbee-herdsman-converters";
 import type {
+  ClimateField,
+  ClimateSeries,
   DeviceCommand,
   DeviceMetadata,
   DeviceMetadataInput,
@@ -95,6 +97,20 @@ function extractMetrics(payload: Record<string, unknown>, linkquality?: number):
     metrics.linkquality = linkquality;
   }
   return metrics;
+}
+
+function calcDewPoint(tempC: number, humidityPct: number): number | null {
+  if (!Number.isFinite(tempC) || !Number.isFinite(humidityPct) || humidityPct <= 0 || humidityPct > 100) {
+    return null;
+  }
+  const a = 17.62;
+  const b = 243.12;
+  const gamma = Math.log(humidityPct / 100) + (a * tempC) / (b + tempC);
+  const denom = a - gamma;
+  if (Math.abs(denom) < 1e-6) {
+    return null;
+  }
+  return Math.round(((b * gamma) / denom) * 100) / 100;
 }
 
 export class HomemateZigbeeService {
@@ -396,7 +412,8 @@ export class HomemateZigbeeService {
 
     if (event.type === "telemetry") {
       await this.sink.write(event);
-      void this.ruleEngine.evaluate(event);
+      const mergedMetrics = this.deviceStates.get(event.ieeeAddr) ?? event.metrics;
+      void this.ruleEngine.evaluate({ ...event, metrics: mergedMetrics });
     }
   }
 
@@ -444,19 +461,27 @@ export class HomemateZigbeeService {
     const rawDevices = (this.controller as unknown as { getDevices(): HerdsmanDevice[] }).getDevices();
     return rawDevices
       .filter((d) => d.type !== "Coordinator")
-      .map((d) => ({
-        ieeeAddr: d.ieeeAddr,
-        friendlyName: this.getFriendlyName(d),
-        room: this.getRoom(d.ieeeAddr) ?? "",
-        type: d.type,
-        vendor: d.manufacturerName ?? "unknown",
-        modelId: d.modelID ?? "unknown",
-        manufacturerName: d.manufacturerName ?? "unknown",
-        powerSource: d.powerSource ?? "unknown",
-        interviewCompleted: d.interviewCompleted,
-        lastSeen: typeof d.lastSeen === "number" ? new Date(d.lastSeen).toISOString() : null,
-        state: this.deviceStates.get(d.ieeeAddr) ?? {},
-      }));
+      .map((d) => {
+        const state = this.deviceStates.get(d.ieeeAddr) ?? {};
+        const stateVendor = typeof state.manufacturerName === "string" ? state.manufacturerName : undefined;
+        const stateModel = typeof state.modelId === "string" ? state.modelId : undefined;
+        const vendor = d.manufacturerName ?? stateVendor ?? "unknown";
+        const modelId = d.modelID ?? stateModel ?? "unknown";
+        const powerSource = d.powerSource && d.powerSource !== "unknown" ? d.powerSource : state.powerSource === 3 ? "Battery" : "unknown";
+        return {
+          ieeeAddr: d.ieeeAddr,
+          friendlyName: this.getFriendlyName(d),
+          room: this.getRoom(d.ieeeAddr) ?? "",
+          type: d.type,
+          vendor,
+          modelId,
+          manufacturerName: vendor,
+          powerSource,
+          interviewCompleted: d.interviewCompleted,
+          lastSeen: typeof d.lastSeen === "number" ? new Date(d.lastSeen).toISOString() : null,
+          state,
+        };
+      });
   }
 
   listEvents(limit = 50): TelemetryEvent[] {
@@ -465,6 +490,66 @@ export class HomemateZigbeeService {
 
   async getDeviceHistory(ieeeAddr: string, range: HistoryRange): Promise<HistoryPoint[]> {
     return await this.sink.queryHistory(ieeeAddr, range);
+  }
+
+  async getClimateHistory(range: HistoryRange, field: ClimateField = "temperature"): Promise<ClimateSeries[]> {
+    let byIeee: Map<string, Array<{ ts: string; value: number }>>;
+    if (field === "dew_point") {
+      const [temps, hums] = await Promise.all([
+        this.sink.queryClimateHistory(range, "temperature"),
+        this.sink.queryClimateHistory(range, "humidity"),
+      ]);
+      byIeee = new Map();
+      for (const [ieee, tempPoints] of temps.entries()) {
+        const humPoints = hums.get(ieee);
+        if (!humPoints || humPoints.length === 0) {
+          continue;
+        }
+        const tempByTs = new Map(tempPoints.map((p) => [p.ts, p.value]));
+        const humByTs = new Map(humPoints.map((p) => [p.ts, p.value]));
+        const allTs = [...new Set([...tempByTs.keys(), ...humByTs.keys()])].sort((a, b) => a.localeCompare(b));
+
+        let lastTemp: number | null = null;
+        let lastHum: number | null = null;
+        const dewPoints: Array<{ ts: string; value: number }> = [];
+
+        for (const ts of allTs) {
+          const t = tempByTs.get(ts);
+          if (t !== undefined) lastTemp = t;
+          const h = humByTs.get(ts);
+          if (h !== undefined) lastHum = h;
+          if (lastTemp === null || lastHum === null) {
+            continue;
+          }
+          const td = calcDewPoint(lastTemp, lastHum);
+          if (td !== null) {
+            dewPoints.push({ ts, value: td });
+          }
+        }
+        if (dewPoints.length > 0) {
+          byIeee.set(ieee, dewPoints);
+        }
+      }
+    } else {
+      byIeee = await this.sink.queryClimateHistory(range, field);
+    }
+
+    const deviceMap = new Map(this.listDevices().map((d) => [d.ieeeAddr, d]));
+    const series: ClimateSeries[] = [];
+
+    for (const [ieeeAddr, points] of byIeee.entries()) {
+      if (points.length === 0) {
+        continue;
+      }
+      const dev = deviceMap.get(ieeeAddr);
+      const friendlyName = dev?.friendlyName ?? ieeeAddr;
+      const room = dev?.room?.trim() ?? "";
+      const label = room ? `${room} (${friendlyName})` : friendlyName;
+      series.push({ ieeeAddr, friendlyName, room, label, points });
+    }
+
+    series.sort((a, b) => a.label.localeCompare(b.label, "de"));
+    return series;
   }
 
   listRules(): RuleDefinition[] {

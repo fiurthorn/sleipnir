@@ -11,7 +11,8 @@ import { registerDialogSystem, registerMateSwitcher, registerThemeStore } from "
 import type { AlpineInstance } from "@sleipnir/client";
 
 type HistoryRange = "1h" | "6h" | "24h" | "7d";
-type ActiveTab = "devices" | "rules" | "events";
+type ActiveTab = "devices" | "climate" | "rules" | "events";
+type ClimateField = "temperature" | "humidity" | "dew_point";
 
 interface HubStatus {
   zigbee: {
@@ -70,10 +71,96 @@ interface HistoryPoint {
   ts: string;
   temperature?: number;
   humidity?: number;
+  pressure?: number;
   occupancy?: boolean;
   illumination?: string;
   state?: string;
 }
+
+interface ClimateSeriesPoint {
+  ts: string;
+  value: number;
+}
+
+interface ClimateSeries {
+  ieeeAddr: string;
+  friendlyName: string;
+  room: string;
+  label: string;
+  points: ClimateSeriesPoint[];
+}
+
+interface ClimateChartLine {
+  ieeeAddr: string;
+  roomLabel: string;
+  subLabel: string;
+  color: string;
+  dotStyle: string;
+  linePath: string;
+  lastX: number;
+  lastY: number;
+  currentValueLabel: string;
+  dewPointLabel: string;
+  dewPointBadgeClass: string;
+  hasDewPointInfo: boolean;
+  visible: boolean;
+  itemClass: string;
+}
+
+interface DewPointAssessment {
+  dewPoint: number;
+  spread: number;
+  status: "OK" | "Lüften" | "Kritisch";
+  badgeClass: string;
+}
+
+function calcDewPoint(tempC: number, humidityPct: number): number | null {
+  if (!Number.isFinite(tempC) || !Number.isFinite(humidityPct) || humidityPct <= 0 || humidityPct > 100) {
+    return null;
+  }
+  const a = 17.62;
+  const b = 243.12;
+  const gamma = Math.log(humidityPct / 100) + (a * tempC) / (b + tempC);
+  const denom = a - gamma;
+  if (Math.abs(denom) < 1e-6) {
+    return null;
+  }
+  return (b * gamma) / denom;
+}
+
+function assessDeviceDewPoint(device: ZigbeeDeviceInfo): DewPointAssessment | null {
+  const temp = device.state?.temperature;
+  const hum = device.state?.humidity;
+  if (typeof temp !== "number" || typeof hum !== "number") {
+    return null;
+  }
+  const rawTd = typeof device.state?.dew_point === "number" ? device.state.dew_point : calcDewPoint(temp, hum);
+  if (rawTd === null) {
+    return null;
+  }
+  const dewPoint = Math.round(rawTd * 10) / 10;
+  const spread = Math.round((temp - dewPoint) * 10) / 10;
+  if (spread < 2.0) {
+    return { dewPoint, spread, status: "Kritisch", badgeClass: "badge-error" };
+  }
+  if (spread < 4.0) {
+    return { dewPoint, spread, status: "Lüften", badgeClass: "badge-warning" };
+  }
+  return { dewPoint, spread, status: "OK", badgeClass: "badge-success" };
+}
+
+const CLIMATE_COLORS = [
+  "#f59e0b",
+  "#0ea5e9",
+  "#10b981",
+  "#ec4899",
+  "#8b5cf6",
+  "#f97316",
+  "#14b8a6",
+  "#ef4444",
+  "#6366f1",
+  "#84cc16",
+];
 
 interface ChartTimelineEntry {
   key: string;
@@ -93,7 +180,7 @@ interface RuleCondition {
 
 interface DraftCondition {
   key: string;
-  field: "temperature" | "humidity" | "occupancy" | "illumination" | "state" | "battery";
+  field: "temperature" | "humidity" | "pressure" | "occupancy" | "illumination" | "state" | "battery";
   op: "gt" | "lt" | "gte" | "lte" | "eq";
   value: string;
 }
@@ -190,7 +277,20 @@ function buildSvgChart(values: number[], timestamps: string[] = []): SvgChartGeo
   return { line, area, lastX: last.x, lastY: last.y, points: coords };
 }
 
-function resolveSvgCursorX(event: MouseEvent): number | null {
+function resolveSvgCursorY(event: MouseEvent, height = 200): number | null {
+  const target = event.currentTarget;
+  if (!(target instanceof Element)) {
+    return null;
+  }
+  const rect = target.getBoundingClientRect();
+  if (rect.height <= 0) {
+    return null;
+  }
+  const ratio = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+  return ratio * height;
+}
+
+function resolveSvgCursorX(event: MouseEvent, width = 320): number | null {
   const target = event.currentTarget;
   if (!(target instanceof Element)) {
     return null;
@@ -200,7 +300,7 @@ function resolveSvgCursorX(event: MouseEvent): number | null {
     return null;
   }
   const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-  return ratio * 320;
+  return ratio * width;
 }
 
 function findNearestChartPoint(points: SvgChartPoint[], cursorX: number): SvgChartPoint | null {
@@ -264,6 +364,9 @@ function formatFieldLabel(field: string): string {
   if (field === "humidity") {
     return "Luftfeuchte";
   }
+  if (field === "pressure") {
+    return "Luftdruck";
+  }
   if (field === "occupancy") {
     return "Bewegung";
   }
@@ -279,6 +382,9 @@ function formatFieldUnit(field: string): string {
   }
   if (field === "humidity") {
     return " %";
+  }
+  if (field === "pressure") {
+    return " hPa";
   }
   return "";
 }
@@ -300,14 +406,26 @@ interface HomemateState {
   newRuleCooldown: string;
   historyPoints: HistoryPoint[];
   historyRange: HistoryRange;
+  climateSeries: ClimateSeries[];
+  climateRange: HistoryRange;
+  climateField: ClimateField;
+  climateHiddenIeees: string[];
+  climateHoverX: number | null;
+  climateHoverTs: number | null;
+  hoveredClimateIeee: string | null;
+  hoveredClimateChartIeee: string | null;
+  climateLoading: boolean;
   selectedChartIeee: string | null;
   tempHoverPoint: SvgChartPoint | null;
   humHoverPoint: SvgChartPoint | null;
+  pressureHoverPoint: SvgChartPoint | null;
   occupancyHoverX: number | null;
   occupancyHoverLabel: string;
   sseConnected: boolean;
   busy: boolean;
+  deviceFilter: string;
   editingIeee: string | null;
+  copiedIeee: string | null;
   editName: string;
   editRoom: string;
   confirmOffDevice: ZigbeeDeviceInfo | null;
@@ -335,14 +453,46 @@ interface HomemateState {
   readonly hasSystemError: boolean;
   readonly systemErrorText: string;
   readonly isTabDevices: boolean;
+  readonly isTabClimate: boolean;
   readonly isTabRules: boolean;
   readonly isTabEvents: boolean;
   readonly isEditingRule: boolean;
   readonly ruleFormHeading: string;
   readonly ruleSubmitLabel: string;
   readonly tabDevicesClass: string;
+  readonly tabClimateClass: string;
   readonly tabRulesClass: string;
   readonly tabEventsClass: string;
+  readonly hasClimateSeries: boolean;
+  readonly hasNoClimateSeries: boolean;
+  readonly hasVisibleClimateLines: boolean;
+  readonly climateLines: ClimateChartLine[];
+  readonly climateVisibleLines: ClimateChartLine[];
+  readonly climateAxisMaxLabel: string;
+  readonly climateAxisMidLabel: string;
+  readonly climateAxisMinLabel: string;
+  readonly climateXStartLabel: string;
+  readonly climateXMidLabel: string;
+  readonly climateXEndLabel: string;
+  readonly hasClimateHover: boolean;
+  readonly climateHoverLineX: number;
+  readonly climateHoverTimeLabel: string;
+  readonly climateRangeBtnClass1h: string;
+  readonly climateRangeBtnClass6h: string;
+  readonly climateRangeBtnClass24h: string;
+  readonly climateRangeBtnClass7d: string;
+  readonly climateFieldBtnClassTemp: string;
+  readonly climateFieldBtnClassHum: string;
+  readonly climateFieldBtnClassDew: string;
+  readonly climateHeadingLabel: string;
+  readonly hasClimateIndex: boolean;
+  readonly climateAvgTempLabel: string;
+  readonly climateAvgHumLabel: string;
+  readonly climateAvgDewPointLabel: string;
+  readonly climateIndexStatusLabel: string;
+  readonly climateIndexBadgeClass: string;
+  readonly climateMinSpreadLabel: string;
+  readonly climateVentTipLabel: string;
   readonly rulesTabLabel: string;
   readonly eventsTabLabel: string;
   readonly hasRuleFilter: boolean;
@@ -356,6 +506,10 @@ interface HomemateState {
   readonly canRemoveAction: boolean;
   readonly hasNoDevices: boolean;
   readonly hasDevices: boolean;
+  readonly filteredDevices: ZigbeeDeviceInfo[];
+  readonly hasDeviceFilter: boolean;
+  readonly hasNoFilteredDevices: boolean;
+  readonly deviceFilterCountLabel: string;
   readonly hasNoEvents: boolean;
   readonly hasEvents: boolean;
   readonly hasOpenChart: boolean;
@@ -370,15 +524,19 @@ interface HomemateState {
   readonly rangeBtnClass7d: string;
   readonly tempValues: number[];
   readonly humValues: number[];
+  readonly pressureValues: number[];
   readonly occupancyValues: number[];
   readonly chartShowsTemp: boolean;
   readonly chartShowsHumidity: boolean;
+  readonly chartShowsPressure: boolean;
   readonly chartShowsOccupancy: boolean;
   readonly chartShowsIllumination: boolean;
   readonly hasTempPoints: boolean;
   readonly hasNoTempPoints: boolean;
   readonly hasHumPoints: boolean;
   readonly hasNoHumPoints: boolean;
+  readonly hasPressurePoints: boolean;
+  readonly hasNoPressurePoints: boolean;
   readonly hasOccupancyPoints: boolean;
   readonly hasNoOccupancyPoints: boolean;
   readonly occupancyCurrentLabel: string;
@@ -405,6 +563,9 @@ interface HomemateState {
   readonly humAxisMaxLabel: string;
   readonly humAxisMidLabel: string;
   readonly humAxisMinLabel: string;
+  readonly pressureAxisMaxLabel: string;
+  readonly pressureAxisMidLabel: string;
+  readonly pressureAxisMinLabel: string;
   readonly chartXStartLabel: string;
   readonly chartXMidLabel: string;
   readonly chartXEndLabel: string;
@@ -424,6 +585,16 @@ interface HomemateState {
   readonly hasHumHover: boolean;
   readonly humHoverX: number;
   readonly humHoverY: number;
+  readonly pressureCurrentLabel: string;
+  readonly pressureMinLabel: string;
+  readonly pressureMaxLabel: string;
+  readonly pressureLinePath: string;
+  readonly pressureAreaPath: string;
+  readonly pressureLastX: number;
+  readonly pressureLastY: number;
+  readonly hasPressureHover: boolean;
+  readonly pressureHoverX: number;
+  readonly pressureHoverY: number;
   readonly hasOccupancyHover: boolean;
   readonly occupancyHoverLineX: number;
   readonly occupancyHoverText: string;
@@ -431,6 +602,8 @@ interface HomemateState {
   clearTempChartHover(): void;
   onHumChartMove(event: MouseEvent): void;
   clearHumChartHover(): void;
+  onPressureChartMove(event: MouseEvent): void;
+  clearPressureChartHover(): void;
   onOccupancyChartMove(event: MouseEvent): void;
   clearOccupancyChartHover(): void;
   readonly chartTimeSpanLabel: string;
@@ -439,11 +612,34 @@ interface HomemateState {
   connectSse(): void;
   refresh(): Promise<void>;
   loadHistory(): Promise<void>;
+  loadClimateHistory(): Promise<void>;
   setTabDevices(): void;
+  setTabClimate(): void;
   setTabRules(): void;
   setTabEvents(): void;
+  setClimateRange1h(): Promise<void>;
+  setClimateRange6h(): Promise<void>;
+  setClimateRange24h(): Promise<void>;
+  setClimateRange7d(): Promise<void>;
+  setClimateFieldTemp(): Promise<void>;
+  setClimateFieldHum(): Promise<void>;
+  setClimateFieldDew(): Promise<void>;
+  toggleClimateSeries(line: ClimateChartLine): void;
+  hoverClimateSeries(line: ClimateChartLine): void;
+  clearClimateSeriesHover(): void;
+  hasClimateSlot(idx: number): boolean;
+  climateSlotPath(idx: number): string;
+  climateSlotColor(idx: number): string;
+  climateSlotLastX(idx: number): number;
+  climateSlotLastY(idx: number): number;
+  climateSlotStrokeWidth(idx: number): number;
+  climateSlotOpacity(idx: number): number;
+  climateSlotRadius(idx: number): number;
+  onClimateChartMove(event: MouseEvent): void;
+  clearClimateChartHover(): void;
   openDeviceRules(device: ZigbeeDeviceInfo): void;
   clearRuleFilter(): void;
+  clearDeviceFilter(): void;
   setLogicAny(): void;
   setLogicAll(): void;
   addRuleCondition(): void;
@@ -479,6 +675,9 @@ interface HomemateState {
   chartBtnClass(device: ZigbeeDeviceInfo): string;
   isEditing(device: ZigbeeDeviceInfo): boolean;
   startEditDevice(device: ZigbeeDeviceInfo): void;
+  copyDeviceId(device: ZigbeeDeviceInfo): Promise<void>;
+  copyIdBtnLabel(device: ZigbeeDeviceInfo): string;
+  copyIdBtnClass(device: ZigbeeDeviceInfo): string;
   cancelEdit(): void;
   saveDeviceMetadata(device: ZigbeeDeviceInfo): Promise<void>;
   turnOn(device: ZigbeeDeviceInfo): Promise<void>;
@@ -496,6 +695,12 @@ interface HomemateState {
   formatTemp(device: ZigbeeDeviceInfo): string;
   hasHumidity(device: ZigbeeDeviceInfo): boolean;
   formatHumidity(device: ZigbeeDeviceInfo): string;
+  hasDewPoint(device: ZigbeeDeviceInfo): boolean;
+  formatDewPoint(device: ZigbeeDeviceInfo): string;
+  dewPointStatusLabel(device: ZigbeeDeviceInfo): string;
+  dewPointBadgeClass(device: ZigbeeDeviceInfo): string;
+  hasPressure(device: ZigbeeDeviceInfo): boolean;
+  formatPressure(device: ZigbeeDeviceInfo): string;
   hasSwitchState(device: ZigbeeDeviceInfo): boolean;
   formatSwitchState(device: ZigbeeDeviceInfo): string;
   switchBadgeClass(device: ZigbeeDeviceInfo): string;
@@ -520,7 +725,10 @@ interface HomemateState {
 
 document.addEventListener("alpine:init", () => {
   const Alpine = (globalThis as unknown as {
-    Alpine: AlpineInstance & { store(name: string): AlpineThemeStore };
+    Alpine: AlpineInstance & {
+      store(name: string): AlpineThemeStore;
+      $persist<T>(initial: T): { as(key: string): T };
+    };
   }).Alpine;
   registerThemeStore(Alpine);
   registerDialogSystem(Alpine);
@@ -563,8 +771,8 @@ document.addEventListener("alpine:init", () => {
     devices: [],
     events: [],
     rules: [],
-    activeTab: "devices",
-    ruleFilterIeee: null,
+    activeTab: Alpine.$persist<"devices" | "rules" | "climate" | "events">("devices").as("homemate_active_tab_v1"),
+    ruleFilterIeee: Alpine.$persist<string | null>(null).as("homemate_rule_filter_ieee_v1"),
     editingRuleId: null,
     editingRuleEnabled: true,
     newRuleName: "",
@@ -574,15 +782,27 @@ document.addEventListener("alpine:init", () => {
     newRuleActions: [{ key: "a1", type: "eventmate", severity: "error", title: "", ieee: "", state: "ON" }],
     newRuleCooldown: "30",
     historyPoints: [],
-    historyRange: "24h",
-    selectedChartIeee: null,
+    historyRange: Alpine.$persist<HistoryRange>("24h").as("homemate_history_range_v1"),
+    climateSeries: [],
+    climateRange: Alpine.$persist<HistoryRange>("24h").as("homemate_climate_range_v1"),
+    climateField: Alpine.$persist<"temperature" | "humidity">("temperature").as("homemate_climate_field_v1"),
+    climateHiddenIeees: Alpine.$persist<string[]>([]).as("homemate_climate_hidden_ieees_v1"),
+    climateHoverX: null,
+    climateHoverTs: null,
+    hoveredClimateIeee: null,
+    hoveredClimateChartIeee: null,
+    climateLoading: false,
+    selectedChartIeee: Alpine.$persist<string | null>(null).as("homemate_selected_chart_ieee_v1"),
     tempHoverPoint: null,
     humHoverPoint: null,
+    pressureHoverPoint: null,
     occupancyHoverX: null,
     occupancyHoverLabel: "",
     sseConnected: false,
     busy: false,
+    deviceFilter: Alpine.$persist("").as("homemate_device_filter_v1"),
     editingIeee: null,
+    copiedIeee: null,
     editName: "",
     editRoom: "",
     confirmOffDevice: null,
@@ -688,6 +908,9 @@ document.addEventListener("alpine:init", () => {
     get isTabDevices(): boolean {
       return this.activeTab === "devices";
     },
+    get isTabClimate(): boolean {
+      return this.activeTab === "climate";
+    },
     get isTabRules(): boolean {
       return this.activeTab === "rules";
     },
@@ -706,11 +929,321 @@ document.addEventListener("alpine:init", () => {
     get tabDevicesClass(): string {
       return this.activeTab === "devices" ? "tab-active" : "";
     },
+    get tabClimateClass(): string {
+      return this.activeTab === "climate" ? "tab-active" : "";
+    },
     get tabRulesClass(): string {
       return this.activeTab === "rules" ? "tab-active" : "";
     },
     get tabEventsClass(): string {
       return this.activeTab === "events" ? "tab-active" : "";
+    },
+    get climateHeadingLabel(): string {
+      if (this.climateField === "humidity") return "Hausklima – Luftfeuchte (%)";
+      if (this.climateField === "dew_point") return "Hausklima – Taupunkt (°C)";
+      return "Hausklima – Temperatur (°C)";
+    },
+    get climateRangeBtnClass1h(): string {
+      return this.climateRange === "1h" ? "btn-primary" : "btn-ghost";
+    },
+    get climateRangeBtnClass6h(): string {
+      return this.climateRange === "6h" ? "btn-primary" : "btn-ghost";
+    },
+    get climateRangeBtnClass24h(): string {
+      return this.climateRange === "24h" ? "btn-primary" : "btn-ghost";
+    },
+    get climateRangeBtnClass7d(): string {
+      return this.climateRange === "7d" ? "btn-primary" : "btn-ghost";
+    },
+    get climateFieldBtnClassTemp(): string {
+      return this.climateField === "temperature" ? "btn-primary" : "btn-ghost";
+    },
+    get climateFieldBtnClassHum(): string {
+      return this.climateField === "humidity" ? "btn-primary" : "btn-ghost";
+    },
+    get climateFieldBtnClassDew(): string {
+      return this.climateField === "dew_point" ? "btn-primary" : "btn-ghost";
+    },
+    get hasClimateIndex(): boolean {
+      return this.devices.some((d) => assessDeviceDewPoint(d) !== null);
+    },
+    get climateAvgTempLabel(): string {
+      const vals = this.devices.map((d) => d.state?.temperature).filter((v): v is number => typeof v === "number");
+      if (vals.length === 0) return "– °C";
+      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+      return `${avg.toFixed(1).replace(".", ",")} °C`;
+    },
+    get climateAvgHumLabel(): string {
+      const vals = this.devices.map((d) => d.state?.humidity).filter((v): v is number => typeof v === "number");
+      if (vals.length === 0) return "– %";
+      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+      return `${avg.toFixed(1).replace(".", ",")} %`;
+    },
+    get climateAvgDewPointLabel(): string {
+      const assessments = this.devices
+        .map((d) => assessDeviceDewPoint(d))
+        .filter((a): a is DewPointAssessment => a !== null);
+      if (assessments.length === 0) return "– °C";
+      const avg = assessments.reduce((a, b) => a + b.dewPoint, 0) / assessments.length;
+      return `${avg.toFixed(1).replace(".", ",")} °C`;
+    },
+    get climateIndexStatusLabel(): string {
+      const rows = this.devices
+        .map((d) => ({ dev: d, res: assessDeviceDewPoint(d) }))
+        .filter((r): r is { dev: ZigbeeDeviceInfo; res: DewPointAssessment } => r.res !== null);
+      if (rows.length === 0) return "Keine Daten";
+      rows.sort((a, b) => a.res.spread - b.res.spread);
+      const worst = rows[0];
+      const worstRoom = worst.dev.room || worst.dev.friendlyName;
+      if (worst.res.spread < 2.0) {
+        return `Schimmelgefahr: ${worstRoom}`;
+      }
+      if (worst.res.spread < 4.0) {
+        return `Lüften: ${worstRoom}`;
+      }
+      return "Alle Räume OK";
+    },
+    get climateIndexBadgeClass(): string {
+      const spreads = this.devices
+        .map((d) => assessDeviceDewPoint(d)?.spread)
+        .filter((v): v is number => typeof v === "number");
+      if (spreads.length === 0) return "badge-ghost";
+      const minSpread = Math.min(...spreads);
+      if (minSpread < 2.0) return "badge-error";
+      if (minSpread < 4.0) return "badge-warning";
+      return "badge-success";
+    },
+    get climateMinSpreadLabel(): string {
+      const spreads = this.devices
+        .map((d) => assessDeviceDewPoint(d)?.spread)
+        .filter((v): v is number => typeof v === "number");
+      if (spreads.length === 0) return "Min Δ –";
+      return `Min Abstand ${Math.min(...spreads).toFixed(1).replace(".", ",")} °C`;
+    },
+    get climateVentTipLabel(): string {
+      const rows = this.devices
+        .map((d) => ({ name: d.room || d.friendlyName, res: assessDeviceDewPoint(d) }))
+        .filter((r): r is { name: string; res: DewPointAssessment } => r.res !== null);
+      if (rows.length < 2) return "";
+      rows.sort((a, b) => a.res.dewPoint - b.res.dewPoint);
+      const driest = rows[0];
+      const wettest = rows[rows.length - 1];
+      return `Trockenster Taupunkt: ${driest.name} (${driest.res.dewPoint.toFixed(1).replace(".", ",")} °C) · Feuchtester: ${wettest.name} (${
+        wettest.res.dewPoint.toFixed(1).replace(".", ",")
+      } °C)`;
+    },
+    get hasClimateSeries(): boolean {
+      return this.climateSeries.length > 0;
+    },
+    get hasNoClimateSeries(): boolean {
+      return this.climateSeries.length === 0;
+    },
+    get climateLines(): ClimateChartLine[] {
+      const width = 640;
+      const height = 200;
+      const padY = 12;
+      const hidden = new Set(this.climateHiddenIeees);
+
+      let minTs = Infinity;
+      let maxTs = -Infinity;
+      let minVal = Infinity;
+      let maxVal = -Infinity;
+
+      for (const s of this.climateSeries) {
+        if (hidden.has(s.ieeeAddr)) continue;
+        for (const p of s.points) {
+          const ms = Date.parse(p.ts);
+          if (Number.isFinite(ms)) {
+            if (ms < minTs) minTs = ms;
+            if (ms > maxTs) maxTs = ms;
+          }
+          if (p.value < minVal) minVal = p.value;
+          if (p.value > maxVal) maxVal = p.value;
+        }
+      }
+
+      const hasBounds = Number.isFinite(minTs) && Number.isFinite(minVal);
+      if (hasBounds && maxVal - minVal < 1) {
+        minVal -= 0.5;
+        maxVal += 0.5;
+      }
+      const tsSpan = hasBounds ? Math.max(1, maxTs - minTs) : 1;
+      const valSpan = hasBounds ? Math.max(0.1, maxVal - minVal) : 1;
+      const unit = this.climateField === "humidity" ? " %" : " °C";
+
+      const activeHighlight = this.hoveredClimateIeee ?? this.hoveredClimateChartIeee;
+
+      return this.climateSeries.map((s, idx) => {
+        const color = CLIMATE_COLORS[idx % CLIMATE_COLORS.length];
+        const visible = !hidden.has(s.ieeeAddr);
+        const roomLabel = s.room || s.friendlyName;
+        const subLabel = s.room ? s.friendlyName : s.ieeeAddr;
+
+        let linePath = "";
+        let lastX = 0;
+        let lastY = height / 2;
+        if (visible && hasBounds && s.points.length > 0) {
+          const coords = s.points
+            .map((p) => {
+              const ms = Date.parse(p.ts);
+              if (!Number.isFinite(ms)) return null;
+              const x = Math.round(((ms - minTs) / tsSpan) * width * 10) / 10;
+              const y = Math.round((height - padY - ((p.value - minVal) / valSpan) * (height - padY * 2)) * 10) / 10;
+              return { x, y };
+            })
+            .filter((pt): pt is { x: number; y: number } => pt !== null);
+
+          if (coords.length === 1) {
+            linePath = `M 0 ${coords[0].y} L ${width} ${coords[0].y}`;
+            lastX = width;
+            lastY = coords[0].y;
+          } else if (coords.length > 1) {
+            // Letzten bekannten Wert bis zum rechten Rand fortschreiben (Sample-and-Hold)
+            const lastPt = coords[coords.length - 1];
+            const extended = lastPt.x < width ? [...coords, { x: width, y: lastPt.y }] : coords;
+            linePath = extended.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x} ${pt.y}`).join(" ");
+            lastX = extended[extended.length - 1].x;
+            lastY = extended[extended.length - 1].y;
+          }
+        }
+
+        let displayVal: number | null = s.points.length > 0 ? s.points[s.points.length - 1].value : null;
+        if (visible && this.climateHoverTs !== null && s.points.length > 0) {
+          let bestDiff = Infinity;
+          for (const p of s.points) {
+            const ms = Date.parse(p.ts);
+            if (!Number.isFinite(ms)) continue;
+            const diff = Math.abs(ms - this.climateHoverTs);
+            if (diff < bestDiff) {
+              bestDiff = diff;
+              displayVal = p.value;
+            }
+          }
+        }
+
+        const currentValueLabel = displayVal !== null ? `${displayVal.toFixed(1).replace(".", ",")}${unit}` : "–";
+        const dev = this.devices.find((d) => d.ieeeAddr === s.ieeeAddr);
+        const dew = dev ? assessDeviceDewPoint(dev) : null;
+        const isHighlighted = visible && activeHighlight === s.ieeeAddr;
+        const itemClass = !visible
+          ? "bg-base-200/40 border-base-content/5 opacity-45"
+          : isHighlighted
+          ? "bg-base-200 border-primary ring-2 ring-primary/50"
+          : "bg-base-100 border-base-content/15";
+
+        return {
+          ieeeAddr: s.ieeeAddr,
+          roomLabel,
+          subLabel,
+          color,
+          dotStyle: `background-color: ${color}`,
+          linePath,
+          lastX,
+          lastY,
+          currentValueLabel,
+          dewPointLabel: dew ? `Td ${dew.dewPoint.toFixed(1).replace(".", ",")} °C · ${dew.status}` : "",
+          dewPointBadgeClass: dew?.badgeClass ?? "badge-ghost",
+          hasDewPointInfo: dew !== null,
+          visible,
+          itemClass,
+        };
+      });
+    },
+    get climateVisibleLines(): ClimateChartLine[] {
+      return this.climateLines.filter((l) => l.visible && l.linePath.length > 0);
+    },
+    get hasVisibleClimateLines(): boolean {
+      return this.climateVisibleLines.length > 0;
+    },
+    get climateAxisMaxLabel(): string {
+      const hidden = new Set(this.climateHiddenIeees);
+      let max = -Infinity;
+      for (const s of this.climateSeries) {
+        if (hidden.has(s.ieeeAddr)) continue;
+        for (const p of s.points) {
+          if (p.value > max) max = p.value;
+        }
+      }
+      if (!Number.isFinite(max)) return "";
+      return this.climateField === "humidity" ? `${max.toFixed(0)}%` : `${max.toFixed(1)}°`;
+    },
+    get climateAxisMidLabel(): string {
+      const hidden = new Set(this.climateHiddenIeees);
+      let min = Infinity;
+      let max = -Infinity;
+      for (const s of this.climateSeries) {
+        if (hidden.has(s.ieeeAddr)) continue;
+        for (const p of s.points) {
+          if (p.value < min) min = p.value;
+          if (p.value > max) max = p.value;
+        }
+      }
+      if (!Number.isFinite(min) || !Number.isFinite(max)) return "";
+      const mid = (min + max) / 2;
+      return this.climateField === "humidity" ? `${mid.toFixed(0)}%` : `${mid.toFixed(1)}°`;
+    },
+    get climateAxisMinLabel(): string {
+      const hidden = new Set(this.climateHiddenIeees);
+      let min = Infinity;
+      for (const s of this.climateSeries) {
+        if (hidden.has(s.ieeeAddr)) continue;
+        for (const p of s.points) {
+          if (p.value < min) min = p.value;
+        }
+      }
+      if (!Number.isFinite(min)) return "";
+      return this.climateField === "humidity" ? `${min.toFixed(0)}%` : `${min.toFixed(1)}°`;
+    },
+    get climateXStartLabel(): string {
+      const hidden = new Set(this.climateHiddenIeees);
+      let minTs = Infinity;
+      for (const s of this.climateSeries) {
+        if (hidden.has(s.ieeeAddr)) continue;
+        for (const p of s.points) {
+          const ms = Date.parse(p.ts);
+          if (Number.isFinite(ms) && ms < minTs) minTs = ms;
+        }
+      }
+      return Number.isFinite(minTs) ? formatShortTime(new Date(minTs).toISOString()) : "";
+    },
+    get climateXMidLabel(): string {
+      const hidden = new Set(this.climateHiddenIeees);
+      let minTs = Infinity;
+      let maxTs = -Infinity;
+      for (const s of this.climateSeries) {
+        if (hidden.has(s.ieeeAddr)) continue;
+        for (const p of s.points) {
+          const ms = Date.parse(p.ts);
+          if (Number.isFinite(ms)) {
+            if (ms < minTs) minTs = ms;
+            if (ms > maxTs) maxTs = ms;
+          }
+        }
+      }
+      if (!Number.isFinite(minTs) || !Number.isFinite(maxTs) || maxTs <= minTs) return "";
+      return formatShortTime(new Date((minTs + maxTs) / 2).toISOString());
+    },
+    get climateXEndLabel(): string {
+      const hidden = new Set(this.climateHiddenIeees);
+      let maxTs = -Infinity;
+      for (const s of this.climateSeries) {
+        if (hidden.has(s.ieeeAddr)) continue;
+        for (const p of s.points) {
+          const ms = Date.parse(p.ts);
+          if (Number.isFinite(ms) && ms > maxTs) maxTs = ms;
+        }
+      }
+      return Number.isFinite(maxTs) ? formatShortTime(new Date(maxTs).toISOString()) : "";
+    },
+    get hasClimateHover(): boolean {
+      return this.climateHoverX !== null;
+    },
+    get climateHoverLineX(): number {
+      return this.climateHoverX ?? 0;
+    },
+    get climateHoverTimeLabel(): string {
+      if (this.climateHoverTs === null) return "";
+      return formatShortTime(new Date(this.climateHoverTs).toISOString());
     },
     get rulesTabLabel(): string {
       return `Regeln (${this.rules.length})`;
@@ -762,6 +1295,25 @@ document.addEventListener("alpine:init", () => {
     get hasDevices(): boolean {
       return this.devices.length > 0;
     },
+    get hasDeviceFilter(): boolean {
+      return this.deviceFilter.trim().length > 0;
+    },
+    get filteredDevices(): ZigbeeDeviceInfo[] {
+      const q = this.deviceFilter.trim().toLowerCase();
+      if (!q) {
+        return this.devices;
+      }
+      return this.devices.filter((d) =>
+        [d.friendlyName, d.room, d.modelId, d.vendor, d.ieeeAddr]
+          .some((field) => field.toLowerCase().includes(q))
+      );
+    },
+    get hasNoFilteredDevices(): boolean {
+      return this.devices.length > 0 && this.filteredDevices.length === 0;
+    },
+    get deviceFilterCountLabel(): string {
+      return `${this.filteredDevices.length} / ${this.devices.length}`;
+    },
     get hasNoEvents(): boolean {
       return this.events.length === 0;
     },
@@ -811,6 +1363,9 @@ document.addEventListener("alpine:init", () => {
     get humValues(): number[] {
       return this.historyPoints.map((p) => p.humidity).filter((v): v is number => typeof v === "number");
     },
+    get pressureValues(): number[] {
+      return this.historyPoints.map((p) => p.pressure).filter((v): v is number => typeof v === "number");
+    },
     get occupancyValues(): number[] {
       return this.historyPoints
         .map((p) => (typeof p.occupancy === "boolean" ? (p.occupancy ? 1 : 0) : undefined))
@@ -823,6 +1378,10 @@ document.addEventListener("alpine:init", () => {
     get chartShowsHumidity(): boolean {
       const dev = this.devices.find((d) => d.ieeeAddr === this.selectedChartIeee);
       return Boolean(dev && this.hasHumidity(dev)) || this.humValues.length > 0;
+    },
+    get chartShowsPressure(): boolean {
+      const dev = this.devices.find((d) => d.ieeeAddr === this.selectedChartIeee);
+      return Boolean(dev && this.hasPressure(dev)) || this.pressureValues.length > 0;
     },
     get chartShowsOccupancy(): boolean {
       const dev = this.devices.find((d) => d.ieeeAddr === this.selectedChartIeee);
@@ -843,6 +1402,12 @@ document.addEventListener("alpine:init", () => {
     },
     get hasNoHumPoints(): boolean {
       return this.humValues.length === 0;
+    },
+    get hasPressurePoints(): boolean {
+      return this.pressureValues.length > 0;
+    },
+    get hasNoPressurePoints(): boolean {
+      return this.pressureValues.length === 0;
     },
     get hasOccupancyPoints(): boolean {
       return this.occupancyValues.length > 0;
@@ -979,6 +1544,20 @@ document.addEventListener("alpine:init", () => {
       const vals = this.humValues;
       return vals.length === 0 ? "" : `${Math.min(...vals).toFixed(0)}%`;
     },
+    get pressureAxisMaxLabel(): string {
+      const vals = this.pressureValues;
+      return vals.length === 0 ? "" : `${Math.max(...vals).toFixed(0)}`;
+    },
+    get pressureAxisMidLabel(): string {
+      const vals = this.pressureValues;
+      if (vals.length === 0) return "";
+      const mid = (Math.min(...vals) + Math.max(...vals)) / 2;
+      return `${mid.toFixed(0)}`;
+    },
+    get pressureAxisMinLabel(): string {
+      const vals = this.pressureValues;
+      return vals.length === 0 ? "" : `${Math.min(...vals).toFixed(0)}`;
+    },
     get chartXStartLabel(): string {
       if (this.historyPoints.length === 0) return "";
       return formatShortTime(this.historyPoints[0].ts);
@@ -1067,6 +1646,45 @@ document.addEventListener("alpine:init", () => {
     get humHoverY(): number {
       return this.humHoverPoint?.y ?? 0;
     },
+    get pressureCurrentLabel(): string {
+      if (this.pressureHoverPoint) {
+        return `${formatShortTime(this.pressureHoverPoint.ts)} - ${this.pressureHoverPoint.val.toFixed(1).replace(".", ",")} hPa`;
+      }
+      const vals = this.pressureValues;
+      if (vals.length === 0) {
+        return "– hPa";
+      }
+      return `${vals[vals.length - 1].toFixed(1).replace(".", ",")} hPa`;
+    },
+    get pressureMinLabel(): string {
+      const vals = this.pressureValues;
+      return vals.length === 0 ? "Min –" : `Min ${Math.min(...vals).toFixed(1)} hPa`;
+    },
+    get pressureMaxLabel(): string {
+      const vals = this.pressureValues;
+      return vals.length === 0 ? "Max –" : `Max ${Math.max(...vals).toFixed(1)} hPa`;
+    },
+    get pressureLinePath(): string {
+      return buildSvgChart(this.pressureValues).line;
+    },
+    get pressureAreaPath(): string {
+      return buildSvgChart(this.pressureValues).area;
+    },
+    get pressureLastX(): number {
+      return buildSvgChart(this.pressureValues).lastX;
+    },
+    get pressureLastY(): number {
+      return buildSvgChart(this.pressureValues).lastY;
+    },
+    get hasPressureHover(): boolean {
+      return this.pressureHoverPoint !== null;
+    },
+    get pressureHoverX(): number {
+      return this.pressureHoverPoint?.x ?? 0;
+    },
+    get pressureHoverY(): number {
+      return this.pressureHoverPoint?.y ?? 0;
+    },
     get hasOccupancyHover(): boolean {
       return this.occupancyHoverX !== null;
     },
@@ -1091,6 +1709,12 @@ document.addEventListener("alpine:init", () => {
 
     async init(): Promise<void> {
       await this.refresh();
+      if (this.activeTab === "climate") {
+        void this.loadClimateHistory();
+      }
+      if (this.selectedChartIeee) {
+        void this.loadHistory();
+      }
       this.connectSse();
       setInterval(() => {
         if (!this.sseConnected || this.status.zigbee.permitJoinRemaining > 0) {
@@ -1154,11 +1778,173 @@ document.addEventListener("alpine:init", () => {
     setTabDevices(): void {
       this.activeTab = "devices";
     },
+    setTabClimate(): void {
+      this.activeTab = "climate";
+      void this.loadClimateHistory();
+    },
     setTabRules(): void {
       this.activeTab = "rules";
     },
     setTabEvents(): void {
       this.activeTab = "events";
+    },
+    async loadClimateHistory(): Promise<void> {
+      this.climateLoading = true;
+      this.climateHoverX = null;
+      this.climateHoverTs = null;
+      try {
+        const res = await fetch(
+          `./api/climate/history?range=${encodeURIComponent(this.climateRange)}&field=${encodeURIComponent(this.climateField)}`,
+        );
+        if (res.ok) {
+          const data = (await res.json()) as { series: ClimateSeries[] };
+          this.climateSeries = data.series;
+        }
+      } finally {
+        this.climateLoading = false;
+      }
+    },
+    async setClimateRange1h(): Promise<void> {
+      this.climateRange = "1h";
+      await this.loadClimateHistory();
+    },
+    async setClimateRange6h(): Promise<void> {
+      this.climateRange = "6h";
+      await this.loadClimateHistory();
+    },
+    async setClimateRange24h(): Promise<void> {
+      this.climateRange = "24h";
+      await this.loadClimateHistory();
+    },
+    async setClimateRange7d(): Promise<void> {
+      this.climateRange = "7d";
+      await this.loadClimateHistory();
+    },
+    async setClimateFieldTemp(): Promise<void> {
+      this.climateField = "temperature";
+      await this.loadClimateHistory();
+    },
+    async setClimateFieldHum(): Promise<void> {
+      this.climateField = "humidity";
+      await this.loadClimateHistory();
+    },
+    async setClimateFieldDew(): Promise<void> {
+      this.climateField = "dew_point";
+      await this.loadClimateHistory();
+    },
+    toggleClimateSeries(line: ClimateChartLine): void {
+      if (this.climateHiddenIeees.includes(line.ieeeAddr)) {
+        this.climateHiddenIeees = this.climateHiddenIeees.filter((id) => id !== line.ieeeAddr);
+      } else {
+        this.climateHiddenIeees = [...this.climateHiddenIeees, line.ieeeAddr];
+      }
+    },
+    hoverClimateSeries(line: ClimateChartLine): void {
+      this.hoveredClimateIeee = line.ieeeAddr;
+    },
+    clearClimateSeriesHover(): void {
+      this.hoveredClimateIeee = null;
+    },
+    hasClimateSlot(idx: number): boolean {
+      return idx < this.climateVisibleLines.length;
+    },
+    climateSlotPath(idx: number): string {
+      return this.climateVisibleLines[idx]?.linePath ?? "";
+    },
+    climateSlotColor(idx: number): string {
+      return this.climateVisibleLines[idx]?.color ?? "#f59e0b";
+    },
+    climateSlotLastX(idx: number): number {
+      return this.climateVisibleLines[idx]?.lastX ?? 0;
+    },
+    climateSlotLastY(idx: number): number {
+      return this.climateVisibleLines[idx]?.lastY ?? 0;
+    },
+    climateSlotStrokeWidth(idx: number): number {
+      const line = this.climateVisibleLines[idx];
+      if (!line) return 2.2;
+      const active = this.hoveredClimateIeee ?? this.hoveredClimateChartIeee;
+      if (!active) return 2.2;
+      return line.ieeeAddr === active ? 4 : 1.6;
+    },
+    climateSlotOpacity(idx: number): number {
+      const line = this.climateVisibleLines[idx];
+      if (!line) return 1;
+      const active = this.hoveredClimateIeee ?? this.hoveredClimateChartIeee;
+      if (!active) return 1;
+      return line.ieeeAddr === active ? 1 : 0.18;
+    },
+    climateSlotRadius(idx: number): number {
+      const line = this.climateVisibleLines[idx];
+      if (!line) return 3.5;
+      const active = this.hoveredClimateIeee ?? this.hoveredClimateChartIeee;
+      if (!active) return 3.5;
+      return line.ieeeAddr === active ? 5.5 : 2.5;
+    },
+    onClimateChartMove(event: MouseEvent): void {
+      const cursorX = resolveSvgCursorX(event, 640);
+      const cursorY = resolveSvgCursorY(event, 200);
+      if (cursorX === null) return;
+      const hidden = new Set(this.climateHiddenIeees);
+      let minTs = Infinity;
+      let maxTs = -Infinity;
+      let minVal = Infinity;
+      let maxVal = -Infinity;
+      for (const s of this.climateSeries) {
+        if (hidden.has(s.ieeeAddr)) continue;
+        for (const p of s.points) {
+          const ms = Date.parse(p.ts);
+          if (Number.isFinite(ms)) {
+            if (ms < minTs) minTs = ms;
+            if (ms > maxTs) maxTs = ms;
+          }
+          if (p.value < minVal) minVal = p.value;
+          if (p.value > maxVal) maxVal = p.value;
+        }
+      }
+      if (!Number.isFinite(minTs) || !Number.isFinite(maxTs) || !Number.isFinite(minVal)) return;
+      if (maxVal - minVal < 1) {
+        minVal -= 0.5;
+        maxVal += 0.5;
+      }
+      this.climateHoverX = Math.round(cursorX * 10) / 10;
+      const tsSpan = Math.max(1, maxTs - minTs);
+      const valSpan = Math.max(0.1, maxVal - minVal);
+      const hoverTs = minTs + (cursorX / 640) * tsSpan;
+      this.climateHoverTs = hoverTs;
+
+      if (cursorY !== null) {
+        let bestIeee: string | null = null;
+        let bestDist = 28;
+        const height = 200;
+        const padY = 12;
+        for (const s of this.climateSeries) {
+          if (hidden.has(s.ieeeAddr) || s.points.length === 0) continue;
+          let nearestVal = s.points[0].value;
+          let bestTsDiff = Infinity;
+          for (const p of s.points) {
+            const ms = Date.parse(p.ts);
+            if (!Number.isFinite(ms)) continue;
+            const diff = Math.abs(ms - hoverTs);
+            if (diff < bestTsDiff) {
+              bestTsDiff = diff;
+              nearestVal = p.value;
+            }
+          }
+          const y = height - padY - ((nearestVal - minVal) / valSpan) * (height - padY * 2);
+          const distY = Math.abs(y - cursorY);
+          if (distY < bestDist) {
+            bestDist = distY;
+            bestIeee = s.ieeeAddr;
+          }
+        }
+        this.hoveredClimateChartIeee = bestIeee;
+      }
+    },
+    clearClimateChartHover(): void {
+      this.climateHoverX = null;
+      this.climateHoverTs = null;
+      this.hoveredClimateChartIeee = null;
     },
 
     openDeviceRules(device: ZigbeeDeviceInfo): void {
@@ -1169,6 +1955,9 @@ document.addEventListener("alpine:init", () => {
 
     clearRuleFilter(): void {
       this.ruleFilterIeee = null;
+    },
+    clearDeviceFilter(): void {
+      this.deviceFilter = "";
     },
 
     setLogicAny(): void {
@@ -1340,7 +2129,7 @@ document.addEventListener("alpine:init", () => {
           op = "eq";
           val = String(c.eq);
         }
-        const field = (["temperature", "humidity", "occupancy", "illumination", "state", "battery"].includes(c.field)
+        const field = (["temperature", "humidity", "pressure", "occupancy", "illumination", "state", "battery"].includes(c.field)
           ? c.field
           : "temperature") as DraftCondition["field"];
         return { key: `edit-c-${idx}-${Date.now()}`, field, op, value: val };
@@ -1484,6 +2273,7 @@ document.addEventListener("alpine:init", () => {
       }
       this.tempHoverPoint = null;
       this.humHoverPoint = null;
+      this.pressureHoverPoint = null;
       this.occupancyHoverX = null;
       this.occupancyHoverLabel = "";
       const res = await fetch(
@@ -1569,6 +2359,19 @@ document.addEventListener("alpine:init", () => {
     clearHumChartHover(): void {
       this.humHoverPoint = null;
     },
+    onPressureChartMove(event: MouseEvent): void {
+      const cursorX = resolveSvgCursorX(event);
+      if (cursorX === null) return;
+      const pressurePoints = this.historyPoints.filter((p) => typeof p.pressure === "number");
+      const geom = buildSvgChart(
+        pressurePoints.map((p) => p.pressure as number),
+        pressurePoints.map((p) => p.ts),
+      );
+      this.pressureHoverPoint = findNearestChartPoint(geom.points, cursorX);
+    },
+    clearPressureChartHover(): void {
+      this.pressureHoverPoint = null;
+    },
     onOccupancyChartMove(event: MouseEvent): void {
       const cursorX = resolveSvgCursorX(event);
       if (cursorX === null) return;
@@ -1612,6 +2415,7 @@ document.addEventListener("alpine:init", () => {
       this.historyPoints = [];
       this.tempHoverPoint = null;
       this.humHoverPoint = null;
+      this.pressureHoverPoint = null;
       this.occupancyHoverX = null;
       this.occupancyHoverLabel = "";
     },
@@ -1628,6 +2432,28 @@ document.addEventListener("alpine:init", () => {
       this.editingIeee = device.ieeeAddr;
       this.editName = device.friendlyName;
       this.editRoom = device.room ?? "";
+    },
+
+    async copyDeviceId(device: ZigbeeDeviceInfo): Promise<void> {
+      try {
+        await navigator.clipboard?.writeText(device.ieeeAddr);
+        this.copiedIeee = device.ieeeAddr;
+        setTimeout(() => {
+          if (this.copiedIeee === device.ieeeAddr) {
+            this.copiedIeee = null;
+          }
+        }, 1800);
+      } catch {
+        // Clipboard-API im aktuellen Kontext nicht verfügbar
+      }
+    },
+
+    copyIdBtnLabel(device: ZigbeeDeviceInfo): string {
+      return this.copiedIeee === device.ieeeAddr ? "Kopiert!" : "ID";
+    },
+
+    copyIdBtnClass(device: ZigbeeDeviceInfo): string {
+      return this.copiedIeee === device.ieeeAddr ? "btn-success" : "btn-ghost";
     },
 
     cancelEdit(): void {
@@ -1703,7 +2529,7 @@ document.addEventListener("alpine:init", () => {
         return false;
       }
       return device.powerSource === "Battery" || typeof s.occupancy === "boolean" || typeof s.temperature === "number" ||
-        typeof s.humidity === "number";
+        typeof s.humidity === "number" || typeof s.pressure === "number";
     },
     showSwitchControls(device: ZigbeeDeviceInfo): boolean {
       return !this.isPureSensor(device);
@@ -1733,6 +2559,27 @@ document.addEventListener("alpine:init", () => {
     formatHumidity(device: ZigbeeDeviceInfo): string {
       const val = device.state?.humidity;
       return typeof val === "number" ? `${val.toFixed(1)} %` : "–";
+    },
+    hasDewPoint(device: ZigbeeDeviceInfo): boolean {
+      return assessDeviceDewPoint(device) !== null;
+    },
+    formatDewPoint(device: ZigbeeDeviceInfo): string {
+      const res = assessDeviceDewPoint(device);
+      return res ? `${res.dewPoint.toFixed(1).replace(".", ",")} °C` : "–";
+    },
+    dewPointStatusLabel(device: ZigbeeDeviceInfo): string {
+      const res = assessDeviceDewPoint(device);
+      return res ? `${res.status} · Δ ${res.spread.toFixed(1).replace(".", ",")} °C` : "";
+    },
+    dewPointBadgeClass(device: ZigbeeDeviceInfo): string {
+      return assessDeviceDewPoint(device)?.badgeClass ?? "badge-ghost";
+    },
+    hasPressure(device: ZigbeeDeviceInfo): boolean {
+      return typeof device.state?.pressure === "number";
+    },
+    formatPressure(device: ZigbeeDeviceInfo): string {
+      const val = device.state?.pressure;
+      return typeof val === "number" ? `${val.toFixed(1)} hPa` : "–";
     },
     hasSwitchState(device: ZigbeeDeviceInfo): boolean {
       return typeof device.state?.state === "string";
@@ -1783,8 +2630,9 @@ document.addEventListener("alpine:init", () => {
       return typeof val === "string" ? val : "–";
     },
     hasNoMetrics(device: ZigbeeDeviceInfo): boolean {
-      return !this.hasTemp(device) && !this.hasHumidity(device) && !this.hasSwitchState(device) &&
-        !this.hasBrightness(device) && !this.hasOccupancy(device) && !this.hasIllumination(device);
+      return !this.hasTemp(device) && !this.hasHumidity(device) && !this.hasPressure(device) &&
+        !this.hasSwitchState(device) && !this.hasBrightness(device) && !this.hasOccupancy(device) &&
+        !this.hasIllumination(device);
     },
     hasBattery(device: ZigbeeDeviceInfo): boolean {
       return typeof device.state?.battery === "number";

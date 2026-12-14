@@ -29,7 +29,7 @@ im Dateikopf folgenden Hinweis tragen:
 
 ---
 
-## ⚖️ 2. Die 6 Eisernen Architektur-Gesetze
+## ⚖️ 2. Die 7 Eisernen Architektur-Gesetze
 
 ### ① Strikte Typisierung — Absolutes `any`-Verbot
 
@@ -121,6 +121,23 @@ if (user.isAuthenticated) {
 - MCP-Tools nutzen konsequent `MCP_ANNOTATIONS` (`readOnly`, `write`,
   `writeIdempotent`, `destructive`) und Zod-Schemas mit klaren Beschreibungen.
 
+### ⑦ Client-State-Persistenz (`Alpine.$persist`) & Bundle-Build
+
+- Alle Apps mit Alpine.js-UI persistieren ihren relevanten UI-State (aktive Tabs,
+  Filter, Auswahlen, Chart-/Range-Settings, Entwürfe) über `Alpine.$persist(...)`
+  (`localStorage` oder `sessionStorage` mit `<app>_<key>_v1`).
+- Reine Laufzeit-/Netzwerkdaten (z. B. `events`, `devices`, `sseConnected`,
+  `busy`) werden **nicht** persistiert, sondern beim `init()` frisch geladen;
+  persistierte Ansichten/Filter triggern bei Bedarf im `init()` ihr zugehöriges
+  Laden (z. B. Chart-Historie).
+- **Regel-Evaluation vs. Telemetrie-Sink:** Bei mehrteiligen Sensor-Updates
+  (z. B. Zigbee-Cluster, die einzelne Felder getrennt senden) erhalten Time-Series-
+  Sinks (InfluxDB) und SSE nur das aktuelle Delta, während Regel-Engines gegen
+  den **gemergten Geräte-Gesamtzustand** auswerten.
+- Nach Änderungen an `src/client/*.ts` muss zwingend `deno task build:client`
+  (bzw. das App-Build-Target) ausgeführt werden, damit `static/client.js` aktuell
+  bleibt.
+
 ---
 
 ## 🗂 3. Workspace-Topologie
@@ -141,8 +158,8 @@ sleipnir/
     ├── eventmate/                  # Event-Queue, Telemetrie, Disk-Health & Push (Port 3008)
     └── homemate/                   # Zigbee2MQTT, Matter, InfluxDB & Smart-Home-Regeln (Port 3009)
 ```
-```
 
+```
 ### Abhängigkeits-Richtung (Clean Architecture):
 
 - `apps/*` dürfen `@sleipnir/core` importieren.
@@ -152,7 +169,7 @@ sleipnir/
 
 ### Strikte Domänen- & Inhalts-Trennung (Alltag vs. Kreativ/NSFW):
 
-- **Produktivität/Alltag** (`notemate`, `scanmate`, `agentmate`) und **Kreativ/RPG/NSFW** (`skaldmate`, `schattenbild`) sind **zwingend getrennt** zu halten.
+- **Produktivität/Alltag & Infrastruktur** (`notemate`, `scanmate`, `agentmate`, `eventmate`, `homemate`) und **Kreativ/RPG/NSFW** (`skaldmate`, `schattenbild`) sind **zwingend getrennt** zu halten.
 - `agentmate` (inkl. `providers.json` `mcpServers`, MCP-Lookup, Triage und Assistant-Chat) darf **niemals** an `skaldmate` (Fantasy-RPG / Werkstatt, freier Chat / stark NSFW) oder `schattenbild` angebunden werden.
 - Fantasy-RPG- und stark NSFW-lastige Inhalte haben in `agentmate`, `notemate` und `scanmate` nichts zu suchen (und umgekehrt bleiben Produktivitäts-MCPs aus der Kreativ-/RPG-Domäne isoliert).
 
@@ -187,9 +204,13 @@ fehlerfrei sein:
 2. `just test` $\rightarrow$ Alle Tests grün.
 3. `just lint` $\rightarrow$ 0 Linter-Warnungen.
 4. `just fmt` $\rightarrow$ Sauber formatiert.
-5. Header-Check $\rightarrow$ Neuer/refaktorierter Code enthält den _Stefan &
+5. Client-Build $\rightarrow$ Bei Änderungen in `src/client/*.ts` `deno task build:client` ausführen.
+6. Header-Check $\rightarrow$ Neuer/refaktorierter Code enthält den _Stefan &
    Sam_-Kodex-Header.
-6. API/MCP-Parität $\rightarrow$ Neue Fach-Endpunkte auch als MCP-Tool
+7. API/MCP-Parität $\rightarrow$ Neue Fach-Endpunkte auch als MCP-Tool
    prüfen/ergänzen.
-7. Git-Hook $\rightarrow$ Ein `git commit` läuft automatisch durch alle
+8. Git-Hook $\rightarrow$ Ein `git commit` läuft automatisch durch alle
    Validierungen.
+9. Commit & Push $\rightarrow$ Nach jeder abgeschlossenen Änderung sauber
+   committen und auf `origin` pushen.
+```

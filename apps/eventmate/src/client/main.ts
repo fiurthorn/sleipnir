@@ -41,6 +41,18 @@ interface NotemateBoard {
   columns: string[];
 }
 
+interface ManagedServiceStatus {
+  id: string;
+  label: string;
+  unit: string;
+  port: number;
+  activeState: string;
+  subState: string;
+  healthy: boolean;
+  pid: number | null;
+  since: string | null;
+}
+
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
   const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
@@ -72,8 +84,12 @@ interface EventmateState {
   kanbanTitle: string;
   kanbanBusy: boolean;
   kanbanError: string;
+  services: ManagedServiceStatus[];
+  restartingServiceId: string | null;
+  serviceFeedback: string;
   readonly filteredEvents: SleipnirEvent[];
   readonly selectedBoardColumns: string[];
+  readonly healthyServicesLabel: string;
   init(): Promise<void>;
   severityBadgeClass(severity: SleipnirEventSeverity): string;
   formatTimestamp(iso: string): string;
@@ -81,11 +97,16 @@ interface EventmateState {
   refreshAll(refreshTelemetry?: boolean): Promise<void>;
   loadEvents(): Promise<void>;
   loadTelemetry(refresh: boolean): Promise<void>;
+  loadServices(): Promise<void>;
+  restartService(svc: ManagedServiceStatus): Promise<void>;
+  serviceDotClass(svc: ManagedServiceStatus): string;
+  serviceBadgeClass(svc: ManagedServiceStatus): string;
   connectEventStream(): void;
   setEventStatus(id: string, status: SleipnirEventStatus): Promise<void>;
   deleteEvent(id: string): Promise<void>;
   clearArchived(): Promise<void>;
   initPushState(): Promise<void>;
+  syncSubscriptionToServer(sub: PushSubscription): Promise<boolean>;
   togglePushSubscription(): Promise<void>;
   sendTestPush(): Promise<void>;
   openKanbanDialog(ev: SleipnirEvent): Promise<void>;
@@ -95,7 +116,11 @@ interface EventmateState {
 }
 
 function registerEventmate(): void {
-  const Alpine = (globalThis as unknown as { Alpine?: AlpineInstance }).Alpine;
+  const Alpine = (globalThis as unknown as {
+    Alpine?: AlpineInstance & {
+      $persist<T>(initial: T): { as(key: string): T };
+    };
+  }).Alpine;
   if (!Alpine) {
     return;
   }
@@ -108,8 +133,8 @@ function registerEventmate(): void {
     events: [] as SleipnirEvent[],
     counts: { open: 0, acknowledged: 0, archived: 0, criticalOpen: 0, errorOpen: 0 } as EventCounts,
     telemetry: null as TelemetrySample | null,
-    statusFilter: "open" as "all" | SleipnirEventStatus,
-    severityFilter: "all" as "all" | SleipnirEventSeverity,
+    statusFilter: Alpine.$persist<"all" | SleipnirEventStatus>("open").as("eventmate_status_filter_v1"),
+    severityFilter: Alpine.$persist<"all" | SleipnirEventSeverity>("all").as("eventmate_severity_filter_v1"),
     sseConnected: false,
     pushSupported: false,
     pushSubscribed: false,
@@ -118,14 +143,17 @@ function registerEventmate(): void {
     swRegistration: null as ServiceWorkerRegistration | null,
     kanbanBoards: [] as NotemateBoard[],
     kanbanEventId: "",
-    kanbanBoardId: "",
+    kanbanBoardId: Alpine.$persist("").as("eventmate_kanban_board_v1"),
     kanbanColumn: "",
     kanbanTitle: "",
     kanbanBusy: false,
     kanbanError: "",
+    services: [] as ManagedServiceStatus[],
+    restartingServiceId: null as string | null,
+    serviceFeedback: "",
 
     async init() {
-      await Promise.all([this.loadEvents(), this.loadTelemetry(false), this.initPushState()]);
+      await Promise.all([this.loadEvents(), this.loadTelemetry(false), this.loadServices(), this.initPushState()]);
       this.connectEventStream();
     },
 
@@ -140,6 +168,11 @@ function registerEventmate(): void {
     get selectedBoardColumns(): string[] {
       const board = this.kanbanBoards.find((b) => b.id === this.kanbanBoardId);
       return board ? board.columns : [];
+    },
+    get healthyServicesLabel(): string {
+      if (this.services.length === 0) return "–";
+      const ok = this.services.filter((s) => s.healthy).length;
+      return `${ok} / ${this.services.length} aktiv`;
     },
 
     severityBadgeClass(severity: SleipnirEventSeverity): string {
@@ -173,7 +206,7 @@ function registerEventmate(): void {
     },
 
     async refreshAll(refreshTelemetry = false) {
-      await Promise.all([this.loadEvents(), this.loadTelemetry(refreshTelemetry)]);
+      await Promise.all([this.loadEvents(), this.loadTelemetry(refreshTelemetry), this.loadServices()]);
     },
 
     async loadEvents() {
@@ -197,6 +230,62 @@ function registerEventmate(): void {
       } catch {
         // ignore
       }
+    },
+
+    async loadServices() {
+      try {
+        const res = await fetch("./api/services");
+        if (!res.ok) return;
+        const data = (await res.json()) as { services: ManagedServiceStatus[] };
+        this.services = data.services ?? [];
+      } catch {
+        // ignore
+      }
+    },
+
+    async restartService(svc: ManagedServiceStatus) {
+      if (this.restartingServiceId) return;
+      this.restartingServiceId = svc.id;
+      this.serviceFeedback = "";
+      try {
+        const res = await fetch(`./api/services/${encodeURIComponent(svc.id)}/restart`, {
+          method: "POST",
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          selfRestart?: boolean;
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          this.serviceFeedback = data.error ?? `Restart von ${svc.label} fehlgeschlagen.`;
+          return;
+        }
+        if (data.selfRestart) {
+          this.serviceFeedback = `${svc.label} startet neu – Status wird gleich aktualisiert …`;
+          setTimeout(() => {
+            void this.loadServices();
+          }, 2000);
+          return;
+        }
+        this.serviceFeedback = `${svc.label} neu gestartet.`;
+        await this.loadServices();
+      } catch {
+        this.serviceFeedback = `Netzwerkfehler beim Neustart von ${svc.label}.`;
+      } finally {
+        this.restartingServiceId = null;
+      }
+    },
+
+    serviceDotClass(svc: ManagedServiceStatus): string {
+      if (svc.healthy) return "bg-success";
+      if (svc.activeState === "activating") return "bg-warning";
+      return "bg-error";
+    },
+
+    serviceBadgeClass(svc: ManagedServiceStatus): string {
+      if (svc.healthy) return "badge-success badge-outline";
+      if (svc.activeState === "activating") return "badge-warning badge-outline";
+      return "badge-error badge-outline";
     },
 
     connectEventStream() {
@@ -246,6 +335,28 @@ function registerEventmate(): void {
       }
     },
 
+    async syncSubscriptionToServer(sub: PushSubscription): Promise<boolean> {
+      const json = sub.toJSON();
+      if (!json.keys?.p256dh || !json.keys?.auth) {
+        this.pushHint = "Browser lieferte unvollständige Push-Keys.";
+        return false;
+      }
+      const res = await fetch("./api/push/subscribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpoint: sub.endpoint,
+          keys: json.keys,
+          userAgent: navigator.userAgent,
+        }),
+      });
+      if (!res.ok) {
+        this.pushHint = `Push-Registrierung am Server fehlgeschlagen (HTTP ${res.status}).`;
+        return false;
+      }
+      return true;
+    },
+
     async initPushState() {
       if (!("serviceWorker" in navigator) || !("PushManager" in globalThis)) {
         this.pushSupported = false;
@@ -254,10 +365,15 @@ function registerEventmate(): void {
       }
       this.pushSupported = true;
       try {
-        const reg = await navigator.serviceWorker.register("./sw.js", { scope: "./" });
-        this.swRegistration = reg;
-        const sub = await reg.pushManager.getSubscription();
-        this.pushSubscribed = Boolean(sub);
+        await navigator.serviceWorker.register("./sw.js", { scope: "./" });
+        const readyReg = await navigator.serviceWorker.ready;
+        this.swRegistration = readyReg;
+        const sub = await readyReg.pushManager.getSubscription();
+        if (!sub) {
+          this.pushSubscribed = false;
+          return;
+        }
+        this.pushSubscribed = await this.syncSubscriptionToServer(sub);
       } catch (err) {
         this.pushHint = `Service Worker konnte nicht registriert werden: ${err instanceof Error ? err.message : String(err)}`;
       }
@@ -268,7 +384,9 @@ function registerEventmate(): void {
       this.pushBusy = true;
       this.pushHint = "";
       try {
-        const existing = await this.swRegistration.pushManager.getSubscription();
+        const readyReg = await navigator.serviceWorker.ready;
+        this.swRegistration = readyReg;
+        const existing = await readyReg.pushManager.getSubscription();
         if (existing) {
           await fetch("./api/push/unsubscribe", {
             method: "POST",
@@ -288,23 +406,11 @@ function registerEventmate(): void {
 
         const cfgRes = await fetch("./api/push/config");
         const cfg = (await cfgRes.json()) as { publicKey: string };
-        const sub = await this.swRegistration.pushManager.subscribe({
+        const sub = await readyReg.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: urlBase64ToUint8Array(cfg.publicKey),
         });
-        const json = sub.toJSON();
-        const saveRes = await fetch("./api/push/subscribe", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            endpoint: sub.endpoint,
-            keys: json.keys,
-            userAgent: navigator.userAgent,
-          }),
-        });
-        if (saveRes.ok) {
-          this.pushSubscribed = true;
-        }
+        this.pushSubscribed = await this.syncSubscriptionToServer(sub);
       } catch (err) {
         this.pushHint = `Push-Aktivierung fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`;
       } finally {
@@ -314,8 +420,29 @@ function registerEventmate(): void {
 
     async sendTestPush() {
       this.pushBusy = true;
+      this.pushHint = "";
       try {
-        await fetch("./api/push/test", { method: "POST" });
+        const res = await fetch("./api/push/test", { method: "POST" });
+        const data = (await res.json().catch(() => null)) as {
+          sent?: number;
+          failed?: number;
+          removed?: number;
+          error?: string;
+        } | null;
+        if (!res.ok || !data) {
+          this.pushHint = `Test-Push fehlgeschlagen (HTTP ${res.status}).`;
+          return;
+        }
+        const sent = data.sent ?? 0;
+        const failed = data.failed ?? 0;
+        const removed = data.removed ?? 0;
+        if (sent === 0 && failed === 0 && removed === 0) {
+          this.pushHint = "Keine aktiven Push-Abos auf dem Server – bitte Push neu aktivieren.";
+          return;
+        }
+        this.pushHint = `Test-Push: ${sent} zugestellt, ${failed} fehlgeschlagen${removed > 0 ? `, ${removed} abgelaufen` : ""}.`;
+      } catch (err) {
+        this.pushHint = `Test-Push Fehler: ${err instanceof Error ? err.message : String(err)}`;
       } finally {
         this.pushBusy = false;
       }
