@@ -21,6 +21,31 @@ export const ttsVoiceConfigSchema = z.object({
 
 export type TtsVoiceConfig = z.infer<typeof ttsVoiceConfigSchema>;
 
+export const imageArchiveKindSchema = z.enum(["portrait", "image", "map"]);
+export type ImageArchiveKind = z.infer<typeof imageArchiveKindSchema>;
+
+export const imageArchiveEntrySchema = z.object({
+  fileName: z.string().min(1),
+  kind: imageArchiveKindSchema.default("portrait"),
+  label: z.string().optional(),
+  prompt: z.string().optional(),
+  createdAt: z.string().optional(),
+});
+
+export type ImageArchiveEntry = z.infer<typeof imageArchiveEntrySchema>;
+
+/**
+ * Adds an image entry to a gallery array without duplicating fileName.
+ */
+export function appendGalleryEntry(
+  gallery: ImageArchiveEntry[] | undefined,
+  entry: ImageArchiveEntry,
+): ImageArchiveEntry[] {
+  const existing = gallery ?? [];
+  const filtered = existing.filter((item) => item.fileName !== entry.fileName);
+  return [{ ...entry, createdAt: entry.createdAt ?? new Date().toISOString() }, ...filtered];
+}
+
 export const personaSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -31,6 +56,7 @@ export const personaSchema = z.object({
   voiceGender: voiceGenderSchema,
   ttsVoice: ttsVoiceConfigSchema.optional(),
   portraitFile: z.string().optional(),
+  gallery: z.array(imageArchiveEntrySchema).optional(),
   isDefault: z.boolean().default(false),
   updatedAt: z.string(),
 });
@@ -56,6 +82,7 @@ export const characterSchema = z.object({
   ttsVoice: ttsVoiceConfigSchema.optional(),
   modelId: z.string().optional(),
   portraitFile: z.string().optional(),
+  gallery: z.array(imageArchiveEntrySchema).optional(),
   updatedAt: z.string(),
 });
 
@@ -76,6 +103,7 @@ export const locationSchema = z.object({
   imageFile: z.string().optional(),
   mapPrompt: z.string().default(""),
   mapFile: z.string().optional(),
+  gallery: z.array(imageArchiveEntrySchema).optional(),
   updatedAt: z.string(),
 });
 

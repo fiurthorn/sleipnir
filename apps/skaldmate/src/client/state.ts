@@ -162,6 +162,7 @@ export function createInitialState(Alpine: SkaldAlpineInstance): Partial<SkaldSt
       ttsVoice: { engine: "", voice: "", speed: 1.0, pitch: 1.0 },
       modelId: "",
       portraitFile: "",
+      gallery: [],
     },
     selectedCharTag: "",
     charTagInput: "",
@@ -177,6 +178,7 @@ export function createInitialState(Alpine: SkaldAlpineInstance): Partial<SkaldSt
       voiceGender: "",
       ttsVoice: { engine: "", voice: "", speed: 1.0, pitch: 1.0 },
       portraitFile: "",
+      gallery: [],
       isDefault: false,
     },
     locationForm: {
@@ -194,6 +196,7 @@ export function createInitialState(Alpine: SkaldAlpineInstance): Partial<SkaldSt
       imageFile: "",
       mapPrompt: "",
       mapFile: "",
+      gallery: [],
     },
     gmForm: {
       id: "",

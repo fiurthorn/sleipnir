@@ -62,6 +62,16 @@ export interface PronunciationValidationResult {
   phonemeMapAvailable?: boolean;
 }
 
+export type ImageArchiveKind = "portrait" | "image" | "map";
+
+export interface ImageArchiveEntry {
+  fileName: string;
+  kind: ImageArchiveKind;
+  label?: string;
+  prompt?: string;
+  createdAt?: string;
+}
+
 export interface PersonaItem {
   id: string;
   name: string;
@@ -72,6 +82,7 @@ export interface PersonaItem {
   voiceGender?: string;
   ttsVoice?: TtsVoiceConfig;
   portraitFile?: string;
+  gallery?: ImageArchiveEntry[];
   isDefault?: boolean;
 }
 
@@ -94,6 +105,7 @@ export interface CharacterItem {
   ttsVoice?: TtsVoiceConfig;
   modelId?: string;
   portraitFile?: string;
+  gallery?: ImageArchiveEntry[];
   locationId?: string;
 }
 
@@ -112,6 +124,7 @@ export interface LocationItem {
   imageFile?: string;
   mapPrompt?: string;
   mapFile?: string;
+  gallery?: ImageArchiveEntry[];
 }
 
 export interface LocationTreeItem extends LocationItem {
@@ -365,6 +378,7 @@ export interface SkaldStore extends SkaldAlpineMagics {
     ttsVoice: TtsVoiceConfig;
     modelId: string;
     portraitFile: string;
+    gallery: ImageArchiveEntry[];
   };
   selectedCharTag: string;
   charTagInput: string;
@@ -381,6 +395,7 @@ export interface SkaldStore extends SkaldAlpineMagics {
     voiceGender: string;
     ttsVoice: TtsVoiceConfig;
     portraitFile: string;
+    gallery: ImageArchiveEntry[];
     isDefault: boolean;
   };
 
@@ -399,6 +414,7 @@ export interface SkaldStore extends SkaldAlpineMagics {
     imageFile: string;
     mapPrompt: string;
     mapFile: string;
+    gallery: ImageArchiveEntry[];
   };
 
   gmForm: {
@@ -665,6 +681,23 @@ export interface SkaldStore extends SkaldAlpineMagics {
   saveLocationForm(event?: Event): Promise<void>;
   generateLocationImage(): Promise<void>;
   generateLocationMap(): Promise<void>;
+  uploadEntityImage(
+    entityType: "characters" | "personas" | "locations",
+    entityId: string,
+    kind: ImageArchiveKind,
+    event: Event,
+  ): Promise<void>;
+  activateEntityImage(
+    entityType: "characters" | "personas" | "locations",
+    entityId: string,
+    fileName: string,
+    kind?: ImageArchiveKind,
+  ): Promise<void>;
+  deleteEntityImage(
+    entityType: "characters" | "personas" | "locations",
+    entityId: string,
+    fileName: string,
+  ): Promise<void>;
   elaborateLocationMap(): Promise<void>;
   deleteLocationForm(): Promise<void>;
   newGmForm(): void;

@@ -11,7 +11,7 @@ import { z } from "zod";
 import { resolveTextModel } from "../services/director.ts";
 import { buildLocationImagePrompt, buildLocationMapPrompt, generateAndSaveImage } from "../services/image.ts";
 import { deleteLocation, getLocation, listLocations, saveLocation, slugifyName } from "../services/storage.ts";
-import { handleDeleteEntity, imagePromptBody, parseOptionalJsonBody } from "./shared.ts";
+import { buildGalleryWithImage, handleDeleteEntity, imagePromptBody, parseOptionalJsonBody, registerGalleryRoutes } from "./shared.ts";
 
 const locationBody = z.object({
   id: z.string().optional(),
@@ -47,14 +47,25 @@ locationRoutes.get("/locations", async (c) => c.json({ items: await listLocation
 locationRoutes.post("/locations", async (c) => {
   const parsed = locationBody.safeParse(await c.req.json().catch(() => undefined));
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
+  const id = parsed.data.id || slugifyName(parsed.data.name, "loc");
+  const existing = await getLocation(id);
   const item = await saveLocation({
     ...parsed.data,
-    id: parsed.data.id || slugifyName(parsed.data.name, "loc"),
+    id,
+    gallery: existing?.gallery ?? [],
   });
   return c.json({ item });
 });
 
 locationRoutes.delete("/locations/:id", (c) => handleDeleteEntity(c, deleteLocation));
+
+registerGalleryRoutes(locationRoutes, "/locations", {
+  notFoundMsg: "Ort nicht gefunden",
+  filePrefix: "loc",
+  defaultKind: "image",
+  getEntity: getLocation,
+  saveEntity: saveLocation,
+});
 
 locationRoutes.post("/locations/:id/image", async (c) => {
   const loc = await getLocation(c.req.param("id"));
@@ -74,10 +85,18 @@ locationRoutes.post("/locations/:id/image", async (c) => {
       filePrefix: `loc_${loc.id}`,
       aspectRatio: "16:9",
     });
+    const gallery = buildGalleryWithImage(
+      loc.gallery,
+      loc.imageFile,
+      fileName,
+      "image",
+      prompt,
+    );
     const updated = await saveLocation({
       ...loc,
       imageFile: fileName,
       imagePrompt: prompt,
+      gallery,
     });
     return c.json({ item: updated, fileName });
   } catch (err) {
@@ -105,10 +124,18 @@ locationRoutes.post("/locations/:id/map", async (c) => {
       filePrefix: `locmap_${loc.id}`,
       aspectRatio: "16:9",
     });
+    const gallery = buildGalleryWithImage(
+      loc.gallery,
+      loc.mapFile,
+      fileName,
+      "map",
+      prompt,
+    );
     const updated = await saveLocation({
       ...loc,
       mapFile: fileName,
       mapPrompt: parsed.data.prompt?.trim() || loc.mapPrompt || "",
+      gallery,
     });
     return c.json({ item: updated, fileName });
   } catch (err) {

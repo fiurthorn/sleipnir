@@ -12,6 +12,8 @@ import {
   type CharacterItem,
   type DatasetEvent,
   type GameMasterItem,
+  type ImageArchiveEntry,
+  type ImageArchiveKind,
   type LocationItem,
   modeToAllowExtras,
   type PersonaItem,
@@ -19,6 +21,15 @@ import {
   type SessionItem,
   type SkaldStore,
 } from "./types.ts";
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(new Error("Datei konnte nicht gelesen werden."));
+    reader.readAsDataURL(file);
+  });
+}
 
 export function createEntitiesMethods(): ThisType<SkaldStore> {
   return {
@@ -47,6 +58,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         ttsVoice: this.normalizeTtsVoiceConfig(null),
         modelId: "",
         portraitFile: "",
+        gallery: [],
       };
       this.charTagInput = "";
       this.editorType = "character";
@@ -77,6 +89,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         ttsVoice: this.normalizeTtsVoiceConfig(c.ttsVoice),
         modelId: c.modelId || "",
         portraitFile: c.portraitFile || "",
+        gallery: Array.isArray(c.gallery) ? [...c.gallery] : [],
       };
       this.charTagInput = "";
       this.editorType = "character";
@@ -160,7 +173,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         const data = (await res.json()) as {
           error?: string;
           fileName: string;
-          item?: { portraitPrompt?: string };
+          item?: { portraitPrompt?: string; gallery?: ImageArchiveEntry[] };
         };
         if (!res.ok) {
           alert(data.error || "Porträt-Fehler");
@@ -169,6 +182,9 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         this.charForm.portraitFile = data.fileName;
         if (data.item?.portraitPrompt) {
           this.charForm.portraitPrompt = data.item.portraitPrompt;
+        }
+        if (Array.isArray(data.item?.gallery)) {
+          this.charForm.gallery = [...data.item.gallery];
         }
         await this.loadAll();
       } finally {
@@ -204,6 +220,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         voiceGender: "",
         ttsVoice: this.normalizeTtsVoiceConfig(null),
         portraitFile: "",
+        gallery: [],
         isDefault: false,
       };
       this.editorType = "persona";
@@ -225,6 +242,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         voiceGender: p.voiceGender || "",
         ttsVoice: this.normalizeTtsVoiceConfig(p.ttsVoice),
         portraitFile: p.portraitFile || "",
+        gallery: Array.isArray(p.gallery) ? [...p.gallery] : [],
         isDefault: Boolean(p.isDefault),
       };
       this.editorType = "persona";
@@ -266,12 +284,19 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ imageModelId: this.newSessionForm.imageModelId || undefined }),
         });
-        const data = (await res.json()) as { error?: string; fileName: string };
+        const data = (await res.json()) as {
+          error?: string;
+          fileName: string;
+          item?: { gallery?: ImageArchiveEntry[] };
+        };
         if (!res.ok) {
           alert(data.error || "Porträt-Fehler");
           return;
         }
         this.personaForm.portraitFile = data.fileName;
+        if (Array.isArray(data.item?.gallery)) {
+          this.personaForm.gallery = [...data.item.gallery];
+        }
         await this.loadAll();
       } finally {
         this.personaPortraitLoading = false;
@@ -319,6 +344,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         imageFile: "",
         mapPrompt: "",
         mapFile: "",
+        gallery: [],
       };
       this.editorType = "location";
       this.viewMode = "editor";
@@ -344,6 +370,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         imageFile: l.imageFile || "",
         mapPrompt: l.mapPrompt || "",
         mapFile: l.mapFile || "",
+        gallery: Array.isArray(l.gallery) ? [...l.gallery] : [],
       };
       this.editorType = "location";
       this.viewMode = "editor";
@@ -431,7 +458,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         const data = (await res.json()) as {
           error?: string;
           fileName: string;
-          item?: { imagePrompt?: string };
+          item?: { imagePrompt?: string; gallery?: ImageArchiveEntry[] };
         };
         if (!res.ok) {
           alert(data.error || "Ortsbild-Fehler");
@@ -440,6 +467,9 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         this.locationForm.imageFile = data.fileName;
         if (data.item?.imagePrompt) {
           this.locationForm.imagePrompt = data.item.imagePrompt;
+        }
+        if (Array.isArray(data.item?.gallery)) {
+          this.locationForm.gallery = [...data.item.gallery];
         }
         await this.loadAll();
       } finally {
@@ -462,7 +492,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         const data = (await res.json()) as {
           error?: string;
           fileName: string;
-          item?: { mapPrompt?: string };
+          item?: { mapPrompt?: string; gallery?: ImageArchiveEntry[] };
         };
         if (!res.ok) {
           alert(data.error || "Karten-Fehler");
@@ -472,11 +502,141 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
         if (data.item?.mapPrompt) {
           this.locationForm.mapPrompt = data.item.mapPrompt;
         }
+        if (Array.isArray(data.item?.gallery)) {
+          this.locationForm.gallery = [...data.item.gallery];
+        }
         await this.loadAll();
         this.notify("Ortskarte generiert.");
       } finally {
         this.locationMapLoading = false;
       }
+    },
+
+    async uploadEntityImage(
+      entityType: "characters" | "personas" | "locations",
+      entityId: string,
+      kind: ImageArchiveKind,
+      event: Event,
+    ) {
+      const input = event.target as HTMLInputElement | null;
+      const file = input?.files?.[0];
+      if (input) input.value = "";
+      if (!file || !entityId) return;
+
+      try {
+        const dataUrl = await readFileAsDataUrl(file);
+        if (!dataUrl.startsWith("data:image/")) {
+          alert("Bitte eine gültige Bilddatei wählen.");
+          return;
+        }
+        const label = file.name.replace(/\.[^.]+$/, "").slice(0, 80);
+        const res = await fetch(`./api/${entityType}/${encodeURIComponent(entityId)}/gallery/upload`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ dataUrl, kind, label, activate: true }),
+        });
+        const data = (await res.json()) as {
+          error?: string;
+          item?: CharacterItem | PersonaItem | LocationItem;
+        };
+        if (!res.ok || !data.item) {
+          alert(data.error || "Upload fehlgeschlagen");
+          return;
+        }
+        if (entityType === "characters") {
+          const item = data.item as CharacterItem;
+          this.charForm.portraitFile = item.portraitFile || "";
+          this.charForm.gallery = Array.isArray(item.gallery) ? [...item.gallery] : [];
+        } else if (entityType === "personas") {
+          const item = data.item as PersonaItem;
+          this.personaForm.portraitFile = item.portraitFile || "";
+          this.personaForm.gallery = Array.isArray(item.gallery) ? [...item.gallery] : [];
+        } else {
+          const item = data.item as LocationItem;
+          this.locationForm.imageFile = item.imageFile || "";
+          this.locationForm.mapFile = item.mapFile || "";
+          this.locationForm.gallery = Array.isArray(item.gallery) ? [...item.gallery] : [];
+        }
+        await this.loadAll();
+        this.notify("Bild im Archiv gespeichert.");
+      } catch (err) {
+        alert(err instanceof Error ? err.message : "Upload fehlgeschlagen");
+      }
+    },
+
+    async activateEntityImage(
+      entityType: "characters" | "personas" | "locations",
+      entityId: string,
+      fileName: string,
+      kind?: ImageArchiveKind,
+    ) {
+      if (!entityId || !fileName) return;
+      const res = await fetch(`./api/${entityType}/${encodeURIComponent(entityId)}/gallery/activate`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fileName, kind }),
+      });
+      const data = (await res.json()) as {
+        error?: string;
+        item?: CharacterItem | PersonaItem | LocationItem;
+      };
+      if (!res.ok || !data.item) {
+        alert(data.error || "Bild konnte nicht aktiviert werden");
+        return;
+      }
+      if (entityType === "characters") {
+        const item = data.item as CharacterItem;
+        this.charForm.portraitFile = item.portraitFile || "";
+        this.charForm.gallery = Array.isArray(item.gallery) ? [...item.gallery] : [];
+      } else if (entityType === "personas") {
+        const item = data.item as PersonaItem;
+        this.personaForm.portraitFile = item.portraitFile || "";
+        this.personaForm.gallery = Array.isArray(item.gallery) ? [...item.gallery] : [];
+      } else {
+        const item = data.item as LocationItem;
+        this.locationForm.imageFile = item.imageFile || "";
+        this.locationForm.mapFile = item.mapFile || "";
+        this.locationForm.gallery = Array.isArray(item.gallery) ? [...item.gallery] : [];
+      }
+      await this.loadAll();
+      this.notify("Aktives Bild gewechselt.");
+    },
+
+    async deleteEntityImage(
+      entityType: "characters" | "personas" | "locations",
+      entityId: string,
+      fileName: string,
+    ) {
+      if (!entityId || !fileName) return;
+      if (!confirm("Dieses Bild aus dem Archiv entfernen?")) return;
+      const res = await fetch(
+        `./api/${entityType}/${encodeURIComponent(entityId)}/gallery/${encodeURIComponent(fileName)}`,
+        { method: "DELETE" },
+      );
+      const data = (await res.json()) as {
+        error?: string;
+        item?: CharacterItem | PersonaItem | LocationItem;
+      };
+      if (!res.ok || !data.item) {
+        alert(data.error || "Bild konnte nicht entfernt werden");
+        return;
+      }
+      if (entityType === "characters") {
+        const item = data.item as CharacterItem;
+        this.charForm.portraitFile = item.portraitFile || "";
+        this.charForm.gallery = Array.isArray(item.gallery) ? [...item.gallery] : [];
+      } else if (entityType === "personas") {
+        const item = data.item as PersonaItem;
+        this.personaForm.portraitFile = item.portraitFile || "";
+        this.personaForm.gallery = Array.isArray(item.gallery) ? [...item.gallery] : [];
+      } else {
+        const item = data.item as LocationItem;
+        this.locationForm.imageFile = item.imageFile || "";
+        this.locationForm.mapFile = item.mapFile || "";
+        this.locationForm.gallery = Array.isArray(item.gallery) ? [...item.gallery] : [];
+      }
+      await this.loadAll();
+      this.notify("Bild aus Archiv entfernt.");
     },
 
     async elaborateLocationMap() {

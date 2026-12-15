@@ -103,16 +103,25 @@ export async function runSkaldConsistencyCheck(options?: { notifyEventmate?: boo
 
   for (const p of personas) {
     checkAsset("persona", p.id, p.name, "portraitFile", p.portraitFile);
+    for (const entry of p.gallery ?? []) {
+      checkAsset("persona", p.id, p.name, "gallery", entry.fileName);
+    }
   }
 
   for (const c of characters) {
     checkAsset("character", c.id, c.name, "portraitFile", c.portraitFile);
+    for (const entry of c.gallery ?? []) {
+      checkAsset("character", c.id, c.name, "gallery", entry.fileName);
+    }
   }
 
   const parentById = new Map<string, string | undefined>(locations.map((l) => [l.id, l.parentId]));
   for (const l of locations) {
     checkAsset("location", l.id, l.name, "imageFile", l.imageFile);
     checkAsset("location", l.id, l.name, "mapFile", l.mapFile);
+    for (const entry of l.gallery ?? []) {
+      checkAsset("location", l.id, l.name, "gallery", entry.fileName);
+    }
 
     if (l.parentId && !locationIds.has(l.parentId)) {
       issues.push({
