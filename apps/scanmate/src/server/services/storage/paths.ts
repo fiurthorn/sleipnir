@@ -11,7 +11,7 @@ import { dirname, join, normalize, resolve } from "@std/path";
 import { stringify as stringifyYaml } from "@std/yaml";
 
 export const DOCUMENTS_DIR = Deno.env.get("SCANMATE_DATA_DIR") ||
-  new URL("../../../data/documents", import.meta.url).pathname;
+  new URL("../../../../data/documents", import.meta.url).pathname;
 
 export const PENDING_DIR = join(DOCUMENTS_DIR, ".pending");
 
