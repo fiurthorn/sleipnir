@@ -19,8 +19,9 @@ configRoutes.get("/config", (c) => {
   });
 });
 
-configRoutes.get("/assets/:file", async (c) => {
-  const asset = await readAssetBytes(c.req.param("file"));
+configRoutes.get("/assets/*", async (c) => {
+  const relPath = decodeURIComponent(c.req.path.replace(/^.*\/assets\//, ""));
+  const asset = await readAssetBytes(relPath);
   if (!asset) return c.text("Not found", 404);
   return new Response(asset.bytes as unknown as BodyInit, {
     headers: {

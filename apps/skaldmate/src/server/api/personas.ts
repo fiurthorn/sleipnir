@@ -65,7 +65,7 @@ personaRoutes.post("/personas/:id/portrait", async (c) => {
     const fileName = await generateAndSaveImage({
       prompt,
       modelId: parsed.data.imageModelId,
-      filePrefix: `persona_${persona.id}`,
+      filePrefix: `personas/${persona.id}/persona_${persona.id}`,
       aspectRatio: "1:1",
     });
     const gallery = buildGalleryWithImage(

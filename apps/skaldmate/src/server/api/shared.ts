@@ -86,7 +86,11 @@ export function registerGalleryRoutes<T extends GalleryEntityBase>(
 
     const kind = parsed.data.kind ?? options.defaultKind;
     const prefix = kind === "map" ? `${options.filePrefix}map` : options.filePrefix;
-    const fileName = await saveDataUrlAsAsset(parsed.data.dataUrl, `${prefix}_${entity.id}`);
+    const classDir = basePath.replace(/^\//, "");
+    const fileName = await saveDataUrlAsAsset(
+      parsed.data.dataUrl,
+      `${classDir}/${entity.id}/${prefix}_${entity.id}`,
+    );
     const previousFile = kind === "map" ? entity.mapFile : kind === "image" ? entity.imageFile : entity.portraitFile;
     const gallery = buildGalleryWithImage(
       entity.gallery,
@@ -118,6 +122,20 @@ export function registerGalleryRoutes<T extends GalleryEntityBase>(
     const updated = await options.saveEntity(
       applyActiveField({ ...entity, gallery } as T, kind, entry.fileName),
     );
+    return c.json({ item: updated });
+  });
+
+  router.delete(`${basePath}/:id/gallery`, async (c) => {
+    const entity = await options.getEntity(c.req.param("id"));
+    if (!entity) return c.json({ error: options.notFoundMsg }, 404);
+    const fileName = c.req.query("file")?.trim() ?? "";
+    if (!fileName) return c.json({ error: "Dateipfad fehlt" }, 400);
+    const nextGallery = (entity.gallery ?? []).filter((item) => item.fileName !== fileName);
+    let next: T = { ...entity, gallery: nextGallery };
+    if (next.portraitFile === fileName) next = { ...next, portraitFile: undefined };
+    if (next.imageFile === fileName) next = { ...next, imageFile: undefined };
+    if (next.mapFile === fileName) next = { ...next, mapFile: undefined };
+    const updated = await options.saveEntity(next);
     return c.json({ item: updated });
   });
 

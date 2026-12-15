@@ -104,7 +104,7 @@ chatRoutes.post("/sessions/:id/scene-image", async (c) => {
     const fileName = await generateAndSaveImage({
       prompt,
       modelId: parsed.data.imageModelId || session.imageModelId,
-      filePrefix: `scene_${session.id}`,
+      filePrefix: `scenes/${session.id}/scene_${session.id}`,
       aspectRatio: "16:9",
     });
 

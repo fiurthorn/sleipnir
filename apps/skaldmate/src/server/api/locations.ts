@@ -82,7 +82,7 @@ locationRoutes.post("/locations/:id/image", async (c) => {
     const fileName = await generateAndSaveImage({
       prompt,
       modelId: parsed.data.imageModelId,
-      filePrefix: `loc_${loc.id}`,
+      filePrefix: `locations/${loc.id}/loc_${loc.id}`,
       aspectRatio: "16:9",
     });
     const gallery = buildGalleryWithImage(
@@ -121,7 +121,7 @@ locationRoutes.post("/locations/:id/map", async (c) => {
     const fileName = await generateAndSaveImage({
       prompt,
       modelId: parsed.data.imageModelId,
-      filePrefix: `locmap_${loc.id}`,
+      filePrefix: `locations/${loc.id}/locmap_${loc.id}`,
       aspectRatio: "16:9",
     });
     const gallery = buildGalleryWithImage(

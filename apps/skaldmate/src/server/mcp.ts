@@ -817,20 +817,20 @@ export function createSkaldmateWorkshopTools(options?: { latestUploadedImage?: s
           if (targetType === "character") {
             const target = await findExistingByIdOrName(targetId, targetId, "char", getCharacter, listCharacters, (c) => c.name);
             if (!target) return { error: `Charakter '${targetId}' nicht gefunden.` };
-            const fileName = await saveDataUrlAsAsset(uploadedDataUrl, `char-${target.id}`);
+            const fileName = await saveDataUrlAsAsset(uploadedDataUrl, `characters/${target.id}/char-${target.id}`);
             const updated = await saveCharacter({ ...target, portraitFile: fileName });
             return { assigned: true, targetType, targetId: updated.id, targetName: updated.name, fileName };
           }
           if (targetType === "persona") {
             const target = await findExistingByIdOrName(targetId, targetId, "persona", getPersona, listPersonas, (p) => p.name);
             if (!target) return { error: `Persona '${targetId}' nicht gefunden.` };
-            const fileName = await saveDataUrlAsAsset(uploadedDataUrl, `persona-${target.id}`);
+            const fileName = await saveDataUrlAsAsset(uploadedDataUrl, `personas/${target.id}/persona-${target.id}`);
             const updated = await savePersona({ ...target, portraitFile: fileName });
             return { assigned: true, targetType, targetId: updated.id, targetName: updated.name, fileName };
           }
           const target = await findExistingByIdOrName(targetId, targetId, "loc", getLocation, listLocations, (l) => l.name);
           if (!target) return { error: `Ort '${targetId}' nicht gefunden.` };
-          const fileName = await saveDataUrlAsAsset(uploadedDataUrl, `loc-${target.id}`);
+          const fileName = await saveDataUrlAsAsset(uploadedDataUrl, `locations/${target.id}/loc-${target.id}`);
           const updated = await saveLocation({ ...target, imageFile: fileName });
           return { assigned: true, targetType, targetId: updated.id, targetName: updated.name, fileName };
         } catch (err) {

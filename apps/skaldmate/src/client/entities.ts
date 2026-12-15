@@ -610,7 +610,7 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
       if (!entityId || !fileName) return;
       if (!confirm("Dieses Bild aus dem Archiv entfernen?")) return;
       const res = await fetch(
-        `./api/${entityType}/${encodeURIComponent(entityId)}/gallery/${encodeURIComponent(fileName)}`,
+        `./api/${entityType}/${encodeURIComponent(entityId)}/gallery?file=${encodeURIComponent(fileName)}`,
         { method: "DELETE" },
       );
       const data = (await res.json()) as {

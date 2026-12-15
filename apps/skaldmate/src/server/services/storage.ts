@@ -6,7 +6,7 @@
  */
 
 import { ensureDir } from "@std/fs";
-import { basename, join, resolve } from "@std/path";
+import { dirname, join, resolve } from "@std/path";
 import { parse as parseYaml, stringify as stringifyYaml } from "@std/yaml";
 import {
   type Character,
@@ -592,21 +592,46 @@ export async function deleteSession(id: string): Promise<boolean> {
   return deletedYaml || deletedJson;
 }
 
-// Assets (generated portraits & scene images)
+// Assets (generated portraits & scene images under <class>/<id>/<name>)
+function sanitizeAssetRelPath(relPath: string): string {
+  const parts = relPath
+    .replace(/\\/g, "/")
+    .split("/")
+    .map((seg) => seg.trim())
+    .filter((seg) => seg.length > 0 && seg !== "." && seg !== "..")
+    .map((seg) => seg.replace(/[^a-zA-Z0-9._-]/g, "_"));
+  return parts.join("/");
+}
+
+async function collectAssetFilesRecursive(dir: string, prefix: string, out: string[]): Promise<void> {
+  for await (const entry of Deno.readDir(dir)) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory) {
+      await collectAssetFilesRecursive(full, rel, out);
+    } else if (entry.isFile) {
+      out.push(rel);
+    }
+  }
+}
+
 export async function saveAssetBytes(fileName: string, bytes: Uint8Array): Promise<string> {
   await initSkaldStorage();
-  const safeName = basename(fileName).replace(/[^a-zA-Z0-9._-]/g, "_");
-  await Deno.writeFile(join(getDirs().assetsDir, safeName), bytes);
-  return safeName;
+  const safePath = sanitizeAssetRelPath(fileName);
+  if (!safePath) throw new Error("Ungültiger Asset-Pfad");
+  const fullPath = join(getDirs().assetsDir, safePath);
+  await ensureDir(dirname(fullPath));
+  await Deno.writeFile(fullPath, bytes);
+  return safePath;
 }
 
 export async function readAssetBytes(fileName: string): Promise<{ bytes: Uint8Array; contentType: string } | null> {
   await initSkaldStorage();
-  const safeName = basename(fileName).replace(/[^a-zA-Z0-9._-]/g, "_");
-  if (!safeName) return null;
+  const safePath = sanitizeAssetRelPath(fileName);
+  if (!safePath) return null;
   try {
-    const bytes = await Deno.readFile(join(getDirs().assetsDir, safeName));
-    const lower = safeName.toLowerCase();
+    const bytes = await Deno.readFile(join(getDirs().assetsDir, safePath));
+    const lower = safePath.toLowerCase();
     const contentType = lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg" : lower.endsWith(".webp") ? "image/webp" : "image/png";
     return { bytes, contentType };
   } catch {
@@ -617,17 +642,13 @@ export async function readAssetBytes(fileName: string): Promise<{ bytes: Uint8Ar
 export async function listAssetFiles(): Promise<string[]> {
   await initSkaldStorage();
   const files: string[] = [];
-  for await (const entry of Deno.readDir(getDirs().assetsDir)) {
-    if (entry.isFile) {
-      files.push(entry.name);
-    }
-  }
+  await collectAssetFilesRecursive(getDirs().assetsDir, "", files);
   return files.sort();
 }
 
 export async function deleteAssetFile(fileName: string): Promise<boolean> {
   await initSkaldStorage();
-  const safeName = basename(fileName).replace(/[^a-zA-Z0-9._-]/g, "_");
-  if (!safeName) return false;
-  return await deleteFileIfExists(join(getDirs().assetsDir, safeName));
+  const safePath = sanitizeAssetRelPath(fileName);
+  if (!safePath) return false;
+  return await deleteFileIfExists(join(getDirs().assetsDir, safePath));
 }

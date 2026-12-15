@@ -75,7 +75,7 @@ characterRoutes.post("/characters/:id/portrait", async (c) => {
     const fileName = await generateAndSaveImage({
       prompt,
       modelId: parsed.data.imageModelId,
-      filePrefix: `portrait_${char.id}`,
+      filePrefix: `characters/${char.id}/portrait_${char.id}`,
       aspectRatio: "1:1",
     });
     const gallery = buildGalleryWithImage(
