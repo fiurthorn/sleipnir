@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ html.Name }} — Hermes</title>
+    <title>{{html .Name}} — Hermes</title>
     <style>
     :root {
       --bg: #2e3440;
@@ -567,15 +567,15 @@
         <div class="header-left">
           <div class="breadcrumbs">
           <a href="/">🏠</a>
-          {{ -range.Breadcrumbs }}
+          {{- range .Breadcrumbs}}
             {{- if eq .Text "/"}}
-              / <a href="{{ html.Link }}">data</a>
+              / <a href="{{html .Link}}">data</a>
             {{- else}}
-              / <a href="{{ html.Link }}">{{ html.Text }}</a>
-            {{ -end }}
-          {{ -end }}
+              / <a href="{{html .Link}}">{{html .Text}}</a>
+            {{- end}}
+          {{- end}}
         </div>
-          <h1>{{ html.Name }}</h1>
+          <h1>{{html .Name}}</h1>
         </div>
         <div class="controls">
           <input class="filter-input" id="filter" type="search" placeholder="Filtern…" aria-label="Einträge filtern">
@@ -591,18 +591,18 @@
       <li>
         <a class="item-link" href=".."><span class="icon">📁</span><span>..</span></a>
       </li>
-      {{ -end }}
-      {{ -range.Items }}
+      {{- end}}
+      {{- range .Items}}
       <li data-dir="{{.IsDir}}">
-        <a class="item-link" href="{{ html.URL }}">
-          <span class="icon">{{if .IsDir}}📁{{else}}📄{{ end }}</span>
-          <span>{{ html.Name }}</span>
+        <a class="item-link" href="{{html .URL}}">
+          <span class="icon">{{if .IsDir}}📁{{else}}📄{{end}}</span>
+          <span>{{html .Name}}</span>
         </a>
         {{- if not .IsDir}}
         <span class="meta">{{.HumanSize}}</span>
-        {{ -end }}
+        {{- end}}
       </li>
-      {{ -end }}
+      {{- end}}
     </ul>
     </main>
 
@@ -620,7 +620,7 @@
         </select>
         {{- if .CanGoUp}}
         <a class="lb-btn" href="..">⬆ Up</a>
-        {{ -end }}
+        {{- end}}
         <button type="button" class="lb-btn" id="lb-close-btn">⊞ Übersicht</button>
       </div>
       </div>
