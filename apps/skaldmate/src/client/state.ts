@@ -198,6 +198,7 @@ export function createInitialState(Alpine: SkaldAlpineInstance): Partial<SkaldSt
       mapFile: "",
       gallery: [],
     },
+    lightboxImage: null,
     gmForm: {
       id: "",
       name: "",

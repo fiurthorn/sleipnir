@@ -740,7 +740,9 @@ export const SkaldPage = () => {
                       <div class="relative inline-block">
                         <img
                           x-bind:src="charForm.portraitFile ? './api/assets/' + charForm.portraitFile : ''"
-                          class="w-20 h-20 rounded-xl object-cover border border-base-content/15"
+                          class="w-20 h-20 rounded-xl object-cover border border-base-content/15 cursor-pointer"
+                          x-on:click="openImageLightbox('characters', charForm.id, charForm.portraitFile, 'portrait')"
+                          title="Großansicht öffnen"
                         />
                         <button
                           type="button"
@@ -751,39 +753,6 @@ export const SkaldPage = () => {
                         >
                           ✕
                         </button>
-                      </div>
-                    </div>
-                    <div
-                      x-show="charForm.gallery && charForm.gallery.length > 0"
-                      class="flex flex-col gap-1.5"
-                      style="display: none;"
-                    >
-                      <span class="label-text text-xs opacity-70">Bild-Archiv (Klick zum Aktivieren)</span>
-                      <div class="flex flex-wrap gap-2">
-                        <template x-for="g in (charForm.gallery || [])" x-bind:key="g.fileName">
-                          <div class="relative group">
-                            <button
-                              type="button"
-                              class="rounded-lg overflow-hidden border transition-all block"
-                              x-bind:class="charForm.portraitFile === g.fileName ? 'border-primary ring-2 ring-primary/40' : 'border-base-content/15 hover:border-primary/60'"
-                              x-on:click="activateEntityImage('characters', charForm.id, g.fileName, 'portrait')"
-                              x-bind:title="g.label || 'Als aktives Porträt setzen'"
-                            >
-                              <img
-                                x-bind:src="'./api/assets/' + g.fileName"
-                                class="w-14 h-14 object-cover"
-                              />
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-circle btn-xs btn-error absolute -top-1.5 -right-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow scale-75"
-                              title="Aus Archiv löschen"
-                              x-on:click="deleteEntityImage('characters', charForm.id, g.fileName)"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </template>
                       </div>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -966,6 +935,39 @@ export const SkaldPage = () => {
                         emptyLabel="(Szenen-Standardmodell verwenden)"
                       />
                     </label>
+                    <div
+                      x-show="charForm.gallery && charForm.gallery.length > 0"
+                      class="flex flex-col gap-1.5 pt-2 border-t border-base-content/10"
+                      style="display: none;"
+                    >
+                      <span class="label-text text-xs opacity-70">Bild-Archiv (Klick für Großansicht &amp; Auswahl)</span>
+                      <div class="flex flex-wrap gap-2">
+                        <template x-for="g in (charForm.gallery || [])" x-bind:key="g.fileName">
+                          <div class="relative group w-[75px] h-[75px]">
+                            <button
+                              type="button"
+                              class="w-[75px] h-[75px] rounded-lg overflow-hidden border transition-all block"
+                              x-bind:class="charForm.portraitFile === g.fileName ? 'border-primary ring-2 ring-primary/40' : 'border-base-content/15 hover:border-primary/60'"
+                              x-on:click="openImageLightbox('characters', charForm.id, g.fileName, g.kind || 'portrait', g.label)"
+                              x-bind:title="g.label || 'Im Overlay öffnen'"
+                            >
+                              <img
+                                x-bind:src="'./api/assets/' + g.fileName"
+                                class="w-[75px] h-[75px] object-cover"
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-circle btn-xs btn-error absolute -top-1.5 -right-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow scale-75"
+                              title="Aus Archiv löschen"
+                              x-on:click="deleteEntityImage('characters', charForm.id, g.fileName)"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
                     <div class="flex justify-end gap-2 pt-2">
                       <button x-show="charForm.id" type="button" class="btn btn-xs btn-error btn-outline mr-auto" x-on:click="deleteCharacterForm">
                         Löschen
@@ -1021,7 +1023,9 @@ export const SkaldPage = () => {
                       <div class="relative inline-block">
                         <img
                           x-bind:src="personaForm.portraitFile ? './api/assets/' + personaForm.portraitFile : ''"
-                          class="w-20 h-20 rounded-xl object-cover border border-base-content/15"
+                          class="w-20 h-20 rounded-xl object-cover border border-base-content/15 cursor-pointer"
+                          x-on:click="openImageLightbox('personas', personaForm.id, personaForm.portraitFile, 'portrait')"
+                          title="Großansicht öffnen"
                         />
                         <button
                           type="button"
@@ -1032,39 +1036,6 @@ export const SkaldPage = () => {
                         >
                           ✕
                         </button>
-                      </div>
-                    </div>
-                    <div
-                      x-show="personaForm.gallery && personaForm.gallery.length > 0"
-                      class="flex flex-col gap-1.5"
-                      style="display: none;"
-                    >
-                      <span class="label-text text-xs opacity-70">Bild-Archiv (Klick zum Aktivieren)</span>
-                      <div class="flex flex-wrap gap-2">
-                        <template x-for="g in (personaForm.gallery || [])" x-bind:key="g.fileName">
-                          <div class="relative group">
-                            <button
-                              type="button"
-                              class="rounded-lg overflow-hidden border transition-all block"
-                              x-bind:class="personaForm.portraitFile === g.fileName ? 'border-primary ring-2 ring-primary/40' : 'border-base-content/15 hover:border-primary/60'"
-                              x-on:click="activateEntityImage('personas', personaForm.id, g.fileName, 'portrait')"
-                              x-bind:title="g.label || 'Als aktives Porträt setzen'"
-                            >
-                              <img
-                                x-bind:src="'./api/assets/' + g.fileName"
-                                class="w-14 h-14 object-cover"
-                              />
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-circle btn-xs btn-error absolute -top-1.5 -right-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow scale-75"
-                              title="Aus Archiv löschen"
-                              x-on:click="deleteEntityImage('personas', personaForm.id, g.fileName)"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </template>
                       </div>
                     </div>
                     <label class="flex flex-col gap-1 w-full">
@@ -1118,6 +1089,39 @@ export const SkaldPage = () => {
                       <input type="checkbox" class="checkbox checkbox-xs checkbox-primary" x-model="personaForm.isDefault" />
                       <span class="label-text text-xs">Als Standard-Persona für neue Szenen verwenden</span>
                     </label>
+                    <div
+                      x-show="personaForm.gallery && personaForm.gallery.length > 0"
+                      class="flex flex-col gap-1.5 pt-2 border-t border-base-content/10"
+                      style="display: none;"
+                    >
+                      <span class="label-text text-xs opacity-70">Bild-Archiv (Klick für Großansicht &amp; Auswahl)</span>
+                      <div class="flex flex-wrap gap-2">
+                        <template x-for="g in (personaForm.gallery || [])" x-bind:key="g.fileName">
+                          <div class="relative group w-[75px] h-[75px]">
+                            <button
+                              type="button"
+                              class="w-[75px] h-[75px] rounded-lg overflow-hidden border transition-all block"
+                              x-bind:class="personaForm.portraitFile === g.fileName ? 'border-primary ring-2 ring-primary/40' : 'border-base-content/15 hover:border-primary/60'"
+                              x-on:click="openImageLightbox('personas', personaForm.id, g.fileName, g.kind || 'portrait', g.label)"
+                              x-bind:title="g.label || 'Im Overlay öffnen'"
+                            >
+                              <img
+                                x-bind:src="'./api/assets/' + g.fileName"
+                                class="w-[75px] h-[75px] object-cover"
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-circle btn-xs btn-error absolute -top-1.5 -right-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow scale-75"
+                              title="Aus Archiv löschen"
+                              x-on:click="deleteEntityImage('personas', personaForm.id, g.fileName)"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
                     <div class="flex justify-end gap-2 pt-2">
                       <button x-show="personaForm.id" type="button" class="btn btn-xs btn-error btn-outline mr-auto" x-on:click="deletePersonaForm">
                         Löschen
@@ -1230,45 +1234,10 @@ export const SkaldPage = () => {
                         </div>
                         <img
                           x-bind:src="locationForm.mapFile ? './api/assets/' + locationForm.mapFile : ''"
-                          class="w-full h-auto object-cover"
+                          class="w-full h-auto object-cover cursor-pointer"
+                          x-on:click="openImageLightbox('locations', locationForm.id, locationForm.mapFile, 'map')"
+                          title="Großansicht öffnen"
                         />
-                      </div>
-                    </div>
-                    <div
-                      x-show="locationForm.gallery && locationForm.gallery.length > 0"
-                      class="flex flex-col gap-1.5"
-                      style="display: none;"
-                    >
-                      <span class="label-text text-xs opacity-70">Orts- &amp; Karten-Archiv (Klick zum Aktivieren)</span>
-                      <div class="flex flex-wrap gap-2">
-                        <template x-for="g in (locationForm.gallery || [])" x-bind:key="g.fileName">
-                          <div class="relative group">
-                            <button
-                              type="button"
-                              class="rounded-lg overflow-hidden border transition-all block"
-                              x-bind:class="(locationForm.imageFile === g.fileName || locationForm.mapFile === g.fileName) ? 'border-primary ring-2 ring-primary/40' : 'border-base-content/15 hover:border-primary/60'"
-                              x-on:click="activateEntityImage('locations', locationForm.id, g.fileName, g.kind)"
-                              x-bind:title="(g.kind === 'map' ? '🗺 Karte: ' : '🖼 Bild: ') + (g.label || g.fileName)"
-                            >
-                              <img
-                                x-bind:src="'./api/assets/' + g.fileName"
-                                class="w-20 h-14 object-cover"
-                              />
-                              <span
-                                class="absolute bottom-0.5 left-0.5 badge badge-xs bg-base-100/85 text-[10px]"
-                                x-text="g.kind === 'map' ? '🗺' : '🖼'"
-                              />
-                            </button>
-                            <button
-                              type="button"
-                              class="btn btn-circle btn-xs btn-error absolute -top-1.5 -right-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow scale-75"
-                              title="Aus Archiv löschen"
-                              x-on:click="deleteEntityImage('locations', locationForm.id, g.fileName)"
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        </template>
                       </div>
                     </div>
                     <label class="flex flex-col gap-1 w-full">
@@ -1391,6 +1360,43 @@ export const SkaldPage = () => {
                         x-model="locationForm.mapPrompt"
                       />
                     </label>
+                    <div
+                      x-show="locationForm.gallery && locationForm.gallery.length > 0"
+                      class="flex flex-col gap-1.5 pt-2 border-t border-base-content/10"
+                      style="display: none;"
+                    >
+                      <span class="label-text text-xs opacity-70">Orts- &amp; Karten-Archiv (Klick für Großansicht &amp; Auswahl)</span>
+                      <div class="flex flex-wrap gap-2">
+                        <template x-for="g in (locationForm.gallery || [])" x-bind:key="g.fileName">
+                          <div class="relative group w-[75px] h-[75px]">
+                            <button
+                              type="button"
+                              class="w-[75px] h-[75px] rounded-lg overflow-hidden border transition-all block"
+                              x-bind:class="(locationForm.imageFile === g.fileName || locationForm.mapFile === g.fileName) ? 'border-primary ring-2 ring-primary/40' : 'border-base-content/15 hover:border-primary/60'"
+                              x-on:click="openImageLightbox('locations', locationForm.id, g.fileName, g.kind || 'image', g.label)"
+                              x-bind:title="(g.kind === 'map' ? '🗺 Karte: ' : '🖼 Bild: ') + (g.label || g.fileName)"
+                            >
+                              <img
+                                x-bind:src="'./api/assets/' + g.fileName"
+                                class="w-[75px] h-[75px] object-cover"
+                              />
+                              <span
+                                class="absolute bottom-0.5 left-0.5 badge badge-xs bg-base-100/85 text-[10px]"
+                                x-text="g.kind === 'map' ? '🗺' : '🖼'"
+                              />
+                            </button>
+                            <button
+                              type="button"
+                              class="btn btn-circle btn-xs btn-error absolute -top-1.5 -right-1.5 opacity-0 group-hover:opacity-100 transition-opacity shadow scale-75"
+                              title="Aus Archiv löschen"
+                              x-on:click="deleteEntityImage('locations', locationForm.id, g.fileName)"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
                     <div class="flex justify-end gap-2 pt-2">
                       <button x-show="locationForm.id" type="button" class="btn btn-xs btn-error btn-outline mr-auto" x-on:click="deleteLocationForm">
                         Löschen
@@ -3264,6 +3270,73 @@ export const SkaldPage = () => {
               </div>
             </div>
           </form>
+          <div
+            x-show="lightboxImage"
+            x-on:click="if ($event.target === $event.currentTarget) closeImageLightbox()"
+            class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+            style="display: none;"
+          >
+            <div class="relative max-w-3xl w-full bg-base-200 rounded-2xl border border-base-content/20 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+              <div class="flex items-center justify-between px-4 py-2.5 border-b border-base-content/10">
+                <span
+                  class="text-xs font-mono opacity-80 truncate pr-4"
+                  x-text="lightboxImage ? (lightboxImage.label || lightboxImage.fileName) : ''"
+                />
+                <button
+                  type="button"
+                  class="btn btn-circle btn-xs btn-ghost"
+                  x-on:click="closeImageLightbox()"
+                  aria-label="Schließen"
+                >
+                  ✕
+                </button>
+              </div>
+              <div class="flex-1 min-h-0 flex items-center justify-center bg-black/40 p-3 overflow-auto">
+                <img
+                  x-bind:src="lightboxImage ? './api/assets/' + lightboxImage.fileName : ''"
+                  class="max-h-[70vh] max-w-full w-auto h-auto rounded-lg object-contain"
+                />
+              </div>
+              <div
+                x-show="lightboxImage"
+                class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-base-content/10 bg-base-200"
+              >
+                <div class="flex flex-wrap gap-2">
+                  <button
+                    x-show="lightboxImage && lightboxImage.entityType !== 'locations'"
+                    type="button"
+                    class="btn btn-xs btn-primary"
+                    x-on:click="lightboxImage && activateEntityImage(lightboxImage.entityType, lightboxImage.entityId, lightboxImage.fileName, 'portrait').then(() => closeImageLightbox())"
+                  >
+                    ✓ Als aktives Porträt setzen
+                  </button>
+                  <button
+                    x-show="lightboxImage && lightboxImage.entityType === 'locations'"
+                    type="button"
+                    class="btn btn-xs btn-outline"
+                    x-on:click="lightboxImage && activateEntityImage('locations', lightboxImage.entityId, lightboxImage.fileName, 'image').then(() => closeImageLightbox())"
+                  >
+                    🖼 Als Ortsbild setzen
+                  </button>
+                  <button
+                    x-show="lightboxImage && lightboxImage.entityType === 'locations'"
+                    type="button"
+                    class="btn btn-xs btn-primary"
+                    x-on:click="lightboxImage && activateEntityImage('locations', lightboxImage.entityId, lightboxImage.fileName, 'map').then(() => closeImageLightbox())"
+                  >
+                    🗺 Als Karte/Skizze setzen
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-error btn-outline"
+                  x-on:click="lightboxImage && deleteEntityImage(lightboxImage.entityType, lightboxImage.entityId, lightboxImage.fileName).then(() => closeImageLightbox())"
+                >
+                  🗑 Aus Archiv löschen
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       <div

@@ -639,6 +639,21 @@ export function createEntitiesMethods(): ThisType<SkaldStore> {
       this.notify("Bild aus Archiv entfernt.");
     },
 
+    openImageLightbox(
+      entityType: "characters" | "personas" | "locations",
+      entityId: string,
+      fileName: string,
+      kind: ImageArchiveKind,
+      label?: string,
+    ) {
+      if (!fileName) return;
+      this.lightboxImage = { entityType, entityId, fileName, kind, label };
+    },
+
+    closeImageLightbox() {
+      this.lightboxImage = null;
+    },
+
     async elaborateLocationMap() {
       if (!this.locationForm.name?.trim() || this.locationElaborateLoading) return;
       this.locationElaborateLoading = true;

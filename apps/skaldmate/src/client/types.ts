@@ -416,6 +416,13 @@ export interface SkaldStore extends SkaldAlpineMagics {
     mapFile: string;
     gallery: ImageArchiveEntry[];
   };
+  lightboxImage: {
+    entityType: "characters" | "personas" | "locations";
+    entityId: string;
+    fileName: string;
+    kind: ImageArchiveKind;
+    label?: string;
+  } | null;
 
   gmForm: {
     id: string;
@@ -698,6 +705,14 @@ export interface SkaldStore extends SkaldAlpineMagics {
     entityId: string,
     fileName: string,
   ): Promise<void>;
+  openImageLightbox(
+    entityType: "characters" | "personas" | "locations",
+    entityId: string,
+    fileName: string,
+    kind: ImageArchiveKind,
+    label?: string,
+  ): void;
+  closeImageLightbox(): void;
   elaborateLocationMap(): Promise<void>;
   deleteLocationForm(): Promise<void>;
   newGmForm(): void;
