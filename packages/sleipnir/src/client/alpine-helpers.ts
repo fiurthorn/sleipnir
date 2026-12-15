@@ -191,6 +191,22 @@ export function registerMateSwitcher(Alpine: AlpineInstance): void {
         if (!sub || !targetPort) return;
         link.href = hasSubdomainHost ? `${protocol}//${sub}${restHost}/${pathSuffix}` : `${protocol}//${hostname}:${targetPort}/${pathSuffix}`;
       });
+
+      root.querySelectorAll<HTMLAnchorElement>("a[data-mate-root-path]").forEach((link) => {
+        const rootPath = link.dataset.mateRootPath || "";
+        if (hostname.endsWith(".mate.fiurthorn.de")) {
+          link.href = `${protocol}//mate.fiurthorn.de/${rootPath}`;
+        } else if (
+          hostname === "mate.fiurthorn.de" ||
+          hostname === "midgard.corvus-phrygian.ts.net" ||
+          hostname === "midgard.fritz.box" ||
+          hostname === "midgard"
+        ) {
+          link.href = `${protocol}//${hostname}/${rootPath}`;
+        } else {
+          link.href = `https://mate.fiurthorn.de/${rootPath}`;
+        }
+      });
     },
   }));
 }

@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ html.Name }} — Hermes</title>
+    <style>
+    :root {
+      --bg: #2e3440;
+      --surface: #3b4252;
+      --surface-hover: #434c5e;
+      --border: #4c566a;
+      --text: #eceff4;
+      --muted: #d8dee9;
+      --accent: #88c0d0;
+      --vlc: #ff8800;
+      --vlc-text: #1a1d23;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    main {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .header-left {
+      min-width: 0;
+      flex: 1 1 240px;
+    }
+    .breadcrumbs {
+      font-size: 0.95rem;
+      color: var(--muted);
+      word-break: break-word;
+    }
+    .breadcrumbs a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .breadcrumbs a:hover {
+      text-decoration: underline;
+    }
+    h1 {
+      margin: 0.35rem 0 0;
+      font-size: 1.25rem;
+      word-break: break-word;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex: 0 1 auto;
+    }
+    .filter-input {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.4rem 0.65rem;
+      font-size: 0.88rem;
+      width: 180px;
+      outline: none;
+    }
+    .filter-input:focus {
+      border-color: var(--accent);
+    }
+    .filter-input::placeholder {
+      color: var(--muted);
+      opacity: 0.7;
+    }
+    .view-toggle {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      background: var(--surface);
+      flex: 0 0 auto;
+    }
+    .view-toggle button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 0.4rem 0.75rem;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    .view-toggle button.active {
+      background: var(--accent);
+      color: #1a1d23;
+      font-weight: 600;
+    }
+
+    /* List mode */
+    ul.listing {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    ul.listing li {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+    }
+    ul.listing li:last-child {
+      border-bottom: none;
+    }
+    ul.listing li:hover {
+      background: var(--surface-hover);
+    }
+
+    /* Grid mode */
+    ul.listing.grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 0.75rem;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      overflow: visible;
+    }
+    ul.listing.grid li {
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: space-between;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem;
+      min-height: 110px;
+    }
+    ul.listing.grid li:hover {
+      background: var(--surface-hover);
+    }
+    ul.listing.grid a.item-link {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.4rem;
+    }
+    ul.listing.grid .icon {
+      font-size: 1.5rem;
+    }
+    ul.listing.grid .item-actions {
+      align-self: flex-start;
+    }
+
+    a.item-link {
+      flex: 1 1 auto;
+      min-width: 0;
+      color: var(--text);
+      text-decoration: none;
+      word-break: break-word;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    a.item-link:hover {
+      color: var(--accent);
+    }
+    .meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .item-actions {
+      flex: 0 0 auto;
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .vlc-btn,
+    .player-btn {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.48rem 0.85rem;
+      min-height: 38px;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.88rem;
+      text-decoration: none;
+      white-space: nowrap;
+      border: none;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .vlc-btn {
+      background: var(--vlc);
+      color: var(--vlc-text);
+    }
+    .player-btn {
+      background: var(--accent);
+      color: var(--vlc-text);
+    }
+    .vlc-btn:hover,
+    .player-btn:hover {
+      filter: brightness(1.08);
+    }
+    .thumb {
+      width: 28px;
+      height: 28px;
+      object-fit: cover;
+      border-radius: 4px;
+      flex-shrink: 0;
+    }
+    ul.listing.grid .thumb {
+      width: 100%;
+      height: 115px;
+      border-radius: 6px;
+    }
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      background: rgba(20, 24, 32, 0.95);
+      display: flex;
+      flex-direction: column;
+      padding: 0.75rem;
+      gap: 0.65rem;
+    }
+    .lightbox[hidden] {
+      display: none;
+    }
+    .lb-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.45rem 0.7rem;
+    }
+    .lb-title {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--text);
+      min-width: 0;
+      flex: 1 1 180px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .lb-count {
+      font-size: 0.8rem;
+      font-family: ui-monospace, monospace;
+      color: var(--accent);
+      margin-right: 0.35rem;
+    }
+    .lb-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .lb-btn,
+    .lb-select {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 0.35rem 0.65rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .lb-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .lb-btn.active {
+      background: var(--accent);
+      color: #1a1d23;
+      border-color: var(--accent);
+    }
+    .lb-stage {
+      position: relative;
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .lb-img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      border-radius: 6px;
+      user-select: none;
+      transition: filter 0.18s ease, opacity 0.18s ease;
+    }
+    .lb-img.loading {
+      filter: blur(6px);
+      opacity: 0.65;
+    }
+    .lb-loader {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .lb-loader[hidden] {
+      display: none;
+    }
+    .lb-loader svg {
+      width: clamp(56px, 12vw, 92px);
+      height: auto;
+      filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.65));
+      animation: lb-pulse 1.25s ease-in-out infinite;
+    }
+    @keyframes lb-pulse {
+      0%,
+      100% {
+        opacity: 0.55;
+        transform: scale(0.96);
+      }
+      50% {
+        opacity: 1;
+        transform: scale(1.03);
+      }
+    }
+    .lb-nav {
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 44px;
+      height: 56px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: rgba(46, 52, 64, 0.78);
+      color: var(--text);
+      font-size: 1.5rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .lb-nav:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .lb-prev {
+      left: 0.4rem;
+    }
+    .lb-next {
+      right: 0.4rem;
+    }
+    body.has-player {
+      padding-bottom: 52vh;
+    }
+    .mini-player {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 900;
+      min-height: 48vh;
+      max-height: 55vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--surface);
+      border-top: 2px solid var(--accent);
+      box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.45);
+      padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    }
+    .mini-player[hidden] {
+      display: none;
+    }
+    .mp-inner {
+      width: 100%;
+      max-width: 1100px;
+      margin: 0 auto;
+      flex: 1 1 auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.85rem;
+    }
+    .mp-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+    .mp-info {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+    .mp-title {
+      font-size: 1.08rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mp-sub {
+      font-size: 0.88rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mp-top-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex: 0 0 auto;
+    }
+    .mp-progress {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+    }
+    .mp-seek {
+      flex: 1 1 auto;
+      min-width: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 10px;
+    }
+    .mp-time {
+      font-size: 0.88rem;
+      font-family: ui-monospace, monospace;
+      color: var(--muted);
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    .mp-controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+    }
+    .mp-btn {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 0.7rem 1.1rem;
+      min-height: 52px;
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .mp-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .mp-btn.primary {
+      background: var(--accent);
+      color: var(--vlc-text);
+      border-color: var(--accent);
+      min-width: 78px;
+      min-height: 56px;
+      font-size: 1.2rem;
+    }
+    .mp-btn.primary:hover {
+      filter: brightness(1.08);
+      color: var(--vlc-text);
+    }
+    .mp-btn.active {
+      background: var(--accent);
+      color: var(--vlc-text);
+      border-color: var(--accent);
+    }
+    .mp-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+    .mp-playlist {
+      flex: 1 1 auto;
+      max-height: 24vh;
+      overflow-y: auto;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .mp-playlist[hidden] {
+      display: none;
+    }
+    .mp-playlist li {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.6rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+    .mp-playlist li:last-child {
+      border-bottom: none;
+    }
+    .mp-playlist li:hover {
+      background: var(--surface-hover);
+    }
+    .mp-playlist li.active {
+      background: var(--surface-hover);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .mp-playlist .mp-idx {
+      font-family: ui-monospace, monospace;
+      font-size: 0.75rem;
+      color: var(--muted);
+      min-width: 2rem;
+    }
+    @media (max-width: 600px) {
+      ul.listing:not(.grid) .meta {
+        display: none;
+      }
+      body {
+        padding: 0.65rem;
+      }
+      body.has-player {
+        padding-bottom: 13.5rem;
+      }
+      .mp-btn {
+        padding: 0.4rem 0.55rem;
+        font-size: 0.82rem;
+      }
+    }
+    </style>
+    <!-- SLEIPNIR_HEAD -->
+  </head>
+  <body>
+    <!-- SLEIPNIR_MATE_SWITCHER -->
+    <main>
+      <header>
+        <div class="header-left">
+          <div class="breadcrumbs">
+          <a href="/">🏠</a>
+          {{ -range.Breadcrumbs }}
+            {{- if eq .Text "/"}}
+              / <a href="{{ html.Link }}">data</a>
+            {{- else}}
+              / <a href="{{ html.Link }}">{{ html.Text }}</a>
+            {{ -end }}
+          {{ -end }}
+        </div>
+          <h1>{{ html.Name }}</h1>
+        </div>
+        <div class="controls">
+          <input class="filter-input" id="filter" type="search" placeholder="Filtern…" aria-label="Einträge filtern">
+          <div class="view-toggle" role="group" aria-label="Ansicht">
+            <button type="button" data-view="list">Liste</button>
+            <button type="button" data-view="grid">Grid</button>
+          </div>
+        </div>
+      </header>
+
+      <ul class="listing grid" id="listing">
+      {{- if .CanGoUp}}
+      <li>
+        <a class="item-link" href=".."><span class="icon">📁</span><span>..</span></a>
+      </li>
+      {{ -end }}
+      {{ -range.Items }}
+      <li data-dir="{{.IsDir}}">
+        <a class="item-link" href="{{ html.URL }}">
+          <span class="icon">{{if .IsDir}}📁{{else}}📄{{ end }}</span>
+          <span>{{ html.Name }}</span>
+        </a>
+        {{- if not .IsDir}}
+        <span class="meta">{{.HumanSize}}</span>
+        {{ -end }}
+      </li>
+      {{ -end }}
+    </ul>
+    </main>
+
+    <div class="lightbox" id="lightbox" hidden>
+      <div class="lb-bar">
+        <div class="lb-title"><span class="lb-count" id="lb-count"></span><span id="lb-name"></span></div>
+        <div class="lb-actions">
+        <button type="button" class="lb-btn" id="lb-prev-btn">‹ Prev</button>
+        <button type="button" class="lb-btn" id="lb-next-btn">Next ›</button>
+        <button type="button" class="lb-btn" id="lb-timer-btn">▶ Timer</button>
+        <select class="lb-select" id="lb-timer-sec" aria-label="Diashow-Intervall">
+          <option value="3">3s</option>
+          <option value="5" selected>5s</option>
+          <option value="10">10s</option>
+        </select>
+        {{- if .CanGoUp}}
+        <a class="lb-btn" href="..">⬆ Up</a>
+        {{ -end }}
+        <button type="button" class="lb-btn" id="lb-close-btn">⊞ Übersicht</button>
+      </div>
+      </div>
+      <div class="lb-stage" id="lb-stage">
+        <button type="button" class="lb-nav lb-prev" id="lb-stage-prev" aria-label="Vorheriges Bild">‹</button>
+        <img class="lb-img" id="lb-img" alt="">
+        <div class="lb-loader" id="lb-loader" hidden aria-label="Bild wird geladen">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 336 336" aria-hidden="true" fill="none">
+            <defs>
+              <linearGradient id="fiurthorn-copper" x1="25" y1="265" x2="255" y2="135" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#9e3b26" />
+                <stop offset="32%" stop-color="#c85a32" />
+                <stop offset="62%" stop-color="#e57545" />
+                <stop offset="84%" stop-color="#ecc8b0" />
+                <stop offset="100%" stop-color="#fbf3e8" />
+              </linearGradient>
+            </defs>
+            <g transform="translate(32, 5)" fill="url(#fiurthorn-copper)" fill-rule="evenodd">
+              <path
+                d="M 250.50 59.50 C 250.20 59.09, 249.90 59.00, 249.50 59.00 C 249.10 59.00, 248.54 59.00, 248.50 59.50 C 248.30 61.90, 248.70 67.20, 248.49 71.00 C 248.30 74.40, 248.16 75.17, 247.45 78.50 C 246.41 83.30, 244.79 90.10, 243.32 95.00 C 242.21 98.72, 241.72 99.60, 240.12 103.00 C 238.52 106.40, 237.19 108.90, 235.33 112.00 C 233.50 115.05, 233.13 115.78, 230.83 118.50 C 227.96 121.89, 224.87 125.48, 221.00 128.95 C 217.13 132.41, 215.70 133.35, 211.50 135.83 C 207.30 138.30, 204.60 139.50, 200.00 141.33 C 195.40 143.15, 193.79 143.75, 188.50 144.95 C 180.20 146.81, 168.00 148.33, 158.50 150.67 C 150.42 152.67, 147.90 153.67, 141.00 156.67 C 134.10 159.67, 130.10 161.81, 124.00 165.68 C 117.90 169.55, 115.29 171.84, 110.50 176.01 C 105.71 180.17, 103.62 182.50, 100.05 186.50 C 96.49 190.50, 95.65 191.48, 92.67 196.00 C 89.64 200.60, 87.08 205.20, 84.88 209.50 C 83.12 212.95, 82.92 213.83, 81.67 217.50 C 80.01 222.40, 77.99 228.10, 76.55 234.00 C 75.16 239.75, 74.94 241.09, 74.51 247.00 C 74.00 254.00, 73.80 261.20, 74.01 269.00 C 74.21 276.68, 74.42 279.20, 75.55 286.00 C 76.69 292.80, 78.26 298.30, 79.68 303.00 C 80.61 306.08, 81.20 307.00, 82.67 309.50 C 84.15 312.00, 84.69 313.14, 87.05 315.50 C 89.42 317.87, 91.21 319.34, 94.50 321.33 C 97.79 323.32, 99.09 324.80, 103.50 325.44 C 109.20 326.26, 116.90 326.17, 123.00 325.45 C 128.17 324.83, 130.10 323.29, 134.00 321.83 C 137.90 320.36, 138.90 320.02, 142.50 318.12 C 146.10 316.22, 148.40 314.85, 152.00 312.33 C 155.60 309.80, 157.11 308.66, 160.50 305.49 C 163.89 302.33, 165.68 300.50, 168.95 296.50 C 172.21 292.50, 174.29 289.50, 176.83 285.50 C 179.28 281.62, 179.76 280.69, 181.62 276.50 C 183.62 272.00, 185.15 268.20, 186.82 263.00 C 188.49 257.80, 188.93 256.21, 189.95 250.50 C 190.98 244.70, 191.58 239.90, 191.99 234.00 C 192.40 228.16, 192.19 225.40, 191.99 221.00 C 191.81 216.93, 191.25 214.25, 191.00 212.00 C 195.50 210.34, 203.60 207.61, 209.00 205.38 C 213.19 203.64, 214.08 203.12, 218.00 200.83 C 222.30 198.32, 225.20 196.79, 230.50 192.83 C 235.80 188.86, 240.43 184.87, 244.49 181.00 C 247.69 177.96, 248.23 176.90, 250.83 173.50 C 253.43 170.10, 254.96 168.57, 257.49 164.00 C 260.49 158.60, 263.53 152.30, 265.82 146.50 C 267.79 141.51, 268.01 139.90, 268.95 135.00 C 269.88 130.10, 270.28 127.60, 270.49 122.00 C 270.70 116.40, 270.73 113.10, 269.99 107.00 C 269.26 100.90, 268.25 96.80, 266.82 91.50 C 265.45 86.42, 264.89 85.10, 262.83 80.50 C 260.76 75.90, 258.96 72.70, 256.49 68.50 C 254.03 64.30, 251.90 61.40, 250.50 59.50 Z M 253.00 116.50 C 253.12 116.62, 253.48 116.68, 253.50 117.00 C 253.59 118.50, 253.80 120.87, 253.45 124.00 C 253.03 127.60, 252.27 131.40, 251.45 135.00 C 250.71 138.21, 250.56 138.95, 249.32 142.00 C 247.70 146.00, 246.39 149.90, 243.33 155.00 C 240.26 160.10, 238.26 162.83, 233.99 167.50 C 229.73 172.17, 227.30 174.37, 222.00 178.33 C 216.70 182.28, 213.70 184.08, 207.50 187.28 C 201.30 190.48, 197.60 192.06, 191.00 194.32 C 184.40 196.58, 178.15 197.43, 174.50 198.56 C 173.52 198.87, 173.12 199.21, 172.73 200.00 C 172.35 200.79, 172.40 201.38, 172.55 202.50 C 172.90 204.90, 173.86 208.00, 174.45 212.00 C 175.03 216.00, 175.28 218.40, 175.49 222.50 C 175.70 226.60, 175.70 228.40, 175.49 232.50 C 175.28 236.60, 175.08 238.90, 174.45 243.00 C 173.81 247.10, 173.45 248.80, 172.33 253.00 C 171.20 257.20, 170.37 260.00, 168.83 264.00 C 167.29 268.00, 166.83 269.11, 164.62 273.00 C 162.34 277.00, 160.37 280.10, 157.45 284.00 C 154.52 287.90, 152.79 289.73, 150.00 292.50 C 147.31 295.16, 146.10 295.90, 143.50 297.83 C 140.90 299.75, 140.07 300.43, 137.00 302.12 C 133.90 303.82, 131.10 305.06, 128.00 306.33 C 125.15 307.49, 124.52 307.87, 121.50 308.45 C 118.20 309.08, 114.80 309.62, 111.50 309.49 C 108.48 309.38, 107.40 308.84, 105.00 307.83 C 102.60 306.82, 101.46 306.51, 99.50 304.45 C 97.54 302.38, 96.41 300.97, 95.18 297.50 C 93.69 293.31, 92.97 289.89, 92.05 283.50 C 91.12 277.00, 90.71 271.90, 90.51 265.00 C 90.31 258.10, 90.55 254.70, 91.05 249.00 C 91.56 243.33, 92.23 240.50, 93.05 236.50 C 93.76 233.06, 93.89 232.26, 95.18 229.00 C 97.19 223.90, 100.25 216.60, 103.12 211.00 C 105.57 206.24, 106.06 205.05, 109.55 201.00 C 114.03 195.81, 120.81 189.32, 125.50 185.05 C 128.57 182.26, 129.46 181.85, 133.00 179.68 C 136.80 177.35, 140.70 175.28, 144.50 173.38 C 147.78 171.74, 148.54 171.41, 152.00 170.18 C 155.50 168.94, 157.41 168.18, 162.00 167.17 C 169.50 165.52, 182.40 163.41, 189.50 161.95 C 193.15 161.19, 193.96 160.97, 197.50 159.83 C 201.60 158.50, 205.90 157.03, 210.00 155.33 C 213.72 153.79, 214.70 153.20, 218.00 151.33 C 221.30 149.45, 222.86 148.64, 226.50 145.95 C 230.29 143.15, 233.46 140.62, 236.95 137.33 C 240.38 134.09, 241.13 133.30, 243.95 129.50 C 246.96 125.43, 250.19 119.60, 252.00 117.00 C 252.29 116.59, 252.75 116.62, 253.00 116.50 Z" />
+              <path
+                d="M 92.50 0.00 C 91.73 -0.47, 91.00 0.00, 90.50 0.00 C 90.38 0.50, 89.86 1.08, 90.01 2.00 C 90.70 6.30, 93.16 13.90, 93.95 21.50 C 94.73 29.10, 94.77 32.50, 93.95 40.00 C 93.12 47.50, 91.85 52.20, 89.82 59.00 C 87.79 65.80, 87.03 67.49, 83.78 74.00 C 79.99 81.60, 74.64 90.00, 70.88 97.00 C 68.04 102.30, 66.48 106.50, 65.00 109.00 C 64.64 109.61, 63.88 109.38, 63.50 109.50 C 63.26 108.75, 62.73 107.90, 62.55 106.50 C 62.14 103.30, 62.33 98.00, 61.45 93.50 C 60.57 89.06, 59.61 87.20, 58.11 84.00 C 56.64 80.85, 56.21 80.13, 53.95 77.50 C 51.62 74.80, 48.39 71.90, 46.50 70.50 C 45.78 69.96, 45.00 70.30, 44.50 70.50 C 44.03 70.69, 44.00 71.00, 44.00 71.50 C 44.00 73.20, 44.60 75.62, 44.49 79.00 C 44.38 82.40, 44.28 84.28, 43.45 88.50 C 42.51 93.20, 42.23 96.45, 39.83 102.50 C 37.16 109.20, 34.61 113.80, 30.12 122.00 C 25.63 130.20, 21.43 136.20, 17.38 143.50 C 13.72 150.10, 12.62 152.00, 9.88 158.50 C 7.14 165.00, 5.64 168.90, 3.67 176.00 C 1.71 183.10, 0.79 186.00, 0.05 194.00 C -0.68 202.00, -0.49 209.00, 0.01 216.00 C 0.43 221.95, 1.08 223.22, 2.55 229.00 C 4.09 235.00, 5.31 239.80, 7.67 246.00 C 10.04 252.20, 11.88 255.40, 14.38 260.00 C 16.68 264.23, 17.25 265.17, 20.17 269.00 C 23.81 273.77, 26.69 278.06, 32.55 283.83 C 38.42 289.59, 43.61 293.69, 49.50 297.82 C 54.72 301.48, 59.20 303.16, 62.00 304.50 C 62.61 304.79, 63.12 304.50, 63.50 304.50 C 63.62 304.12, 64.09 303.71, 64.00 303.00 C 63.52 299.40, 62.11 290.29, 61.11 286.50 C 60.74 285.09, 60.11 284.99, 59.00 284.05 C 55.68 281.25, 49.29 276.91, 44.50 272.50 C 39.83 268.19, 37.72 265.20, 35.05 262.00 C 33.12 259.67, 32.69 259.12, 31.17 256.50 C 29.14 253.00, 26.88 248.80, 24.88 244.50 C 22.95 240.34, 22.46 239.41, 21.18 235.00 C 19.61 229.60, 17.99 222.40, 17.05 217.50 C 16.46 214.40, 16.50 213.66, 16.50 210.50 C 16.50 206.20, 16.54 201.40, 17.05 196.00 C 17.57 190.60, 18.23 187.50, 19.05 183.50 C 19.76 180.07, 19.98 179.30, 21.17 176.00 C 22.84 171.40, 23.89 167.15, 27.38 160.50 C 31.58 152.50, 38.75 141.40, 42.17 136.00 C 42.99 134.70, 43.92 134.12, 44.50 133.50 C 44.88 133.88, 45.79 134.07, 46.00 135.00 C 46.61 137.70, 46.62 142.60, 47.55 147.00 C 48.49 151.40, 49.25 153.40, 50.67 157.00 C 52.10 160.60, 52.60 161.70, 54.67 165.00 C 56.74 168.30, 58.64 170.84, 61.01 173.50 C 63.19 175.96, 64.00 176.66, 66.50 178.32 C 69.00 179.98, 70.50 181.00, 73.50 181.82 C 76.50 182.65, 79.10 182.71, 81.50 182.45 C 83.49 182.23, 84.50 180.99, 85.50 180.50 C 83.79 175.75, 80.36 166.80, 78.67 161.50 C 77.62 158.21, 77.37 157.44, 77.05 154.00 C 76.62 149.30, 76.41 142.80, 76.51 138.00 C 76.58 134.37, 76.92 133.40, 77.55 130.00 C 78.19 126.60, 78.61 124.50, 79.67 121.00 C 80.74 117.50, 81.06 116.16, 82.88 112.50 C 86.07 106.10, 91.73 96.50, 95.62 89.00 C 98.83 82.80, 100.19 79.90, 102.33 75.00 C 104.35 70.37, 104.85 69.34, 106.32 64.50 C 108.05 58.80, 109.86 50.30, 111.00 46.50 C 111.18 45.89, 111.75 45.75, 112.00 45.50 C 112.50 45.88, 113.47 46.01, 114.00 47.00 C 115.16 49.20, 116.43 52.11, 117.82 56.50 C 119.21 60.90, 120.22 65.50, 120.95 69.00 C 121.40 71.21, 121.45 71.74, 121.45 74.00 C 121.45 79.20, 122.03 86.60, 120.95 95.00 C 119.86 103.40, 116.95 110.40, 116.00 116.00 C 115.47 119.11, 115.75 120.50, 116.17 123.00 C 116.60 125.50, 117.25 126.70, 118.12 128.50 C 118.96 130.22, 119.38 130.78, 120.55 132.00 C 121.73 133.22, 122.30 133.68, 124.00 134.62 C 125.79 135.61, 127.50 136.37, 129.50 136.95 C 131.46 137.51, 131.97 137.65, 134.00 137.49 C 136.10 137.33, 137.70 136.95, 140.00 136.12 C 142.30 135.28, 143.25 134.94, 145.50 133.32 C 147.90 131.60, 149.54 130.56, 151.99 127.50 C 155.09 123.64, 158.75 117.38, 161.00 114.00 C 161.50 114.38, 162.40 114.80, 163.00 115.50 C 163.60 116.20, 163.75 116.53, 163.99 117.50 C 164.83 120.80, 166.28 128.75, 167.18 132.00 C 167.45 132.96, 167.52 133.64, 168.51 133.77 C 170.57 134.03, 174.70 133.71, 177.50 133.33 C 179.82 133.01, 181.20 132.54, 182.49 131.88 C 183.44 131.39, 183.82 131.06, 183.95 130.00 C 184.14 128.43, 183.90 126.67, 183.45 124.00 C 182.92 120.90, 182.39 118.20, 181.33 114.50 C 180.26 110.80, 179.66 109.10, 178.12 105.50 C 176.57 101.90, 175.94 100.30, 173.62 96.50 C 171.29 92.70, 170.23 90.57, 166.49 86.50 C 162.27 81.90, 155.60 76.00, 152.50 73.50 C 151.95 73.05, 151.13 73.30, 151.00 74.00 C 150.29 77.80, 150.22 86.20, 148.95 92.50 C 147.72 98.54, 146.61 101.00, 144.62 105.50 C 142.63 110.00, 140.72 112.60, 138.99 115.00 C 137.97 116.43, 137.00 117.20, 136.00 117.50 C 135.04 117.79, 134.50 116.75, 134.00 116.50 C 135.11 110.50, 137.45 99.80, 138.45 92.50 C 139.21 86.92, 139.20 85.63, 139.00 80.00 C 138.80 74.30, 138.58 70.30, 137.45 64.00 C 136.31 57.70, 135.39 54.30, 133.32 48.50 C 131.25 42.70, 130.29 40.50, 127.12 35.00 C 123.94 29.50, 121.67 26.09, 117.45 21.00 C 113.22 15.91, 110.99 13.75, 106.00 9.55 C 101.01 5.35, 95.60 1.91, 92.50 0.00 Z" />
+            </g>
+          </svg>
+        </div>
+        <button type="button" class="lb-nav lb-next" id="lb-stage-next" aria-label="Nächstes Bild">›</button>
+      </div>
+    </div>
+
+    <section class="mini-player" id="mini-player" hidden aria-label="Audio Mini-Player">
+      <div class="mp-inner">
+        <div class="mp-top">
+          <div class="mp-info">
+            <div class="mp-title" id="mp-title">Bereit</div>
+            <div class="mp-sub" id="mp-sub"></div>
+          </div>
+          <div class="mp-top-actions">
+            <button type="button" class="mp-btn" id="mp-speed-btn" title="Wiedergabegeschwindigkeit">1×</button>
+            <button type="button" class="mp-btn" id="mp-reset-btn" title="Gespeicherte Position löschen &amp; von vorne starten">⟲ Neu</button>
+            <button type="button" class="mp-btn" id="mp-list-btn" title="Playlist anzeigen">☰</button>
+            <button type="button" class="mp-btn" id="mp-close-btn" title="Player schließen">✕</button>
+          </div>
+        </div>
+        <div class="mp-progress">
+          <span class="mp-time" id="mp-cur">0:00</span>
+          <input type="range" class="mp-seek" id="mp-seek" min="0" max="100" value="0" step="1" aria-label="Position">
+          <span class="mp-time" id="mp-dur">0:00</span>
+        </div>
+        <div class="mp-controls">
+          <button type="button" class="mp-btn" id="mp-prev-btn" title="Vorherige Datei">⏮</button>
+          <button type="button" class="mp-btn" id="mp-rew-btn" title="15 Sekunden zurück">↺ 15s</button>
+          <button type="button" class="mp-btn primary" id="mp-play-btn" title="Abspielen / Pause">▶</button>
+          <button type="button" class="mp-btn" id="mp-fwd-btn" title="15 Sekunden vor">15s ↻</button>
+          <button type="button" class="mp-btn" id="mp-next-btn" title="Nächste Datei">⏭</button>
+        </div>
+        <ul class="mp-playlist" id="mp-playlist" hidden></ul>
+      </div>
+    </section>
+
+    <script>
+    (function () {
+      const STORAGE_KEY = "hermes_browse_view";
+      const listing = document.getElementById("listing");
+      const buttons = document.querySelectorAll(".view-toggle button");
+
+      function applyView(view) {
+        const isGrid = view === "grid";
+        listing.classList.toggle("grid", isGrid);
+        for (const btn of buttons) {
+          btn.classList.toggle("active", btn.dataset.view === (isGrid ? "grid" : "list"));
+        }
+      }
+
+      const savedView = localStorage.getItem(STORAGE_KEY) || "grid";
+      applyView(savedView);
+
+      for (const btn of buttons) {
+        btn.addEventListener("click", function () {
+          const view = btn.dataset.view;
+          localStorage.setItem(STORAGE_KEY, view);
+          applyView(view);
+        });
+      }
+
+      const filterInput = document.getElementById("filter");
+      const allEntries = document.querySelectorAll("ul.listing li[data-dir]");
+      filterInput.addEventListener("input", function () {
+        const q = filterInput.value.trim().toLowerCase();
+        for (const li of allEntries) {
+          const text = li.querySelector("a.item-link")?.textContent.toLowerCase() || "";
+          li.style.display = !q || text.includes(q) ? "" : "none";
+        }
+      });
+
+      const mediaRe = /\.(m3u8?|mp3|ogg|m4a|m4b|flac|opus|wav|aac|wma|mp4|mkv|avi|webm|mov|m4v|mpg|mpeg|ts)$/i;
+      const playlistRe = /\.m3u8?$/i;
+      const items = document.querySelectorAll('ul.listing li[data-dir="false"]');
+      for (const li of items) {
+        const link = li.querySelector("a.item-link");
+        if (!link) continue;
+        const absUrl = new URL(link.getAttribute("href"), window.location.href);
+        if (!mediaRe.test(absUrl.pathname)) continue;
+
+        const actions = document.createElement("div");
+        actions.className = "item-actions";
+
+        if (playlistRe.test(absUrl.pathname)) {
+          const playBtn = document.createElement("button");
+          playBtn.type = "button";
+          playBtn.className = "player-btn";
+          playBtn.textContent = "▶ Player";
+          playBtn.title = "Playlist im Browser-Mini-Player abspielen";
+          playBtn.addEventListener("click", function () {
+            openPlaylistPlayer(absUrl.href);
+          });
+          actions.appendChild(playBtn);
+        }
+
+        const scheme = absUrl.protocol.replace(":", "");
+        const target = absUrl.host + absUrl.pathname + absUrl.search;
+        const intentUrl = `intent://${target}#Intent;scheme=${scheme};package=org.videolan.vlc;end`;
+
+        const btn = document.createElement("a");
+        btn.className = "vlc-btn";
+        btn.href = intentUrl;
+        btn.textContent = "▶ VLC";
+        btn.title = "Direkt in VLC öffnen";
+        actions.appendChild(btn);
+
+        li.appendChild(actions);
+      }
+
+      // Mini Image Album Viewer (Übersicht, Prev, Next, Up, Timer)
+      const imgRe = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
+      const gallery = [];
+      for (const li of items) {
+        const link = li.querySelector("a.item-link");
+        if (!link) continue;
+        const href = link.getAttribute("href");
+        if (!href) continue;
+        const absUrl = new URL(href, window.location.href);
+        if (!imgRe.test(absUrl.pathname)) continue;
+
+        const nameSpan = link.querySelector("span:last-child");
+        const name = nameSpan ? nameSpan.textContent : absUrl.pathname.split("/").pop();
+        const iconSpan = link.querySelector(".icon");
+        if (iconSpan) {
+          const thumb = document.createElement("img");
+          thumb.className = "thumb";
+          thumb.loading = "lazy";
+          thumb.src = href;
+          thumb.alt = name || "";
+          iconSpan.replaceWith(thumb);
+        }
+
+        const idx = gallery.length;
+        gallery.push({ href, name: name || "" });
+        link.addEventListener("click", function (ev) {
+          ev.preventDefault();
+          openLightbox(idx);
+        });
+      }
+
+      const lb = document.getElementById("lightbox");
+      const lbImg = document.getElementById("lb-img");
+      const lbName = document.getElementById("lb-name");
+      const lbCount = document.getElementById("lb-count");
+      const lbTimerBtn = document.getElementById("lb-timer-btn");
+      const lbTimerSec = document.getElementById("lb-timer-sec");
+      const lbStage = document.getElementById("lb-stage");
+      const lbLoader = document.getElementById("lb-loader");
+      let currentIdx = 0;
+      let timerId = null;
+      let loadSeq = 0;
+
+      function setLoading(loading) {
+        lbImg.classList.toggle("loading", loading);
+        lbLoader.hidden = !loading;
+      }
+
+      function stopTimer() {
+        if (timerId !== null) {
+          clearInterval(timerId);
+          timerId = null;
+        }
+        lbTimerBtn.textContent = "▶ Timer";
+        lbTimerBtn.classList.remove("active");
+      }
+
+      function showAt(idx) {
+        if (gallery.length === 0) return;
+        currentIdx = (idx + gallery.length) % gallery.length;
+        const entry = gallery[currentIdx];
+        const seq = ++loadSeq;
+
+        lbName.textContent = entry.name;
+        lbCount.textContent = (currentIdx + 1) + " / " + gallery.length;
+
+        const loader = new Image();
+        let settled = false;
+
+        function finish(applySrc) {
+          if (settled || seq !== loadSeq) return;
+          settled = true;
+          if (applySrc) {
+            lbImg.src = entry.href;
+            lbImg.alt = entry.name;
+          }
+          setLoading(false);
+        }
+
+        loader.onload = function () {
+          finish(true);
+        };
+        loader.onerror = function () {
+          finish(false);
+        };
+        loader.src = entry.href;
+
+        if (loader.complete && loader.naturalWidth > 0) {
+          finish(true);
+          return;
+        }
+
+        setLoading(true);
+      }
+
+      function openLightbox(idx) {
+        showAt(idx);
+        lb.hidden = false;
+      }
+
+      function closeLightbox() {
+        loadSeq++;
+        stopTimer();
+        setLoading(false);
+        lb.hidden = true;
+        lbImg.removeAttribute("src");
+      }
+
+      function toggleTimer() {
+        if (timerId !== null) {
+          stopTimer();
+          return;
+        }
+        const sec = Math.max(1, Number(lbTimerSec.value) || 5);
+        lbTimerBtn.textContent = "⏸ Stopp";
+        lbTimerBtn.classList.add("active");
+        timerId = setInterval(function () {
+          showAt(currentIdx + 1);
+        }, sec * 1000);
+      }
+
+      lbTimerSec.addEventListener("change", function () {
+        if (timerId !== null) {
+          stopTimer();
+          toggleTimer();
+        }
+      });
+
+      document.getElementById("lb-close-btn").addEventListener("click", closeLightbox);
+      document.getElementById("lb-prev-btn").addEventListener("click", function () {
+        showAt(currentIdx - 1);
+      });
+      document.getElementById("lb-next-btn").addEventListener("click", function () {
+        showAt(currentIdx + 1);
+      });
+      document.getElementById("lb-stage-prev").addEventListener("click", function () {
+        showAt(currentIdx - 1);
+      });
+      document.getElementById("lb-stage-next").addEventListener("click", function () {
+        showAt(currentIdx + 1);
+      });
+      lbTimerBtn.addEventListener("click", toggleTimer);
+
+      document.addEventListener("keydown", function (ev) {
+        if (lb.hidden) return;
+        if (ev.key === "Escape") closeLightbox();
+        else if (ev.key === "ArrowLeft") showAt(currentIdx - 1);
+        else if (ev.key === "ArrowRight") showAt(currentIdx + 1);
+        else if (ev.key === " ") {
+          ev.preventDefault();
+          toggleTimer();
+        }
+      });
+
+      let touchStartX = null;
+      lbStage.addEventListener("touchstart", function (ev) {
+        touchStartX = ev.changedTouches[0]?.clientX ?? null;
+      }, { passive: true });
+      lbStage.addEventListener("touchend", function (ev) {
+        if (touchStartX === null) return;
+        const endX = ev.changedTouches[0]?.clientX ?? touchStartX;
+        const dx = endX - touchStartX;
+        touchStartX = null;
+        if (Math.abs(dx) >= 45) {
+          showAt(dx < 0 ? currentIdx + 1 : currentIdx - 1);
+        }
+      }, { passive: true });
+
+      // Mini Audio Playlist Player
+      const mpEl = document.getElementById("mini-player");
+      const mpTitle = document.getElementById("mp-title");
+      const mpSub = document.getElementById("mp-sub");
+      const mpCur = document.getElementById("mp-cur");
+      const mpDur = document.getElementById("mp-dur");
+      const mpSeek = document.getElementById("mp-seek");
+      const mpPlayBtn = document.getElementById("mp-play-btn");
+      const mpPrevBtn = document.getElementById("mp-prev-btn");
+      const mpNextBtn = document.getElementById("mp-next-btn");
+      const mpRewBtn = document.getElementById("mp-rew-btn");
+      const mpFwdBtn = document.getElementById("mp-fwd-btn");
+      const mpSpeedBtn = document.getElementById("mp-speed-btn");
+      const mpResetBtn = document.getElementById("mp-reset-btn");
+      const mpListBtn = document.getElementById("mp-list-btn");
+      const mpCloseBtn = document.getElementById("mp-close-btn");
+      const mpListEl = document.getElementById("mp-playlist");
+
+      const audio = new Audio();
+      audio.preload = "metadata";
+
+      const SPEEDS = [1, 1.25, 1.5, 2];
+      let speedIdx = 0;
+      let tracks = [];
+      let trackIdx = 0;
+      let playlistKey = "";
+      let playlistName = "";
+      let isSeeking = false;
+      let lastSavedAt = 0;
+
+      function fmtTime(sec) {
+        if (!Number.isFinite(sec) || sec < 0) return "0:00";
+        const total = Math.floor(sec);
+        const h = Math.floor(total / 3600);
+        const m = Math.floor((total % 3600) / 60);
+        const s = total % 60;
+        const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
+        const ss = String(s).padStart(2, "0");
+        return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+      }
+
+      function saveProgress(force) {
+        if (!playlistKey || tracks.length === 0) return;
+        const now = Date.now();
+        if (!force && now - lastSavedAt < 3000) return;
+        lastSavedAt = now;
+        try {
+          localStorage.setItem(
+            playlistKey,
+            JSON.stringify({
+              index: trackIdx,
+              time: Math.floor(audio.currentTime || 0),
+            }),
+          );
+        } catch (_) { /* ignore storage quota errors */ }
+      }
+
+      function loadProgress(key) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (typeof parsed?.index === "number") return parsed;
+        } catch (_) { /* ignore */ }
+        return null;
+      }
+
+      function clearProgress() {
+        if (!playlistKey) return;
+        try {
+          localStorage.removeItem(playlistKey);
+        } catch (_) { /* ignore */ }
+      }
+
+      function parseM3u(text, baseUrl) {
+        const lines = text.split(/\r?\n/);
+        const result = [];
+        let pendingTitle = "";
+        for (const rawLine of lines) {
+          const line = rawLine.trim();
+          if (!line) continue;
+          if (line.startsWith("#EXTINF:")) {
+            const commaIdx = line.indexOf(",");
+            pendingTitle = commaIdx >= 0 ? line.slice(commaIdx + 1).trim() : "";
+            continue;
+          }
+          if (line.startsWith("#")) continue;
+          const normalized = line.replace(/\\/g, "/");
+          try {
+            const url = new URL(normalized, baseUrl).href;
+            const fallback = decodeURIComponent(url.split("/").pop() || "Track");
+            result.push({ url, title: pendingTitle || fallback });
+          } catch (_) { /* skip invalid url */ }
+          pendingTitle = "";
+        }
+        return result;
+      }
+
+      function updateMediaSession() {
+        if (!("mediaSession" in navigator) || tracks.length === 0) return;
+        const track = tracks[trackIdx];
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: track.title,
+          album: playlistName,
+          artist: "Hermes",
+        });
+      }
+
+      function renderTrackList() {
+        mpListEl.innerHTML = "";
+        tracks.forEach(function (tr, i) {
+          const item = document.createElement("li");
+          if (i === trackIdx) item.className = "active";
+          const idxSpan = document.createElement("span");
+          idxSpan.className = "mp-idx";
+          idxSpan.textContent = String(i + 1).padStart(2, "0");
+          const nameSpan = document.createElement("span");
+          nameSpan.textContent = tr.title;
+          item.appendChild(idxSpan);
+          item.appendChild(nameSpan);
+          item.addEventListener("click", function () {
+            playTrack(i, 0);
+          });
+          mpListEl.appendChild(item);
+        });
+      }
+
+      function updateNavButtons() {
+        mpPrevBtn.disabled = trackIdx <= 0;
+        mpNextBtn.disabled = trackIdx >= tracks.length - 1;
+      }
+
+      function playTrack(idx, startSec) {
+        if (idx < 0 || idx >= tracks.length) return;
+        trackIdx = idx;
+        const track = tracks[trackIdx];
+        mpTitle.textContent = track.title;
+        mpSub.textContent = `${playlistName} · Track ${trackIdx + 1} / ${tracks.length}`;
+        mpCur.textContent = "0:00";
+        mpDur.textContent = "0:00";
+        mpSeek.value = "0";
+        updateNavButtons();
+        renderTrackList();
+        updateMediaSession();
+
+        audio.src = track.url;
+        audio.playbackRate = SPEEDS[speedIdx];
+        if (startSec && startSec > 0) {
+          audio.addEventListener("loadedmetadata", function onMeta() {
+            audio.removeEventListener("loadedmetadata", onMeta);
+            if (Number.isFinite(audio.duration) && startSec < audio.duration - 2) {
+              audio.currentTime = startSec;
+            }
+          });
+        }
+        audio.play().catch(function () {
+          mpPlayBtn.textContent = "▶";
+        });
+      }
+
+      async function openPlaylistPlayer(playlistUrl) {
+        audio.load();
+        mpEl.hidden = false;
+        document.body.classList.add("has-player");
+        playlistKey = "hermes_pl_" + new URL(playlistUrl).pathname;
+        playlistName = decodeURIComponent(new URL(playlistUrl).pathname.split("/").slice(-2, -1)[0] || "Playlist");
+        mpTitle.textContent = "Lade Playlist…";
+        mpSub.textContent = playlistName;
+
+        try {
+          const res = await fetch(playlistUrl);
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          const text = await res.text();
+          tracks = parseM3u(text, playlistUrl);
+          if (tracks.length === 0) {
+            mpTitle.textContent = "Keine abspielbaren Titel gefunden";
+            mpSub.textContent = playlistName;
+            return;
+          }
+          const saved = loadProgress(playlistKey);
+          const startIdx = saved && saved.index >= 0 && saved.index < tracks.length ? saved.index : 0;
+          const startTime = saved && saved.index === startIdx ? (saved.time || 0) : 0;
+          playTrack(startIdx, startTime);
+        } catch (err) {
+          mpTitle.textContent = "Playlist konnte nicht geladen werden";
+          mpSub.textContent = err instanceof Error ? err.message : String(err);
+        }
+      }
+
+      function closePlayer() {
+        saveProgress(true);
+        audio.pause();
+        audio.removeAttribute("src");
+        audio.load();
+        mpEl.hidden = true;
+        mpListEl.hidden = true;
+        mpListBtn.classList.remove("active");
+        document.body.classList.remove("has-player");
+      }
+
+      function seekBy(delta) {
+        if (!audio.src) return;
+        const dur = Number.isFinite(audio.duration) ? audio.duration : Infinity;
+        audio.currentTime = Math.max(0, Math.min(dur, audio.currentTime + delta));
+        saveProgress(true);
+      }
+
+      mpPlayBtn.addEventListener("click", function () {
+        if (!audio.src) return;
+        if (audio.paused) audio.play().catch(function () {});
+        else audio.pause();
+      });
+      mpPrevBtn.addEventListener("click", function () {
+        if (trackIdx > 0) playTrack(trackIdx - 1, 0);
+      });
+      mpNextBtn.addEventListener("click", function () {
+        if (trackIdx < tracks.length - 1) playTrack(trackIdx + 1, 0);
+      });
+      mpRewBtn.addEventListener("click", function () {
+        seekBy(-15);
+      });
+      mpFwdBtn.addEventListener("click", function () {
+        seekBy(15);
+      });
+      mpSpeedBtn.addEventListener("click", function () {
+        speedIdx = (speedIdx + 1) % SPEEDS.length;
+        const rate = SPEEDS[speedIdx];
+        audio.playbackRate = rate;
+        mpSpeedBtn.textContent = rate + "×";
+      });
+      mpResetBtn.addEventListener("click", function () {
+        clearProgress();
+        if (tracks.length > 0) playTrack(0, 0);
+      });
+      mpListBtn.addEventListener("click", function () {
+        mpListEl.hidden = !mpListEl.hidden;
+        mpListBtn.classList.toggle("active", !mpListEl.hidden);
+      });
+      mpCloseBtn.addEventListener("click", closePlayer);
+
+      mpSeek.addEventListener("input", function () {
+        isSeeking = true;
+        mpCur.textContent = fmtTime(Number(mpSeek.value));
+      });
+      mpSeek.addEventListener("change", function () {
+        audio.currentTime = Number(mpSeek.value);
+        isSeeking = false;
+        saveProgress(true);
+      });
+
+      audio.addEventListener("play", function () {
+        mpPlayBtn.textContent = "⏸";
+        if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+      });
+      audio.addEventListener("pause", function () {
+        mpPlayBtn.textContent = "▶";
+        if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused";
+        saveProgress(true);
+      });
+      audio.addEventListener("loadedmetadata", function () {
+        const dur = Number.isFinite(audio.duration) ? Math.floor(audio.duration) : 0;
+        mpSeek.max = String(dur || 100);
+        mpDur.textContent = fmtTime(dur);
+      });
+      audio.addEventListener("timeupdate", function () {
+        if (!isSeeking) {
+          mpSeek.value = String(Math.floor(audio.currentTime || 0));
+          mpCur.textContent = fmtTime(audio.currentTime);
+        }
+        saveProgress(false);
+      });
+      audio.addEventListener("ended", function () {
+        if (trackIdx < tracks.length - 1) {
+          playTrack(trackIdx + 1, 0);
+        } else {
+          mpPlayBtn.textContent = "▶";
+          clearProgress();
+        }
+      });
+
+      if ("mediaSession" in navigator) {
+        navigator.mediaSession.setActionHandler("play", function () {
+          audio.play().catch(function () {});
+        });
+        navigator.mediaSession.setActionHandler("pause", function () {
+          audio.pause();
+        });
+        navigator.mediaSession.setActionHandler("previoustrack", function () {
+          if (trackIdx > 0) playTrack(trackIdx - 1, 0);
+        });
+        navigator.mediaSession.setActionHandler("nexttrack", function () {
+          if (trackIdx < tracks.length - 1) playTrack(trackIdx + 1, 0);
+        });
+        navigator.mediaSession.setActionHandler("seekbackward", function () {
+          seekBy(-15);
+        });
+        navigator.mediaSession.setActionHandler("seekforward", function () {
+          seekBy(15);
+        });
+      }
+    })();
+    </script>
+  </body>
+</html>

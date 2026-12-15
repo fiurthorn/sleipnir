@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live-TV &amp; TV-Zeitung — Hermes</title>
+    <style>
+    :root {
+      --bg: #2e3440;
+      --surface: #3b4252;
+      --surface-hover: #434c5e;
+      --border: #4c566a;
+      --text: #eceff4;
+      --muted: #d8dee9;
+      --accent: #88c0d0;
+      --ok: #a3be8c;
+      --warn: #ebcb8b;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    main {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+    header {
+      margin-bottom: 1rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+    .breadcrumbs {
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    .breadcrumbs a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .breadcrumbs a:hover {
+      text-decoration: underline;
+    }
+    h1 {
+      margin: 0.25rem 0 0;
+      font-size: 1.35rem;
+    }
+    .tabs {
+      display: flex;
+      gap: 0.45rem;
+      margin-bottom: 0.9rem;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 0.45rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #1a1d23;
+      border-color: var(--accent);
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      margin-bottom: 0.9rem;
+      align-items: center;
+    }
+    input.search,
+    select.day-select {
+      padding: 0.55rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    input.search {
+      flex: 1 1 240px;
+    }
+    input.search:focus,
+    select.day-select:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .day-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-bottom: 0.9rem;
+    }
+    .day-pill {
+      padding: 0.32rem 0.7rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .day-pill.active {
+      background: var(--accent);
+      color: #1a1d23;
+      border-color: var(--accent);
+    }
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.75rem 0.95rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .row:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+    }
+    .info {
+      min-width: 0;
+      flex: 1 1 260px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+    }
+    .title-line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .name {
+      font-weight: 700;
+      font-size: 1rem;
+    }
+    .now-badge {
+      font-size: 0.78rem;
+      font-family: ui-monospace, monospace;
+      color: var(--accent);
+    }
+    .now-title {
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+    .next-title {
+      font-size: 0.8rem;
+      color: var(--muted);
+      opacity: 0.78;
+    }
+    .desc-text {
+      font-size: 0.8rem;
+      color: var(--muted);
+      opacity: 0.72;
+      margin-top: 0.15rem;
+    }
+    .progress-wrap {
+      width: 100%;
+      max-width: 260px;
+      height: 4px;
+      background: var(--bg);
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 0.15rem 0;
+    }
+    .progress-bar {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      shrink: 0;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.38rem 0.75rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+    .btn-vlc {
+      background: var(--accent);
+      color: #1a1d23;
+      border-color: var(--accent);
+    }
+    .btn-vlc:hover {
+      filter: brightness(1.08);
+      color: #1a1d23;
+    }
+    .btn-copied {
+      background: var(--ok);
+      color: #1a1d23;
+      border-color: var(--ok);
+    }
+    .meta-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      opacity: 0.7;
+      margin-bottom: 0.75rem;
+    }
+    @media (max-width: 600px) {
+      body {
+        padding: 0.65rem;
+      }
+      .row {
+        padding: 0.65rem 0.75rem;
+      }
+    }
+    </style>
+    <!-- SLEIPNIR_HEAD -->
+  </head>
+  <body>
+    <!-- SLEIPNIR_MATE_SWITCHER -->
+    <main>
+      <header>
+        <div>
+          <div class="breadcrumbs"><a href="/">🏠</a> / <a href="/data/">data</a> / tv</div>
+          <h1>📺 Live-TV &amp; TV-Zeitung</h1>
+        </div>
+        <div class="actions">
+          <a class="btn btn-vlc" href="/tv.m3u" data-raw-url="/tv.m3u" data-vlc-btn>▶ Playlist in VLC</a>
+          <a class="btn" href="/tv.m3u" download="tv.m3u">⬇ tv.m3u</a>
+        </div>
+      </header>
+
+      <div class="tabs">
+        <button type="button" class="tab-btn active" id="tab-live">📺 Sender &amp; Live (41)</button>
+        <button type="button" class="tab-btn" id="tab-guide">📰 TV-Zeitung</button>
+      </div>
+
+      <section id="panel-live">
+        <div class="toolbar">
+          <input type="search" class="search" id="tv-search" placeholder="Sender oder laufende Sendung suchen (z. B. ARD, Tier, Doku …)" />
+        </div>
+        <div class="meta-note" id="epg-updated">Lade EPG-Daten…</div>
+        <div class="list" id="tv-list">
+          <div class="row" data-channel="ARD" data-name="ard">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">ARD</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="ARD ONE" data-name="ard one">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">ARD ONE</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mcdn-one.ard.de/ardone/hls/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mcdn-one.ard.de/ardone/hls/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://mcdn-one.ard.de/ardone/hls/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="ARD Alpha" data-name="ard alpha">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">ARD Alpha</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="ARD Tagesschau" data-name="ard tagesschau">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">ARD Tagesschau</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8"
+                data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="ZDF" data-name="zdf">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">ZDF</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://http://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="http://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="http://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="ZDF neo" data-name="zdf neo">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">ZDF neo</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://http://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="http://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="http://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="ZDF info" data-name="zdf info">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">ZDF info</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://http://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="http://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="http://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="MDR Sachsen" data-name="mdr sachsen">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">MDR Sachsen</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="MDR Thüringen" data-name="mdr thüringen">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">MDR Thüringen</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mdrtvthhls.akamaized.net/hls/live/2016880/mdrtvth/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mdrtvthhls.akamaized.net/hls/live/2016880/mdrtvth/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://mdrtvthhls.akamaized.net/hls/live/2016880/mdrtvth/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="MDR Sachsen-Anhalt" data-name="mdr sachsen-anhalt">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">MDR Sachsen-Anhalt</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mdrtvsahls.akamaized.net/hls/live/2016879/mdrtvsa/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mdrtvsahls.akamaized.net/hls/live/2016879/mdrtvsa/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://mdrtvsahls.akamaized.net/hls/live/2016879/mdrtvsa/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="PHOENIX" data-name="phoenix">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">PHOENIX</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://http://zdf-hls-19.akamaized.net/hls/live/2016502/de/high/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="http://zdf-hls-19.akamaized.net/hls/live/2016502/de/high/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="http://zdf-hls-19.akamaized.net/hls/live/2016502/de/high/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="RBB Berlin" data-name="rbb berlin">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">RBB Berlin</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://rbb-hls-berlin.akamaized.net/hls/live/2017824/rbb_berlin/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://rbb-hls-berlin.akamaized.net/hls/live/2017824/rbb_berlin/master.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://rbb-hls-berlin.akamaized.net/hls/live/2017824/rbb_berlin/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="RBB Brandenburg" data-name="rbb brandenburg">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">RBB Brandenburg</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://rbb-hls-brandenburg.akamaized.net/hls/live/2017825/rbb_brandenburg/master.m3u8"
+                data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://rbb-hls-brandenburg.akamaized.net/hls/live/2017825/rbb_brandenburg/master.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://rbb-hls-brandenburg.akamaized.net/hls/live/2017825/rbb_brandenburg/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="BR Nord" data-name="br nord">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">BR Nord</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="BR Süd" data-name="br süd">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">BR Süd</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mcdn.br.de/br/fs/bfs_sued/hls/de/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mcdn.br.de/br/fs/bfs_sued/hls/de/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://mcdn.br.de/br/fs/bfs_sued/hls/de/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="HR" data-name="hr">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">HR</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://hrhls.akamaized.net/hls/live/2024525/hrhls/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://hrhls.akamaized.net/hls/live/2024525/hrhls/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://hrhls.akamaized.net/hls/live/2024525/hrhls/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="SR" data-name="sr">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">SR</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://srfs.akamaized.net/hls/live/689649/srfsgeo/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://srfs.akamaized.net/hls/live/689649/srfsgeo/index.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://srfs.akamaized.net/hls/live/689649/srfsgeo/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="SWR BW" data-name="swr bw">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">SWR BW</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://swrbwd-hls.akamaized.net/hls/live/2018672/swrbwd/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://swrbwd-hls.akamaized.net/hls/live/2018672/swrbwd/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://swrbwd-hls.akamaized.net/hls/live/2018672/swrbwd/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="SWR RP" data-name="swr rp">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">SWR RP</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://swrrpd-hls.akamaized.net/hls/live/2018676/swrrpd/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://swrrpd-hls.akamaized.net/hls/live/2018676/swrrpd/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://swrrpd-hls.akamaized.net/hls/live/2018676/swrrpd/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="NDR Niedersachsen" data-name="ndr niedersachsen">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">NDR Niedersachsen</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_nds/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_nds/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_nds/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="NDR Hamburg" data-name="ndr hamburg">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">NDR Hamburg</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_hh/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_hh/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_hh/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="NDR Mecklenburg-Vorpommern" data-name="ndr mecklenburg-vorpommern">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">NDR Mecklenburg-Vorpommern</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_mv/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_mv/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_mv/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="NDR Schleswig-Holstein" data-name="ndr schleswig-holstein">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">NDR Schleswig-Holstein</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_sh/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_sh/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_sh/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="DW" data-name="dw">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">DW</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://dwamdstream111.akamaized.net/hls/live/2017972/dwstream111/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://dwamdstream111.akamaized.net/hls/live/2017972/dwstream111/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://dwamdstream111.akamaized.net/hls/live/2017972/dwstream111/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR (weltweit)" data-name="wdr (weltweit)">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR (weltweit)</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://mcdn.wdr.de/wdr/wdrfs/de/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://mcdn.wdr.de/wdr/wdrfs/de/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn" data-url="https://mcdn.wdr.de/wdr/wdrfs/de/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Münsterland" data-name="wdr lokalzeit münsterland">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Münsterland</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018025/wdrlz_muensterland/index.m3u8"
+                data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018025/wdrlz_muensterland/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018025/wdrlz_muensterland/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Südwestfalen" data-name="wdr lokalzeit südwestfalen">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Südwestfalen</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018020/wdrlz_siegen/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018020/wdrlz_siegen/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018020/wdrlz_siegen/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Ostwestfalen Lippe" data-name="wdr lokalzeit ostwestfalen lippe">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Ostwestfalen Lippe</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018026/wdrlz_bielefeld/index.m3u8"
+                data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018026/wdrlz_bielefeld/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018026/wdrlz_bielefeld/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Bonn" data-name="wdr lokalzeit bonn">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Bonn</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018021/wdrlz_bonn/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018021/wdrlz_bonn/index.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018021/wdrlz_bonn/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Dortmund" data-name="wdr lokalzeit dortmund">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Dortmund</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018022/wdrlz_dortmund/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018022/wdrlz_dortmund/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018022/wdrlz_dortmund/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Aachen" data-name="wdr lokalzeit aachen">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Aachen</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018019/wdrlz_aachen/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018019/wdrlz_aachen/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018019/wdrlz_aachen/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Düsseldorf" data-name="wdr lokalzeit düsseldorf">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Düsseldorf</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018023/wdrlz_duesseldorf/index.m3u8"
+                data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018023/wdrlz_duesseldorf/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018023/wdrlz_duesseldorf/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Köln" data-name="wdr lokalzeit köln">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Köln</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2023550/wdrlz_koeln/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2023550/wdrlz_koeln/index.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2023550/wdrlz_koeln/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR (Deutschland)" data-name="wdr (deutschland)">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR (Deutschland)</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrfs247.akamaized.net/hls/live/681509/wdr_msl4_fs247/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrfs247.akamaized.net/hls/live/681509/wdr_msl4_fs247/index.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrfs247.akamaized.net/hls/live/681509/wdr_msl4_fs247/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Bergisches Land" data-name="wdr lokalzeit bergisches land">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Bergisches Land</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018028/wdrlz_wuppertal/index.m3u8"
+                data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018028/wdrlz_wuppertal/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018028/wdrlz_wuppertal/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Ruhr" data-name="wdr lokalzeit ruhr">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Ruhr</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018027/wdrlz_essen/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018027/wdrlz_essen/index.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018027/wdrlz_essen/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="WDR Lokalzeit Duisburg" data-name="wdr lokalzeit duisburg">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">WDR Lokalzeit Duisburg</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://wdrlokalzeit.akamaized.net/hls/live/2018024/wdrlz_duisburg/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://wdrlokalzeit.akamaized.net/hls/live/2018024/wdrlz_duisburg/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://wdrlokalzeit.akamaized.net/hls/live/2018024/wdrlz_duisburg/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="ARTE DE" data-name="arte de">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">ARTE DE</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://artesimulcast.akamaized.net/hls/live/2030993/artelive_de/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://artesimulcast.akamaized.net/hls/live/2030993/artelive_de/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://artesimulcast.akamaized.net/hls/live/2030993/artelive_de/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="ARTE FR" data-name="arte fr">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">ARTE FR</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://artesimulcast.akamaized.net/hls/live/2031003/artelive_fr/index.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://artesimulcast.akamaized.net/hls/live/2031003/artelive_fr/index.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://artesimulcast.akamaized.net/hls/live/2031003/artelive_fr/index.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="3Sat" data-name="3sat">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">3Sat</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/high/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/high/master.m3u8" target="_blank" rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/high/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+          <div class="row" data-channel="kika" data-name="kika">
+            <div class="info">
+              <div class="title-line">
+                <span class="name">kika</span>
+                <span class="now-badge" data-now-time></span>
+              </div>
+              <div class="now-title" data-now-title>Lade Programm…</div>
+              <div class="progress-wrap" data-progress-wrap hidden>
+                <div class="progress-bar" data-progress-bar></div>
+              </div>
+              <div class="next-title" data-next-title></div>
+            </div>
+            <div class="actions">
+              <a class="btn btn-vlc" href="vlc://https://kikageohls.akamaized.net/hls/live/2022693/livetvkika_de/master.m3u8" data-vlc-btn>▶ VLC</a>
+              <a class="btn" href="https://kikageohls.akamaized.net/hls/live/2022693/livetvkika_de/master.m3u8" target="_blank"
+                rel="noopener">M3U8</a>
+              <button type="button" class="btn copy-btn"
+                data-url="https://kikageohls.akamaized.net/hls/live/2022693/livetvkika_de/master.m3u8">Kopieren</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="panel-guide" hidden>
+        <div class="toolbar">
+          <input type="search" class="search" id="guide-search" placeholder="TV-Zeitung durchsuchen (z. B. Tier, Terra X, Doku, Krimi …)" />
+          <select class="day-select" id="guide-channel">
+            <option value="">Alle Sender</option>
+          </select>
+        </div>
+        <div class="day-pills" id="guide-days"></div>
+        <div class="meta-note" id="guide-count"></div>
+        <div class="list" id="guide-list"></div>
+      </section>
+    </main>
+
+    <script>
+    (function () {
+      const CHANNELS = [
+        { name: "ARD", url: "https://daserste-live.ard-mcdn.de/daserste/live/hls/de/master.m3u8" },
+        { name: "ARD ONE", url: "https://mcdn-one.ard.de/ardone/hls/master.m3u8" },
+        { name: "ARD Alpha", url: "https://mcdn.br.de/br/fs/ard_alpha/hls/de/master.m3u8" },
+        { name: "ARD Tagesschau", url: "https://tagesschau.akamaized.net/hls/live/2020115/tagesschau/tagesschau_1/master.m3u8" },
+        { name: "ZDF", url: "http://zdf-hls-15.akamaized.net/hls/live/2016498/de/high/master.m3u8" },
+        { name: "ZDF neo", url: "http://zdf-hls-16.akamaized.net/hls/live/2016499/de/high/master.m3u8" },
+        { name: "ZDF info", url: "http://zdf-hls-17.akamaized.net/hls/live/2016500/de/high/master.m3u8" },
+        { name: "MDR Sachsen", url: "https://mdrtvsnhls.akamaized.net/hls/live/2016928/mdrtvsn/master.m3u8" },
+        { name: "MDR Thüringen", url: "https://mdrtvthhls.akamaized.net/hls/live/2016880/mdrtvth/master.m3u8" },
+        { name: "MDR Sachsen-Anhalt", url: "https://mdrtvsahls.akamaized.net/hls/live/2016879/mdrtvsa/master.m3u8" },
+        { name: "PHOENIX", url: "http://zdf-hls-19.akamaized.net/hls/live/2016502/de/high/master.m3u8" },
+        { name: "RBB Berlin", url: "https://rbb-hls-berlin.akamaized.net/hls/live/2017824/rbb_berlin/master.m3u8" },
+        { name: "RBB Brandenburg", url: "https://rbb-hls-brandenburg.akamaized.net/hls/live/2017825/rbb_brandenburg/master.m3u8" },
+        { name: "BR Nord", url: "https://mcdn.br.de/br/fs/bfs_nord/hls/de/master.m3u8" },
+        { name: "BR Süd", url: "https://mcdn.br.de/br/fs/bfs_sued/hls/de/master.m3u8" },
+        { name: "HR", url: "https://hrhls.akamaized.net/hls/live/2024525/hrhls/master.m3u8" },
+        { name: "SR", url: "https://srfs.akamaized.net/hls/live/689649/srfsgeo/index.m3u8" },
+        { name: "SWR BW", url: "https://swrbwd-hls.akamaized.net/hls/live/2018672/swrbwd/master.m3u8" },
+        { name: "SWR RP", url: "https://swrrpd-hls.akamaized.net/hls/live/2018676/swrrpd/master.m3u8" },
+        { name: "NDR Niedersachsen", url: "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_nds/master.m3u8" },
+        { name: "NDR Hamburg", url: "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_hh/master.m3u8" },
+        { name: "NDR Mecklenburg-Vorpommern", url: "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_mv/master.m3u8" },
+        { name: "NDR Schleswig-Holstein", url: "https://mcdn.ndr.de/ndr/hls/ndr_fs/ndr_sh/master.m3u8" },
+        { name: "DW", url: "https://dwamdstream111.akamaized.net/hls/live/2017972/dwstream111/index.m3u8" },
+        { name: "WDR (weltweit)", url: "https://mcdn.wdr.de/wdr/wdrfs/de/master.m3u8" },
+        { name: "WDR Lokalzeit Münsterland", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018025/wdrlz_muensterland/index.m3u8" },
+        { name: "WDR Lokalzeit Südwestfalen", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018020/wdrlz_siegen/index.m3u8" },
+        { name: "WDR Lokalzeit Ostwestfalen Lippe", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018026/wdrlz_bielefeld/index.m3u8" },
+        { name: "WDR Lokalzeit Bonn", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018021/wdrlz_bonn/index.m3u8" },
+        { name: "WDR Lokalzeit Dortmund", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018022/wdrlz_dortmund/index.m3u8" },
+        { name: "WDR Lokalzeit Aachen", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018019/wdrlz_aachen/index.m3u8" },
+        { name: "WDR Lokalzeit Düsseldorf", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018023/wdrlz_duesseldorf/index.m3u8" },
+        { name: "WDR Lokalzeit Köln", url: "https://wdrlokalzeit.akamaized.net/hls/live/2023550/wdrlz_koeln/index.m3u8" },
+        { name: "WDR (Deutschland)", url: "https://wdrfs247.akamaized.net/hls/live/681509/wdr_msl4_fs247/index.m3u8" },
+        { name: "WDR Lokalzeit Bergisches Land", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018028/wdrlz_wuppertal/index.m3u8" },
+        { name: "WDR Lokalzeit Ruhr", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018027/wdrlz_essen/index.m3u8" },
+        { name: "WDR Lokalzeit Duisburg", url: "https://wdrlokalzeit.akamaized.net/hls/live/2018024/wdrlz_duisburg/index.m3u8" },
+        { name: "ARTE DE", url: "https://artesimulcast.akamaized.net/hls/live/2030993/artelive_de/index.m3u8" },
+        { name: "ARTE FR", url: "https://artesimulcast.akamaized.net/hls/live/2031003/artelive_fr/index.m3u8" },
+        { name: "3Sat", url: "https://zdf-hls-18.akamaized.net/hls/live/2016501/dach/high/master.m3u8" },
+        { name: "kika", url: "https://kikageohls.akamaized.net/hls/live/2022693/livetvkika_de/master.m3u8" },
+      ];
+      const URL_BY_CHANNEL = new Map(CHANNELS.map((c) => [c.name, c.url]));
+      let epgData = null;
+      let selectedDayKey = "";
+
+      function toVlcHref(rawUrl) {
+        try {
+          const absUrl = new URL(rawUrl, window.location.href);
+          if (/Android/i.test(navigator.userAgent)) {
+            const scheme = absUrl.protocol.replace(":", "");
+            const target = absUrl.host + absUrl.pathname + absUrl.search;
+            return "intent://" + target + "#Intent;scheme=" + scheme + ";package=org.videolan.vlc;end";
+          }
+          if (/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+            return "vlc-x-callback://x-callback-url/stream?url=" + encodeURIComponent(absUrl.href);
+          }
+          return "vlc://" + absUrl.host + absUrl.pathname + absUrl.search;
+        } catch {
+          return rawUrl;
+        }
+      }
+
+      document.querySelectorAll("[data-vlc-btn]").forEach((btn) => {
+        const raw = btn.getAttribute("data-raw-url") || btn.getAttribute("href")?.replace(/^vlc:\/\//, "");
+        if (raw) btn.setAttribute("href", toVlcHref(raw));
+      });
+
+      const tabLive = document.getElementById("tab-live");
+      const tabGuide = document.getElementById("tab-guide");
+      const panelLive = document.getElementById("panel-live");
+      const panelGuide = document.getElementById("panel-guide");
+
+      tabLive.addEventListener("click", () => {
+        tabLive.classList.add("active");
+        tabGuide.classList.remove("active");
+        panelLive.hidden = false;
+        panelGuide.hidden = true;
+      });
+      tabGuide.addEventListener("click", () => {
+        tabGuide.classList.add("active");
+        tabLive.classList.remove("active");
+        panelGuide.hidden = false;
+        panelLive.hidden = true;
+        renderGuide();
+      });
+
+      function fmtTime(sec) {
+        return new Date(sec * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      }
+      function dayKey(sec) {
+        const d = new Date(sec * 1000);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return y + "-" + m + "-" + day;
+      }
+      function fmtDayLabel(key) {
+        const today = dayKey(Math.floor(Date.now() / 1000));
+        const tomorrow = dayKey(Math.floor(Date.now() / 1000) + 86400);
+        if (key === today) return "Heute";
+        if (key === tomorrow) return "Morgen";
+        const [y, m, d] = key.split("-").map(Number);
+        return new Date(y, m - 1, d).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" });
+      }
+
+      const search = document.getElementById("tv-search");
+      const rows = Array.from(document.querySelectorAll("#tv-list .row"));
+      function filterLive() {
+        const q = search.value.trim().toLowerCase();
+        for (const r of rows) {
+          const hay = (r.getAttribute("data-name") || "") + " " + (r.getAttribute("data-epg") || "");
+          r.style.display = !q || hay.includes(q) ? "" : "none";
+        }
+      }
+      search.addEventListener("input", filterLive);
+
+      document.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const url = btn.getAttribute("data-url") || "";
+          try {
+            await navigator.clipboard.writeText(url);
+            btn.textContent = "Kopiert!";
+            btn.classList.add("btn-copied");
+            setTimeout(() => {
+              btn.textContent = "Kopieren";
+              btn.classList.remove("btn-copied");
+            }, 1500);
+          } catch {}
+        });
+      });
+
+      function updateLiveRows() {
+        if (!epgData) return;
+        const now = Math.floor(Date.now() / 1000);
+        for (const r of rows) {
+          const ch = r.getAttribute("data-channel") || "";
+          const progs = epgData.channels[ch] || [];
+          const nowIdx = progs.findIndex((p) => p.s <= now && p.e > now);
+          const nowProg = nowIdx !== -1 ? progs[nowIdx] : null;
+          const nextProg = nowIdx !== -1 ? progs[nowIdx + 1] : progs.find((p) => p.s > now);
+
+          const timeEl = r.querySelector("[data-now-time]");
+          const titleEl = r.querySelector("[data-now-title]");
+          const nextEl = r.querySelector("[data-next-title]");
+          const progWrap = r.querySelector("[data-progress-wrap]");
+          const progBar = r.querySelector("[data-progress-bar]");
+          const vlcBtn = r.querySelector("[data-vlc-btn]");
+
+          if (nowProg) {
+            timeEl.textContent = fmtTime(nowProg.s) + "–" + fmtTime(nowProg.e);
+            titleEl.textContent = nowProg.t;
+            const pct = Math.min(100, Math.max(0, Math.round(((now - nowProg.s) / Math.max(1, nowProg.e - nowProg.s)) * 100)));
+            progWrap.hidden = false;
+            progBar.style.width = pct + "%";
+            vlcBtn.title = ch + ": " + nowProg.t;
+          } else {
+            timeEl.textContent = "";
+            titleEl.textContent = progs.length === 0 ? "Kein EPG-Eintrag" : "Aktuell keine Sendung im EPG";
+            progWrap.hidden = true;
+          }
+
+          if (nextProg) {
+            nextEl.textContent = "Danach " + fmtTime(nextProg.s) + ": " + nextProg.t;
+          } else {
+            nextEl.textContent = "";
+          }
+
+          r.setAttribute("data-epg", ((nowProg?.t || "") + " " + (nextProg?.t || "")).toLowerCase());
+        }
+        filterLive();
+      }
+
+      const guideSearch = document.getElementById("guide-search");
+      const guideChannel = document.getElementById("guide-channel");
+      const guideDays = document.getElementById("guide-days");
+      const guideList = document.getElementById("guide-list");
+      const guideCount = document.getElementById("guide-count");
+
+      function populateGuideControls() {
+        if (!epgData) return;
+        const daySet = new Set();
+        const now = Math.floor(Date.now() / 1000) - 1800;
+        for (const ch of CHANNELS) {
+          const opt = document.createElement("option");
+          opt.value = ch.name;
+          opt.textContent = ch.name;
+          guideChannel.appendChild(opt);
+          for (const p of epgData.channels[ch.name] || []) {
+            if (p.e >= now) daySet.add(dayKey(p.s));
+          }
+        }
+        const days = Array.from(daySet).sort();
+        selectedDayKey = days[0] || "";
+        guideDays.innerHTML = "";
+        for (const d of days) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "day-pill" + (d === selectedDayKey ? " active" : "");
+          btn.textContent = fmtDayLabel(d);
+          btn.addEventListener("click", () => {
+            selectedDayKey = d;
+            guideDays.querySelectorAll(".day-pill").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            renderGuide();
+          });
+          guideDays.appendChild(btn);
+        }
+      }
+
+      function renderGuide() {
+        if (!epgData) return;
+        const q = guideSearch.value.trim().toLowerCase();
+        const chFilter = guideChannel.value;
+        const now = Math.floor(Date.now() / 1000);
+        const matches = [];
+
+        for (const ch of CHANNELS) {
+          if (chFilter && ch.name !== chFilter) continue;
+          const progs = epgData.channels[ch.name] || [];
+          for (const p of progs) {
+            if (p.e < now - 900) continue;
+            if (!q && selectedDayKey && dayKey(p.s) !== selectedDayKey) continue;
+            if (q) {
+              const hay = (ch.name + " " + p.t + " " + (p.d || "")).toLowerCase();
+              if (!hay.includes(q)) continue;
+            }
+            matches.push({ ch: ch.name, url: ch.url, p });
+          }
+        }
+
+        matches.sort((a, b) => a.p.s - b.p.s);
+        const limited = matches.slice(0, 250);
+        guideCount.textContent = matches.length > 250
+          ? "Zeige 250 von " + matches.length + " Sendungen (Suchfeld nutzen zum Eingrenzen)"
+          : matches.length + " Sendungen";
+
+        guideList.innerHTML = "";
+        for (const item of limited) {
+          const row = document.createElement("div");
+          row.className = "row";
+
+          const info = document.createElement("div");
+          info.className = "info";
+
+          const titleLine = document.createElement("div");
+          titleLine.className = "title-line";
+          const timeSpan = document.createElement("span");
+          timeSpan.className = "now-badge";
+          timeSpan.textContent = fmtDayLabel(dayKey(item.p.s)) + " · " + fmtTime(item.p.s) + "–" + fmtTime(item.p.e);
+          const chSpan = document.createElement("span");
+          chSpan.className = "name";
+          chSpan.textContent = item.ch;
+          titleLine.append(timeSpan, chSpan);
+
+          const progTitle = document.createElement("div");
+          progTitle.className = "now-title";
+          progTitle.textContent = item.p.t;
+          info.append(titleLine, progTitle);
+
+          if (item.p.d) {
+            const desc = document.createElement("div");
+            desc.className = "desc-text";
+            desc.textContent = item.p.d;
+            info.appendChild(desc);
+          }
+
+          const actions = document.createElement("div");
+          actions.className = "actions";
+          const vlcLink = document.createElement("a");
+          vlcLink.className = "btn btn-vlc";
+          vlcLink.href = toVlcHref(item.url);
+          vlcLink.textContent = "▶ VLC";
+          actions.appendChild(vlcLink);
+
+          row.append(info, actions);
+          guideList.appendChild(row);
+        }
+      }
+
+      guideSearch.addEventListener("input", renderGuide);
+      guideChannel.addEventListener("change", renderGuide);
+
+      fetch("/tv-epg.json", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data) {
+            document.getElementById("epg-updated").textContent = "EPG-Daten aktuell nicht verfügbar.";
+            return;
+          }
+          epgData = data;
+          document.getElementById("epg-updated").textContent = "EPG Stand: " +
+            new Date(data.updatedAt).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+          updateLiveRows();
+          populateGuideControls();
+          setInterval(updateLiveRows, 60000);
+        })
+        .catch(() => {
+          document.getElementById("epg-updated").textContent = "EPG-Daten aktuell nicht verfügbar.";
+        });
+    })();
+    </script>
+  </body>
+</html>

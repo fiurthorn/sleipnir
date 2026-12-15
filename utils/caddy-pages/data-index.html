@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mediathek — Hermes</title>
+    <style>
+    :root {
+      --bg: #2e3440;
+      --surface: #3b4252;
+      --surface-hover: #434c5e;
+      --border: #4c566a;
+      --text: #eceff4;
+      --muted: #d8dee9;
+      --accent: #88c0d0;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 1rem;
+    }
+    header {
+      margin-bottom: 1.25rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .breadcrumbs {
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    .breadcrumbs a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+    .breadcrumbs a:hover {
+      text-decoration: underline;
+    }
+    h1 {
+      margin: 0.35rem 0 0;
+      font-size: 1.35rem;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 0.85rem;
+    }
+    a.card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      padding: 1.1rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      text-decoration: none;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    a.card:hover {
+      background: var(--surface-hover);
+      border-color: var(--accent);
+    }
+    .icon {
+      font-size: 2rem;
+    }
+    .title {
+      font-weight: 600;
+      font-size: 1.05rem;
+    }
+    .desc {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    details.cert-box {
+      margin-top: 1.5rem;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.85rem 1.1rem;
+    }
+    details.cert-box summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--accent);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    details.cert-box summary::-webkit-details-marker {
+      display: none;
+    }
+    details.cert-box[open] summary {
+      margin-bottom: 0.85rem;
+    }
+    .cert-content {
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+    .cert-content ol {
+      padding-left: 1.25rem;
+      margin: 0.5rem 0 0;
+    }
+    .cert-content li {
+      margin-bottom: 0.45rem;
+    }
+    .cert-btn {
+      display: inline-block;
+      margin: 0.25rem 0 0.65rem;
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      background: var(--accent);
+      color: #1a1d23;
+      font-weight: 600;
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    .cert-btn:hover {
+      filter: brightness(1.08);
+    }
+    @media (max-width: 600px) {
+      body {
+        padding: 0.65rem;
+      }
+    }
+    </style>
+    <!-- SLEIPNIR_HEAD -->
+  </head>
+  <body>
+    <!-- SLEIPNIR_MATE_SWITCHER -->
+    <main>
+      <header>
+        <div class="breadcrumbs"><a href="/">🏠</a> / data</div>
+        <h1>Hermes Mediathek</h1>
+      </header>
+
+      <section class="grid">
+        <a class="card" href="/data/audiobooks/">
+          <span class="icon">🎧</span>
+          <span class="title">Hörbücher</span>
+          <span class="desc">Audiobooks &amp; Playlists</span>
+        </a>
+        <a class="card" href="/data/music/">
+          <span class="icon">🎵</span>
+          <span class="title">Musik</span>
+          <span class="desc">Alben &amp; Tracks</span>
+        </a>
+        <a class="card" href="/data/video/">
+          <span class="icon">🎬</span>
+          <span class="title">Videos</span>
+          <span class="desc">Filme &amp; Serien</span>
+        </a>
+        <a class="card" href="/data/literatur/">
+          <span class="icon">📚</span>
+          <span class="title">Literatur</span>
+          <span class="desc">E-Books &amp; Texte</span>
+        </a>
+        <a class="card" href="/data/images/">
+          <span class="icon">🖼️</span>
+          <span class="title">Bilder</span>
+          <span class="desc">Fotos &amp; Alben</span>
+        </a>
+        <a class="card" href="/data/tv/">
+          <span class="icon">📺</span>
+          <span class="title">TV</span>
+          <span class="desc">Live-TV &amp; VLC-Links</span>
+        </a>
+      </section>
+
+      <details class="cert-box" id="cert-box" hidden>
+        <summary>🔒 HTTPS-Zertifikat für Android installieren (ohne Browser-Warnung)</summary>
+        <div class="cert-content">
+          <a class="cert-btn" href="/ca.crt" download="midgard-ca.crt">⬇ Root-Zertifikat herunterladen (ca.crt)</a>
+          <ol>
+            <li><strong>Herunterladen:</strong> Auf den Button oben tippen (bei der einmaligen Browser-Warnung auf <em>Erweitert → Weiter</em> gehen).</li>
+            <li><strong>Installieren:</strong> Auf dem Handy unter <em>Einstellungen → Sicherheit → Weitere Sicherheitseinstellungen → Verschlüsselung &amp; Anmeldedaten → Zertifikat installieren → CA-Zertifikat</em> die heruntergeladene Datei <code>midgard-ca.crt</code> (bzw. <code>ca.crt</code>) auswählen und mit PIN/Fingerabdruck bestätigen.</li>
+            <li><strong>Fertig:</strong> Browser einmal neu öffnen und <code>https://midgard.fritz.box/</code> laden.</li>
+          </ol>
+        </div>
+      </details>
+    </main>
+
+    <script>
+    (function () {
+      const h = window.location.hostname;
+      if (h === "midgard" || h === "midgard.fritz.box") {
+        document.getElementById("cert-box")?.removeAttribute("hidden");
+      }
+    })();
+    </script>
+  </body>
+</html>

@@ -7,7 +7,7 @@
 
 import type { HtmlEscapedString } from "hono/utils/html";
 
-export type MateAppId = "notes" | "mail" | "scan" | "agent" | "skald" | "schatten" | "event" | "home";
+export type MateAppId = "notes" | "mail" | "scan" | "agent" | "skald" | "schatten" | "event" | "home" | "data";
 
 interface MateEntry {
   id: MateAppId;
@@ -62,6 +62,18 @@ export const MateSwitcher = (props: {
             </a>
           );
         })}
+        <a
+          href="https://mate.fiurthorn.de/data/"
+          data-mate-root-path="data/"
+          class={`btn btn-sm sm:btn-xs rounded-lg gap-1 sm:gap-1.5 px-2 font-medium whitespace-nowrap ${
+            props.current === "data" ? "btn-primary font-bold shadow-xs" : "btn-ghost text-base-content/75 hover:text-base-content"
+          }`}
+          aria-current={props.current === "data" ? "page" : undefined}
+        >
+          <span>📂</span>
+          <span class="sm:hidden">Daten</span>
+          <span class="hidden sm:inline">Daten</span>
+        </a>
       </div>
     </nav>
   );

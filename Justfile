@@ -70,6 +70,10 @@ build-css:
     @just eventmate build-css
 
 [group('lifecycle')]
+build-caddy-pages:
+    deno run -A utils/build-caddy-pages.ts
+
+[group('lifecycle')]
 build-client:
     @just notemate build-client
     @just scanmate build-client
@@ -77,6 +81,7 @@ build-client:
     @just skaldmate build-client
     @just schattenbild build-client
     @just eventmate build-client
+    @just build-caddy-pages
 
 [group('lifecycle')]
 generate-version:
