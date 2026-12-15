@@ -196,13 +196,13 @@ export const NotesPage = () => {
                     {/* Folder Toggle Icon */}
                     <template x-if="item.type === 'directory'">
                       <span
-                        class="text-[10px] opacity-60 w-3 text-center"
+                        class="text-[10px] opacity-60 w-3 shrink-0 text-center"
                         x-text="isFolderExpanded(item.path) ? '▼' : '▶'"
                       >
                       </span>
                     </template>
                     <template x-if="item.type === 'file'">
-                      <span class="w-3"></span>
+                      <span class="w-3 shrink-0"></span>
                     </template>
 
                     {/* Icon */}
