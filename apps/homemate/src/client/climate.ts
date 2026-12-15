@@ -160,8 +160,11 @@ export function createClimateMethods(): Partial<HomemateState> & ThisType<Homema
       return this.climateSeries.map((s, idx) => {
         const color = CLIMATE_COLORS[idx % CLIMATE_COLORS.length];
         const visible = !hidden.has(s.ieeeAddr);
-        const roomLabel = s.room || s.friendlyName;
-        const subLabel = s.room ? s.friendlyName : s.ieeeAddr;
+        const dev = this.devices.find((d) => d.ieeeAddr === s.ieeeAddr);
+        const room = (s.room || dev?.room || "").trim();
+        const friendlyName = (s.friendlyName && s.friendlyName !== s.ieeeAddr ? s.friendlyName : dev?.friendlyName) || s.friendlyName || s.ieeeAddr;
+        const roomLabel = room || friendlyName;
+        const subLabel = room ? friendlyName : friendlyName !== s.ieeeAddr ? s.ieeeAddr : "";
 
         let linePath = "";
         let lastX = 0;
@@ -205,7 +208,6 @@ export function createClimateMethods(): Partial<HomemateState> & ThisType<Homema
         }
 
         const currentValueLabel = displayVal !== null ? `${displayVal.toFixed(1).replace(".", ",")}${unit}` : "–";
-        const dev = this.devices.find((d) => d.ieeeAddr === s.ieeeAddr);
         const dew = dev ? assessDeviceDewPoint(dev) : null;
         const isHighlighted = visible && activeHighlight === s.ieeeAddr;
         const itemClass = !visible

@@ -542,8 +542,9 @@ export class HomemateZigbeeService {
         continue;
       }
       const dev = deviceMap.get(ieeeAddr);
-      const friendlyName = dev?.friendlyName ?? ieeeAddr;
-      const room = dev?.room?.trim() ?? "";
+      const stored = this.deviceStore.get(ieeeAddr);
+      const friendlyName = dev?.friendlyName ?? stored?.friendlyName ?? ieeeAddr;
+      const room = (dev?.room ?? stored?.room ?? "").trim();
       const label = room ? `${room} (${friendlyName})` : friendlyName;
       series.push({ ieeeAddr, friendlyName, room, label, points });
     }

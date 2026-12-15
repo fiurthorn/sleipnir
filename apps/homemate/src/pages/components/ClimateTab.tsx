@@ -146,7 +146,7 @@ export const ClimateTab = () => (
               <span class="w-2.5 h-2.5 rounded-full shrink-0" x-bind:style="line.dotStyle" />
               <div class="min-w-0 flex flex-col">
                 <span class="text-xs font-semibold truncate" x-text="line.roomLabel" />
-                <span class="text-[10px] opacity-55 truncate" x-text="line.subLabel" />
+                <span class="text-[10px] opacity-55 truncate" x-show="line.subLabel" x-text="line.subLabel" />
               </div>
             </div>
             <div class="flex flex-col items-end gap-0.5 shrink-0">
