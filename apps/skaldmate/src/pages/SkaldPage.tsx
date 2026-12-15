@@ -3270,71 +3270,73 @@ export const SkaldPage = () => {
               </div>
             </div>
           </form>
-          <div
-            x-show="lightboxImage"
-            x-on:click="if ($event.target === $event.currentTarget) closeImageLightbox()"
-            class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-            style="display: none;"
-          >
-            <div class="relative max-w-3xl w-full bg-base-200 rounded-2xl border border-base-content/20 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-              <div class="flex items-center justify-between px-4 py-2.5 border-b border-base-content/10">
-                <span
-                  class="text-xs font-mono opacity-80 truncate pr-4"
-                  x-text="lightboxImage ? (lightboxImage.label || lightboxImage.fileName) : ''"
-                />
-                <button
-                  type="button"
-                  class="btn btn-circle btn-xs btn-ghost"
-                  x-on:click="closeImageLightbox()"
-                  aria-label="Schließen"
-                >
-                  ✕
-                </button>
-              </div>
-              <div class="flex-1 min-h-0 flex items-center justify-center bg-black/40 p-3 overflow-auto">
-                <img
-                  x-bind:src="lightboxImage ? './api/assets/' + lightboxImage.fileName : ''"
-                  class="max-h-[70vh] max-w-full w-auto h-auto rounded-lg object-contain"
-                />
-              </div>
-              <div
-                x-show="lightboxImage"
-                class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-base-content/10 bg-base-200"
+        </div>
+
+        {/* IMAGE LIGHTBOX OVERLAY */}
+        <div
+          x-show="lightboxImage"
+          x-on:click="if ($event.target === $event.currentTarget) closeImageLightbox()"
+          class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          style="display: none;"
+        >
+          <div class="relative max-w-3xl w-full bg-base-200 rounded-2xl border border-base-content/20 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="flex items-center justify-between px-4 py-2.5 border-b border-base-content/10">
+              <span
+                class="text-xs font-mono opacity-80 truncate pr-4"
+                x-text="lightboxImage ? (lightboxImage.label || lightboxImage.fileName) : ''"
+              />
+              <button
+                type="button"
+                class="btn btn-circle btn-xs btn-ghost"
+                x-on:click="closeImageLightbox()"
+                aria-label="Schließen"
               >
-                <div class="flex flex-wrap gap-2">
-                  <button
-                    x-show="lightboxImage && lightboxImage.entityType !== 'locations'"
-                    type="button"
-                    class="btn btn-xs btn-primary"
-                    x-on:click="lightboxImage && activateEntityImage(lightboxImage.entityType, lightboxImage.entityId, lightboxImage.fileName, 'portrait').then(() => closeImageLightbox())"
-                  >
-                    ✓ Als aktives Porträt setzen
-                  </button>
-                  <button
-                    x-show="lightboxImage && lightboxImage.entityType === 'locations'"
-                    type="button"
-                    class="btn btn-xs btn-outline"
-                    x-on:click="lightboxImage && activateEntityImage('locations', lightboxImage.entityId, lightboxImage.fileName, 'image').then(() => closeImageLightbox())"
-                  >
-                    🖼 Als Ortsbild setzen
-                  </button>
-                  <button
-                    x-show="lightboxImage && lightboxImage.entityType === 'locations'"
-                    type="button"
-                    class="btn btn-xs btn-primary"
-                    x-on:click="lightboxImage && activateEntityImage('locations', lightboxImage.entityId, lightboxImage.fileName, 'map').then(() => closeImageLightbox())"
-                  >
-                    🗺 Als Karte/Skizze setzen
-                  </button>
-                </div>
+                ✕
+              </button>
+            </div>
+            <div class="flex-1 min-h-0 flex items-center justify-center bg-black/40 p-3 overflow-auto">
+              <img
+                x-bind:src="lightboxImage ? './api/assets/' + lightboxImage.fileName : ''"
+                class="max-h-[70vh] max-w-full w-auto h-auto rounded-lg object-contain"
+              />
+            </div>
+            <div
+              x-show="lightboxImage"
+              class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-t border-base-content/10 bg-base-200"
+            >
+              <div class="flex flex-wrap gap-2">
                 <button
+                  x-show="lightboxImage && lightboxImage.entityType !== 'locations'"
                   type="button"
-                  class="btn btn-xs btn-error btn-outline"
-                  x-on:click="lightboxImage && deleteEntityImage(lightboxImage.entityType, lightboxImage.entityId, lightboxImage.fileName).then(() => closeImageLightbox())"
+                  class="btn btn-xs btn-primary"
+                  x-on:click="lightboxImage && activateEntityImage(lightboxImage.entityType, lightboxImage.entityId, lightboxImage.fileName, 'portrait').then(() => closeImageLightbox())"
                 >
-                  🗑 Aus Archiv löschen
+                  ✓ Als aktives Porträt setzen
+                </button>
+                <button
+                  x-show="lightboxImage && lightboxImage.entityType === 'locations'"
+                  type="button"
+                  class="btn btn-xs btn-outline"
+                  x-on:click="lightboxImage && activateEntityImage('locations', lightboxImage.entityId, lightboxImage.fileName, 'image').then(() => closeImageLightbox())"
+                >
+                  🖼 Als Ortsbild setzen
+                </button>
+                <button
+                  x-show="lightboxImage && lightboxImage.entityType === 'locations'"
+                  type="button"
+                  class="btn btn-xs btn-primary"
+                  x-on:click="lightboxImage && activateEntityImage('locations', lightboxImage.entityId, lightboxImage.fileName, 'map').then(() => closeImageLightbox())"
+                >
+                  🗺 Als Karte/Skizze setzen
                 </button>
               </div>
+              <button
+                type="button"
+                class="btn btn-xs btn-error btn-outline"
+                x-on:click="lightboxImage && deleteEntityImage(lightboxImage.entityType, lightboxImage.entityId, lightboxImage.fileName).then(() => closeImageLightbox())"
+              >
+                🗑 Aus Archiv löschen
+              </button>
             </div>
           </div>
         </div>
