@@ -5,199 +5,27 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-/// <reference lib="dom" />
-
 import type { AlpineInstance } from "@sleipnir/client";
+import { configureMarkedHighlight, readStoredAppMode } from "./free-chat/markdown.ts";
+import type {
+  ChatSession,
+  FreeChatAlpineInstance,
+  FreeChatAlpineMagics,
+  FreeChatStore,
+  MarkedGlobal,
+  ModelGroup,
+  ModelOption,
+  ProviderInfo,
+  SkaldAppStore,
+} from "./free-chat/types.ts";
 
 export type SkaldAppMode = "skald" | "chat";
-
 const APP_MODE_STORAGE_KEY = "skaldmate_app_mode_v1";
 
-interface ModelOption {
-  id: string;
-  name: string;
-  provider: string;
-  providerName?: string;
-  type: "text" | "image";
-}
-
-interface ProviderInfo {
-  id: string;
-  name: string;
-}
-
-interface ModelGroup {
-  id: string;
-  label: string;
-  models: ModelOption[];
-}
-
-interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  type: "text" | "image" | "multimodal";
-  imageUrl?: string | null;
-  loading?: boolean;
-  error?: string;
-  timestamp: number;
-}
-
-interface ChatSession {
-  id: string;
-  title: string;
-  model: string;
-  createdAt: number;
-  messages: ChatMessage[];
-}
-
-interface MarkedGlobal {
-  use: (ext: {
-    renderer: {
-      code: (arg: { text: string; lang?: string }) => string;
-    };
-  }) => void;
-  parse: (text: string, opts?: { async?: boolean }) => string | Promise<string>;
-}
-
-interface HljsGlobal {
-  getLanguage: (lang: string) => unknown;
-  highlight: (text: string, opts: { language: string; ignoreIllegals?: boolean }) => { value: string };
-  highlightAuto: (text: string) => { value: string };
-}
-
-interface PersistChain<T> {
-  as: (key: string) => T;
-}
-
-interface FreeChatAlpineInstance extends AlpineInstance {
-  $persist: <T>(initial: T) => PersistChain<T>;
-}
-
-interface SkaldAppStore {
-  mode: SkaldAppMode;
-  setMode(nextMode: SkaldAppMode): void;
-}
-
-interface FreeChatAlpineMagics {
-  $nextTick: (cb: () => void) => void;
-  $refs: { promptInput?: HTMLTextAreaElement };
-}
-
-interface FreeChatStore {
-  chats: ChatSession[];
-  currentChatId: string | null;
-  activeModel: string;
-  inputPrompt: string;
-  attachedImage: string | null;
-  isLoading: boolean;
-  models: ModelOption[];
-  providerStatus: Record<string, boolean>;
-  chatPendingDelete: string | null;
-  fullscreenImage: string | null;
-  mobileMenuOpen: boolean;
-  _scrollTimeout: ReturnType<typeof setTimeout> | null;
-
-  init(): Promise<void>;
-  readonly currentChat: ChatSession | undefined;
-  readonly configuredProviders: ProviderInfo[];
-  readonly activeProviders: ProviderInfo[];
-  readonly modelGroups: ModelGroup[];
-  getModelsForProvider(providerId: string): ModelOption[];
-  getChatIcon(chat: ChatSession | null | undefined): string;
-  saveChats(): void;
-  createWelcomeChat(): void;
-  newChat(): void;
-  selectChat(id: string): void;
-  deleteChat(id: string, event?: Event | null): void;
-  confirmDeleteChat(): void;
-  cancelDeleteChat(): void;
-  openImageFullscreen(url: string): void;
-  closeImageFullscreen(): void;
-  downloadImage(url: string): Promise<void>;
-  clearCurrentChat(): void;
-  onSubmitForm(event?: Event): void;
-  autoResizePrompt(el: HTMLTextAreaElement | null): void;
-  onPromptKeydown(event: KeyboardEvent): void;
-  onDragOver(event: DragEvent): void;
-  renderMarkdown(text: string): string;
-  processImageFile(file: File): void;
-  removeAttachedImage(): void;
-  handlePaste(event: ClipboardEvent): void;
-  handleDrop(event: DragEvent): void;
-  handleFileSelect(event: Event): void;
-  submitMessage(): Promise<void>;
-  isImageModelSelected(): boolean;
-  handleImageGeneration(rawPrompt: string): Promise<void>;
-  handleChatStream(prompt: string, image?: string | null): Promise<void>;
-  scrollToBottom(): void;
-  scrollToBottomThrottled(): void;
-  exportData(): void;
-  importData(event: Event): void;
-}
-
 const win = globalThis as unknown as {
+  Alpine?: FreeChatAlpineInstance;
   marked?: MarkedGlobal;
-  hljs?: HljsGlobal;
 };
-
-let markedConfigured = false;
-
-function escapeCodeHtml(raw: unknown): string {
-  return String(raw ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
-function configureMarkedHighlight(): void {
-  if (markedConfigured || !win.marked) return;
-  markedConfigured = true;
-  win.marked.use({
-    renderer: {
-      code({ text, lang }) {
-        let highlighted = escapeCodeHtml(text);
-        const hasHljs = Boolean(win.hljs);
-        const validLang = lang && win.hljs?.getLanguage(lang) ? lang : null;
-
-        if (hasHljs && win.hljs) {
-          try {
-            if (validLang) {
-              highlighted = win.hljs.highlight(text, {
-                language: validLang,
-                ignoreIllegals: true,
-              }).value;
-            } else {
-              highlighted = win.hljs.highlightAuto(text).value;
-            }
-          } catch {
-            highlighted = escapeCodeHtml(text);
-          }
-        }
-
-        const langBadge = lang
-          ? `<span class="absolute top-2 right-2 text-[10px] uppercase font-mono opacity-50 px-1.5 py-0.5 rounded bg-base-300/80 select-none">${
-            escapeCodeHtml(lang)
-          }</span>`
-          : "";
-        const langClass = validLang ? ` language-${escapeCodeHtml(validLang)}` : "";
-
-        return `<div class="relative group my-3"><pre class="hljs rounded-lg p-4 overflow-x-auto text-xs font-mono leading-relaxed"><code class="${langClass}">${highlighted}</code></pre>${langBadge}</div>`;
-      },
-    },
-  });
-}
-
-function readStoredAppMode(): SkaldAppMode {
-  try {
-    const raw = localStorage.getItem(APP_MODE_STORAGE_KEY);
-    return raw === "chat" ? "chat" : "skald";
-  } catch {
-    return "skald";
-  }
-}
 
 export function registerSkaldAppStore(Alpine: AlpineInstance): void {
   const appStore: SkaldAppStore = {
