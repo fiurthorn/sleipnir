@@ -9,10 +9,13 @@ import { ensureDir } from "@std/fs";
 import { dirname, join, resolve } from "@std/path";
 import { parse as parseYaml, stringify as stringifyYaml } from "@std/yaml";
 import {
+  appendGalleryEntry,
   type Character,
   characterSchema,
   type GameMaster,
   gameMasterSchema,
+  type ImageArchiveEntry,
+  type ImageArchiveKind,
   type Location,
   locationSchema,
   type Persona,
@@ -220,16 +223,144 @@ async function deleteFileIfExists(path: string): Promise<boolean> {
   }
 }
 
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp)$/i;
+
+type AssetEntityClass = "characters" | "personas" | "locations";
+
+interface AssetReconcilable {
+  id: string;
+  portraitFile?: string;
+  imageFile?: string;
+  mapFile?: string;
+  gallery?: ImageArchiveEntry[];
+}
+
+function inferImageKind(className: AssetEntityClass, fileName: string): ImageArchiveKind {
+  if (className !== "locations") return "portrait";
+  return /(?:^|[_-])map(?:[_.-]|$)|^locmap_/i.test(fileName) ? "map" : "image";
+}
+
+async function migrateFlatAssetRef(
+  assetsDir: string,
+  className: AssetEntityClass,
+  id: string,
+  ref: string,
+): Promise<string> {
+  if (!ref || ref.includes("/")) return ref;
+  const targetRel = `${className}/${id}/${ref}`;
+  const srcPath = join(assetsDir, ref);
+  const dstPath = join(assetsDir, targetRel);
+  try {
+    await Deno.stat(dstPath);
+    return targetRel;
+  } catch {
+    // Not yet at targetRel; try copying from flat root
+  }
+  try {
+    await Deno.stat(srcPath);
+    await ensureDir(dirname(dstPath));
+    await Deno.copyFile(srcPath, dstPath);
+    return targetRel;
+  } catch {
+    return ref;
+  }
+}
+
+/**
+ * Normalizes flat asset references to <class>/<id>/<name> and registers
+ * any unindexed image files found inside data/assets/<class>/<id>/ into gallery.
+ */
+async function reconcileEntityAssets<T extends AssetReconcilable>(
+  className: AssetEntityClass,
+  yamlDir: string,
+  entity: T,
+): Promise<T> {
+  const { assetsDir } = getDirs();
+  const next: T = { ...entity, gallery: entity.gallery ? [...entity.gallery] : undefined };
+  let changed = false;
+
+  const refFields = className === "locations" ? (["imageFile", "mapFile"] as const) : (["portraitFile"] as const);
+  for (const field of refFields) {
+    const val = next[field];
+    if (typeof val === "string" && val) {
+      const migrated = await migrateFlatAssetRef(assetsDir, className, entity.id, val);
+      if (migrated !== val) {
+        (next as Record<string, unknown>)[field] = migrated;
+        changed = true;
+      }
+    }
+  }
+
+  if (Array.isArray(next.gallery)) {
+    const updatedGallery: ImageArchiveEntry[] = [];
+    for (const item of next.gallery) {
+      const migrated = await migrateFlatAssetRef(assetsDir, className, entity.id, item.fileName);
+      if (migrated !== item.fileName) changed = true;
+      updatedGallery.push(migrated !== item.fileName ? { ...item, fileName: migrated } : item);
+    }
+    next.gallery = updatedGallery;
+  }
+
+  const entityAssetsDir = join(assetsDir, className, entity.id);
+  const diskFiles: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(entityAssetsDir)) {
+      if (entry.isFile && IMAGE_EXT_RE.test(entry.name)) {
+        diskFiles.push(entry.name);
+      }
+    }
+  } catch {
+    // No entity asset directory yet
+  }
+
+  if (diskFiles.length > 0) {
+    diskFiles.sort();
+    let gallery = next.gallery ?? [];
+    for (const file of diskFiles) {
+      const rel = `${className}/${entity.id}/${file}`;
+      const kind = inferImageKind(className, file);
+      if (!gallery.some((item) => item.fileName === rel)) {
+        gallery = appendGalleryEntry(gallery, { fileName: rel, kind });
+        changed = true;
+      }
+      if (className === "locations") {
+        if (kind === "map" && !next.mapFile) {
+          next.mapFile = rel;
+          changed = true;
+        } else if (kind === "image" && !next.imageFile) {
+          next.imageFile = rel;
+          changed = true;
+        }
+      } else if (!next.portraitFile) {
+        next.portraitFile = rel;
+        changed = true;
+      }
+    }
+    if (gallery.length > 0) {
+      next.gallery = gallery;
+    }
+  }
+
+  if (changed) {
+    await writeYamlEntity(yamlDir, next);
+  }
+  return next;
+}
+
 // Personas
 export async function listPersonas(): Promise<Persona[]> {
   await initSkaldStorage();
-  const list = await listYamlEntities(getDirs().personasDir, personaSchema);
+  const dir = getDirs().personasDir;
+  const rawList = await listYamlEntities(dir, personaSchema);
+  const list = await Promise.all(rawList.map((p) => reconcileEntityAssets("personas", dir, p)));
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getPersona(id: string): Promise<Persona | null> {
   await initSkaldStorage();
-  return readYamlEntity(getDirs().personasDir, id, personaSchema);
+  const dir = getDirs().personasDir;
+  const item = await readYamlEntity(dir, id, personaSchema);
+  return item ? reconcileEntityAssets("personas", dir, item) : null;
 }
 
 export async function savePersona(
@@ -320,13 +451,17 @@ export async function deletePersona(id: string): Promise<boolean> {
 // Characters (NPCs)
 export async function listCharacters(): Promise<Character[]> {
   await initSkaldStorage();
-  const list = await listYamlEntities(getDirs().charactersDir, characterSchema);
+  const dir = getDirs().charactersDir;
+  const rawList = await listYamlEntities(dir, characterSchema);
+  const list = await Promise.all(rawList.map((c) => reconcileEntityAssets("characters", dir, c)));
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getCharacter(id: string): Promise<Character | null> {
   await initSkaldStorage();
-  return readYamlEntity(getDirs().charactersDir, id, characterSchema);
+  const dir = getDirs().charactersDir;
+  const item = await readYamlEntity(dir, id, characterSchema);
+  return item ? reconcileEntityAssets("characters", dir, item) : null;
 }
 
 export async function saveCharacter(
@@ -369,13 +504,17 @@ export async function deleteCharacter(id: string): Promise<boolean> {
 // Locations
 export async function listLocations(): Promise<Location[]> {
   await initSkaldStorage();
-  const list = await listYamlEntities(getDirs().locationsDir, locationSchema);
+  const dir = getDirs().locationsDir;
+  const rawList = await listYamlEntities(dir, locationSchema);
+  const list = await Promise.all(rawList.map((l) => reconcileEntityAssets("locations", dir, l)));
   return list.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function getLocation(id: string): Promise<Location | null> {
   await initSkaldStorage();
-  return readYamlEntity(getDirs().locationsDir, id, locationSchema);
+  const dir = getDirs().locationsDir;
+  const item = await readYamlEntity(dir, id, locationSchema);
+  return item ? reconcileEntityAssets("locations", dir, item) : null;
 }
 
 export async function saveLocation(
