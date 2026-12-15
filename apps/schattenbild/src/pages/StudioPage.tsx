@@ -13,7 +13,10 @@ export const StudioPage = () => {
       <MateSwitcher current="schatten" />
       <div x-data="schattenbild" class="flex-1 flex flex-col min-h-0">
         {/* Top Studio Header */}
-        <header class="navbar bg-base-200 border-b border-base-content/10 px-3 min-h-12 shrink-0 gap-2 flex-wrap">
+        <header
+          data-headroom="mobile"
+          class="navbar bg-base-200 border-b border-base-content/10 px-3 min-h-12 shrink-0 gap-2 flex-wrap"
+        >
           <div class="flex items-center gap-2 min-w-0">
             <span class="font-bold text-base tracking-tight">🎙 Schattenbild</span>
             <select

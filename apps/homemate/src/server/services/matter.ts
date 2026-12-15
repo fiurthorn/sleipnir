@@ -166,7 +166,9 @@ export class HomemateMatterBridge {
     const entry = this.bridged.get(device.ieeeAddr) ?? { suppressNextOnOffEvent: false };
     this.bridged.set(device.ieeeAddr, entry);
 
-    const label = (device.room ? `${device.friendlyName} (${device.room})` : device.friendlyName).slice(0, 32);
+    const roomLabel = device.room?.trim() || device.ieeeAddr;
+    const baseName = device.friendlyName === device.ieeeAddr ? device.ieeeAddr : `${device.friendlyName} (${roomLabel})`;
+    const label = baseName.slice(0, 32);
     const state = device.state ?? {};
 
     if (typeof state.temperature === "number") {
@@ -200,10 +202,8 @@ export class HomemateMatterBridge {
 
     if (typeof state.humidity === "number") {
       const measuredValue = Math.round(state.humidity * 100);
-      const humLabel = (device.room ? `${device.friendlyName} Feuchte (${device.room})` : `${device.friendlyName} Feuchte`).slice(
-        0,
-        32,
-      );
+      const humBaseName = device.friendlyName === device.ieeeAddr ? `${device.ieeeAddr} Feuchte` : `${device.friendlyName} Feuchte (${roomLabel})`;
+      const humLabel = humBaseName.slice(0, 32);
       if (!entry.humEndpoint) {
         const ep = new Endpoint(BridgedHumDevice, {
           id: sanitizeId(device.ieeeAddr, "hum"),

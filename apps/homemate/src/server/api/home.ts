@@ -8,7 +8,7 @@
 import type { SleipnirContext } from "@sleipnir/core";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
-import { deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema, ruleSchema } from "../domain/types.ts";
+import { climateFieldSchema, deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema, ruleSchema } from "../domain/types.ts";
 import { getZigbeeService } from "../services/zigbee.ts";
 
 export const homeApi = new Hono();
@@ -139,6 +139,28 @@ homeApi.get("/devices/:ieee/history", async (c: SleipnirContext) => {
   try {
     const points = await getZigbeeService().getDeviceHistory(ieee, parsedRange.data);
     return c.json({ ieeeAddr: ieee, range: parsedRange.data, points });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return c.json({ error: msg }, 502);
+  }
+});
+
+homeApi.get("/climate/history", async (c: SleipnirContext) => {
+  const rawRange = c.req.query("range") ?? "24h";
+  const parsedRange = historyRangeSchema.safeParse(rawRange);
+  if (!parsedRange.success) {
+    return c.json({ error: "Ungültiger Zeitraum (erlaubt: 1h, 6h, 24h, 7d)" }, 400);
+  }
+
+  const rawField = c.req.query("field") ?? "temperature";
+  const parsedField = climateFieldSchema.safeParse(rawField);
+  if (!parsedField.success) {
+    return c.json({ error: "Ungültiges Klimafeld (erlaubt: temperature, humidity, dew_point)" }, 400);
+  }
+
+  try {
+    const series = await getZigbeeService().getClimateHistory(parsedRange.data, parsedField.data);
+    return c.json({ range: parsedRange.data, field: parsedField.data, series });
   } catch (error) {
     const msg = error instanceof Error ? error.message : String(error);
     return c.json({ error: msg }, 502);

@@ -20,6 +20,7 @@ import {
 } from "./services/events.ts";
 import { sendWebPushToAll } from "./services/push.ts";
 import { getTelemetrySnapshot } from "./services/telemetry.ts";
+import { listManagedServices, managedServiceIdSchema, restartManagedService } from "./services/services.ts";
 
 /** Erstellt den Eventmate MCP-Server mit Parität zu den REST-Endpunkten. */
 export function createEventmateMcpServer(): McpServer {
@@ -129,6 +130,45 @@ export function createEventmateMcpServer(): McpServer {
       const snapshot = await getTelemetrySnapshot();
       return {
         content: [{ type: "text", text: JSON.stringify(snapshot, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "eventmate_list_services",
+    {
+      description: "Liefert den Live-Status (systemd active/failed, PID, Uptime) aller verwalteten Sleipnir-Dienste.",
+      inputSchema: {},
+      annotations: MCP_ANNOTATIONS.readOnly,
+    },
+    async () => {
+      const services = await listManagedServices();
+      return {
+        content: [{ type: "text", text: JSON.stringify({ services }, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "eventmate_restart_service",
+    {
+      description:
+        "Startet einen der verwalteten Sleipnir-Dienste (homemate, notemate, scanmate, agentmate, eventmate, skaldmate, schattenbild) neu.",
+      inputSchema: {
+        id: managedServiceIdSchema.describe("Dienst-ID"),
+      },
+      annotations: MCP_ANNOTATIONS.write,
+    },
+    async ({ id }) => {
+      const res = await restartManagedService(id);
+      if (!res.ok) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: res.error }],
+        };
+      }
+      return {
+        content: [{ type: "text", text: JSON.stringify(res, null, 2) }],
       };
     },
   );

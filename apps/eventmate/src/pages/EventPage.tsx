@@ -132,6 +132,49 @@ export const EventPage = () => {
           </div>
         </section>
 
+        {/* Sleipnir-Dienste (Status & Restart) */}
+        <section class="card bg-base-100 border border-base-content/10 shadow-sm p-3.5 flex flex-col gap-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider opacity-75">Dienste</span>
+              <span class="badge badge-xs badge-ghost font-mono" x-text="healthyServicesLabel" />
+            </div>
+            <span class="text-xs font-mono opacity-75" x-show="serviceFeedback" x-text="serviceFeedback" style="display: none;" />
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+            <template x-for="svc in services" x-bind:key="svc.id">
+              <div class="flex items-center justify-between gap-2 bg-base-200/70 border border-base-content/10 rounded-lg px-3 py-2">
+                <div class="min-w-0 flex flex-col gap-0.5">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full shrink-0" x-bind:class="serviceDotClass(svc)" />
+                    <span class="text-xs font-semibold truncate" x-text="svc.label" />
+                    <span class="text-[10px] font-mono opacity-50" x-text="':' + svc.port" />
+                  </div>
+                  <div class="flex items-center gap-1.5 text-[10px] font-mono">
+                    <span class="badge badge-xs font-mono" x-bind:class="serviceBadgeClass(svc)" x-text="svc.activeState" />
+                    <span class="opacity-55" x-show="svc.pid" x-text="'PID ' + svc.pid" />
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-ghost border border-base-content/15 shrink-0"
+                  x-bind:disabled="restartingServiceId !== null"
+                  x-on:click="restartService(svc)"
+                  title="Dienst neu starten"
+                >
+                  <span
+                    x-show="restartingServiceId === svc.id"
+                    class="loading loading-spinner loading-xs"
+                    style="display: none;"
+                  />
+                  <span x-show="restartingServiceId !== svc.id">↻ Restart</span>
+                </button>
+              </div>
+            </template>
+          </div>
+        </section>
+
         {/* Filter-Leiste */}
         <section class="flex flex-wrap items-center justify-between gap-2">
           <div role="tablist" class="tabs tabs-boxed bg-base-200 p-1">

@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import { assertEquals, assertExists } from "@std/assert";
+import { assertEquals, assertExists, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { PDFDocument } from "pdf-lib";
 
@@ -66,6 +66,49 @@ Deno.test("processInboxOnce - imports valid PDF, moves invalid file to .error, i
     const cleared = await clearPendingScans();
     assertEquals(cleared, 1);
     assertEquals((await listPendingScans()).length, 0);
+  } finally {
+    await Deno.remove(tempRoot, { recursive: true });
+  }
+});
+
+Deno.test("processInboxOnce - converts Office/Text file via LibreOffice to pending PDF and rejects invalid extension", async () => {
+  const tempRoot = await Deno.makeTempDir({ prefix: "scanmate-inbox-office-test-" });
+  const tempDataDir = join(tempRoot, "documents");
+  const tempInboxDir = join(tempRoot, "inbox");
+  await Deno.mkdir(tempDataDir, { recursive: true });
+  await Deno.mkdir(tempInboxDir, { recursive: true });
+
+  Deno.env.set("SCANMATE_DATA_DIR", tempDataDir);
+  const { convertOfficeToPdf } = await import("./office.ts");
+  const { processInboxOnce } = await import("./inbox.ts");
+  const { clearPendingScans, getPendingScan, listPendingScans } = await import("./storage.ts");
+
+  try {
+    await assertRejects(
+      () => convertOfficeToPdf(join(tempInboxDir, "archiv.zip")),
+      Error,
+      "Nicht unterstützte Office-Erweiterung",
+    );
+
+    await Deno.writeTextFile(join(tempInboxDir, "Notiz_Test.txt"), "Hallo ScanMate Office Test\nZeile 2");
+    const result = await processInboxOnce(tempInboxDir);
+    assertEquals(result, { imported: 1, failed: 0 });
+
+    const pending = await listPendingScans();
+    assertEquals(pending.length, 1);
+    assertEquals(pending[0].label, "Notiz_Test");
+
+    const full = await getPendingScan(pending[0].id);
+    assertExists(full?.pdfBase64);
+    assertExists(full?.extractedText);
+    assertStringIncludes(full.extractedText, "Hallo ScanMate Office Test");
+
+    // Prüfen, dass das erzeugte PDF von pdf-lib geparst werden kann
+    const pdfBytes = Uint8Array.from(atob(full.pdfBase64), (c) => c.charCodeAt(0));
+    const parsedPdf = await PDFDocument.load(pdfBytes);
+    assertEquals(parsedPdf.getPageCount(), 1);
+
+    await clearPendingScans();
   } finally {
     await Deno.remove(tempRoot, { recursive: true });
   }

@@ -19,7 +19,7 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language";
 import { highlightSelectionMatches, openSearchPanel, search, searchKeymap, selectNextOccurrence, selectSelectionMatches } from "@codemirror/search";
-import { Compartment, EditorState, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, type Extension, Prec } from "@codemirror/state";
 import {
   crosshairCursor,
   drawSelection,
@@ -177,57 +177,79 @@ export function createMarkdownEditor(options: MarkdownEditorOptions): MarkdownEd
   const readOnlyCompartment = new Compartment();
   let suppressOnChange = false;
 
-  const customKeymap = keymap.of([
-    {
-      key: "Mod-d",
-      preventDefault: true,
-      run: selectNextOccurrence,
-    },
-    {
-      key: "Mod-Shift-l",
-      preventDefault: true,
-      run: selectSelectionMatches,
-    },
-    {
-      key: "Mod-Alt-ArrowUp",
-      preventDefault: true,
-      run: addCursorAbove,
-    },
-    {
-      key: "Mod-Alt-ArrowDown",
-      preventDefault: true,
-      run: addCursorBelow,
-    },
-    {
-      key: "Mod-b",
-      run: (view) => wrapSelection(view, "**"),
-    },
-    {
-      key: "Mod-i",
-      run: (view) => wrapSelection(view, "*"),
-    },
-    ...(options.onSave
-      ? [{
-        key: "Mod-s",
+  const customKeymap = Prec.high(
+    keymap.of([
+      {
+        key: "Mod-d",
         preventDefault: true,
-        run: () => {
-          options.onSave?.();
-          return true;
-        },
-      }]
-      : []),
-    ...(options.onFormat
-      ? [{
-        key: "Shift-Alt-f",
+        run: selectNextOccurrence,
+      },
+      {
+        key: "Mod-Shift-l",
         preventDefault: true,
-        run: () => {
-          options.onFormat?.();
-          return true;
-        },
-      }]
-      : []),
-    indentWithTab,
-  ]);
+        run: selectSelectionMatches,
+      },
+      {
+        key: "Mod-Alt-ArrowUp",
+        preventDefault: true,
+        run: addCursorAbove,
+      },
+      {
+        key: "Mod-Alt-ArrowDown",
+        preventDefault: true,
+        run: addCursorBelow,
+      },
+      {
+        key: "Mod-Shift-ArrowUp",
+        preventDefault: true,
+        run: addCursorAbove,
+      },
+      {
+        key: "Mod-Shift-ArrowDown",
+        preventDefault: true,
+        run: addCursorBelow,
+      },
+      {
+        key: "Mod-Shift-Alt-ArrowUp",
+        preventDefault: true,
+        run: addCursorAbove,
+      },
+      {
+        key: "Mod-Shift-Alt-ArrowDown",
+        preventDefault: true,
+        run: addCursorBelow,
+      },
+      {
+        key: "Mod-b",
+        run: (view) => wrapSelection(view, "**"),
+      },
+      {
+        key: "Mod-i",
+        run: (view) => wrapSelection(view, "*"),
+      },
+      ...(options.onSave
+        ? [{
+          key: "Mod-s",
+          preventDefault: true,
+          run: () => {
+            options.onSave?.();
+            return true;
+          },
+        }]
+        : []),
+      ...(options.onFormat
+        ? [{
+          key: "Shift-Alt-f",
+          preventDefault: true,
+          run: () => {
+            options.onFormat?.();
+            return true;
+          },
+        }]
+        : []),
+      indentWithTab,
+    ]),
+  );
 
   let resolvedController: MarkdownEditorController | null = null;
 

@@ -7,6 +7,7 @@
 
 import { ensureDir } from "@std/fs";
 import { extname, join } from "@std/path";
+import { convertOfficeToPdf, isOfficeExtension } from "./office.ts";
 import { getPendingScan, listPendingScans, savePendingPdf, savePendingScan } from "./storage.ts";
 
 const DEFAULT_INBOX_DIR = Deno.env.get("SCANMATE_INBOX_DIR") ||
@@ -78,7 +79,7 @@ function isIgnorableFile(name: string): boolean {
   if (name.startsWith(".")) return true;
   const ext = extname(name).toLowerCase();
   if (TEMP_EXTENSIONS.has(ext)) return true;
-  return ext !== ".pdf" && !(ext in IMAGE_MIME_TYPES);
+  return ext !== ".pdf" && !(ext in IMAGE_MIME_TYPES) && !isOfficeExtension(ext);
 }
 
 function buildLabel(filename: string): string {
@@ -126,8 +127,34 @@ async function importSingleFile(inboxDir: string, filename: string): Promise<"im
     const bytes = await Deno.readFile(filePath);
     const ext = extname(filename).toLowerCase();
     const label = buildLabel(filename);
-    const base64 = bytesToBase64(bytes);
     const contentHash = await sha256Hex(bytes);
+
+    if (isOfficeExtension(ext)) {
+      if (recentContentHashes.has(contentHash)) {
+        await Deno.remove(filePath);
+        console.log(`[Inbox] Duplikat übersprungen: ${filename}`);
+        return "skipped";
+      }
+
+      const pdfBytes = await convertOfficeToPdf(filePath);
+      const pdfBase64 = bytesToBase64(pdfBytes);
+      const pdfHash = await sha256Hex(pdfBytes);
+
+      if (await isDuplicatePendingContent(pdfHash, pdfBase64)) {
+        await Deno.remove(filePath);
+        console.log(`[Inbox] Duplikat übersprungen: ${filename}`);
+        return "skipped";
+      }
+
+      await savePendingPdf(pdfBase64, label);
+      const now = Date.now();
+      recentContentHashes.set(contentHash, now);
+      recentContentHashes.set(pdfHash, now);
+      await Deno.remove(filePath);
+      return "imported";
+    }
+
+    const base64 = bytesToBase64(bytes);
 
     if (await isDuplicatePendingContent(contentHash, base64)) {
       await Deno.remove(filePath);

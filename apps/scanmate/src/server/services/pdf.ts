@@ -77,3 +77,48 @@ export async function createPdfFromImages(
 
   return await pdfDoc.save();
 }
+
+const PDFTOTEXT_TIMEOUT_MS = 15_000;
+
+/**
+ * Extrahiert eingebetteten Text aus einem PDF mittels `pdftotext` (Poppler).
+ * Gibt bei Bild-PDFs ohne Text-Layer oder Fehlern einen leeren String zurück.
+ */
+export async function extractTextFromPdf(pdfBytes: Uint8Array): Promise<string> {
+  if (pdfBytes.byteLength === 0) return "";
+
+  const command = new Deno.Command("pdftotext", {
+    args: ["-enc", "UTF-8", "-", "-"],
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "piped",
+  });
+
+  const child = command.spawn();
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // Prozess bereits beendet
+    }
+  }, PDFTOTEXT_TIMEOUT_MS);
+
+  try {
+    const writer = child.stdin.getWriter();
+    await writer.write(pdfBytes);
+    await writer.close();
+
+    const output = await child.output();
+    if (timedOut || !output.success) {
+      return "";
+    }
+
+    return new TextDecoder().decode(output.stdout).trim();
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}

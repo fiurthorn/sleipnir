@@ -5,6 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
+import { type InlineCidAttachment, resolveInlineCidImages } from "./cid.ts";
 import { buildRawMimeMessage, encodeBase64UrlBytes } from "./compose.ts";
 import type {
   MailAccountStatus,
@@ -64,8 +65,8 @@ function getHeader(headers: GmailHeader[] | undefined, name: string): string {
   return found?.value?.trim() ?? "";
 }
 
-function decodeBase64UrlUtf8(raw: string): string {
-  if (!raw) return "";
+function decodeBase64UrlBytes(raw: string): Uint8Array {
+  if (!raw) return new Uint8Array(0);
   const normalized = raw.replace(/-/g, "+").replace(/_/g, "/");
   const pad = normalized.length % 4;
   const padded = pad === 0 ? normalized : normalized + "=".repeat(4 - pad);
@@ -74,28 +75,51 @@ function decodeBase64UrlUtf8(raw: string): string {
   for (let i = 0; i < bin.length; i++) {
     bytes[i] = bin.charCodeAt(i);
   }
-  return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+  return bytes;
+}
+
+function decodeBase64UrlUtf8(raw: string): string {
+  if (!raw) return "";
+  return new TextDecoder("utf-8", { fatal: false }).decode(decodeBase64UrlBytes(raw));
+}
+
+interface GmailInlineRef {
+  cid: string;
+  contentType: string;
+  size: number;
+  data?: string;
+  attachmentId?: string;
 }
 
 function extractBodyAndAttachments(
   part: GmailPart | undefined,
-  acc: { text: string; html: string; attachments: MailAttachmentMeta[] },
+  acc: { text: string; html: string; attachments: MailAttachmentMeta[]; inlineRefs: GmailInlineRef[] },
 ): void {
   if (!part) return;
   const mime = (part.mimeType || "").toLowerCase();
   const filename = part.filename?.trim() || "";
   const data = part.body?.data;
+  const cid = getHeader(part.headers, "Content-ID").replace(/^<|>$/g, "");
 
-  if (filename) {
+  if (filename || (cid && mime.startsWith("image/"))) {
     const disposition = getHeader(part.headers, "Content-Disposition").toLowerCase();
-    const cid = getHeader(part.headers, "Content-ID").replace(/^<|>$/g, "");
+    const isInline = disposition.startsWith("inline") || Boolean(cid);
     acc.attachments.push({
-      filename,
+      filename: filename || cid || "inline-image",
       contentType: part.mimeType || "application/octet-stream",
       size: part.body?.size ?? 0,
-      inline: disposition.startsWith("inline") || Boolean(cid),
+      inline: isInline,
       ...(cid ? { cid } : {}),
     });
+    if (cid && mime.startsWith("image/")) {
+      acc.inlineRefs.push({
+        cid,
+        contentType: part.mimeType || "image/octet-stream",
+        size: part.body?.size ?? 0,
+        data,
+        attachmentId: part.body?.attachmentId,
+      });
+    }
   } else if (mime === "text/plain" && data && !acc.text) {
     acc.text = decodeBase64UrlUtf8(data);
   } else if (mime === "text/html" && data && !acc.html) {
@@ -223,8 +247,44 @@ export class GmailMailAdapter implements MailProviderPort {
       text: "",
       html: "",
       attachments: [] as MailAttachmentMeta[],
+      inlineRefs: [] as GmailInlineRef[],
     };
     extractBodyAndAttachments(msg.payload, extracted);
+
+    let htmlBody = extracted.html;
+    if (htmlBody && htmlBody.toLowerCase().includes("cid:") && extracted.inlineRefs.length > 0) {
+      const msgId = msg.id ?? input.id;
+      const inlineAttachments: InlineCidAttachment[] = await Promise.all(
+        extracted.inlineRefs.map(async (ref): Promise<InlineCidAttachment> => {
+          if (ref.data) {
+            return {
+              cid: ref.cid,
+              contentType: ref.contentType,
+              content: decodeBase64UrlBytes(ref.data),
+              size: ref.size,
+            };
+          }
+          if (!ref.attachmentId || ref.size > 5 * 1024 * 1024) {
+            return { cid: ref.cid, contentType: ref.contentType, size: ref.size };
+          }
+          try {
+            const attRes = await gmailFetchJson<{ data?: string }>(
+              `${GMAIL_API_BASE}/messages/${encodeURIComponent(msgId)}/attachments/${encodeURIComponent(ref.attachmentId)}`,
+              token,
+            );
+            return {
+              cid: ref.cid,
+              contentType: ref.contentType,
+              content: attRes.data ? decodeBase64UrlBytes(attRes.data) : undefined,
+              size: ref.size,
+            };
+          } catch {
+            return { cid: ref.cid, contentType: ref.contentType, size: ref.size };
+          }
+        }),
+      );
+      htmlBody = resolveInlineCidImages(htmlBody, inlineAttachments);
+    }
 
     const refsRaw = getHeader(headers, "References");
     const references = refsRaw ? refsRaw.split(/\s+/).filter(Boolean) : undefined;
@@ -246,7 +306,7 @@ export class GmailMailAdapter implements MailProviderPort {
       inReplyTo: getHeader(headers, "In-Reply-To") || undefined,
       references,
       textBody: extracted.text,
-      htmlBody: extracted.html,
+      htmlBody,
       attachments: extracted.attachments,
     };
   }

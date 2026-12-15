@@ -209,6 +209,7 @@ export function createScanmateMcpServer(
                   createdAt: scan.createdAt,
                   pageCount: scan.pageCount,
                   sourceType: "pdf",
+                  extractedText: scan.extractedText ?? "",
                   pdfBase64: scan.pdfBase64,
                 }),
               },

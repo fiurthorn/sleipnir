@@ -115,6 +115,9 @@
   font-weight: 700;
   text-align: left;
   border: 1px solid rgba(125, 125, 125, 0.22);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .markdown-body th[align="center"],
 .markdown-body td[align="center"] {
@@ -127,6 +130,9 @@
 .markdown-body td {
   padding: 0.55rem 0.85rem;
   border: 1px solid rgba(125, 125, 125, 0.15);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 .markdown-body tr:nth-child(even) td {
   background-color: rgba(125, 125, 125, 0.04);
@@ -265,4 +271,93 @@
   height: auto;
   margin: 1.1rem 0;
   border-radius: 0.375rem;
+}
+
+/* Print View (Light Paper Theme) */
+.notemate-print-page {
+  background-color: #f3f5f8;
+  color: #1e242b;
+  min-height: 100vh;
+}
+
+.notemate-print-sheet {
+  max-width: 252mm;
+  margin: 1.5rem auto;
+  padding: 18mm 18mm;
+  background-color: #ffffff;
+  color: #1e242b;
+  border: 1px solid #d8dee9;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 12px rgba(30, 36, 43, 0.06);
+}
+
+.notemate-print-sheet .markdown-body pre {
+  background-color: #f3f5f8;
+  color: #1e242b;
+  border: 1px solid #d8dee9;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.notemate-print-sheet .markdown-body code {
+  background-color: #eceff4;
+  color: #1e242b;
+}
+
+.notemate-print-sheet .markdown-body table {
+  width: 100%;
+  table-layout: auto;
+  border-collapse: collapse;
+}
+
+.notemate-print-sheet .markdown-body th,
+.notemate-print-sheet .markdown-body td {
+  border: 1px solid #d8dee9;
+  padding: 0.35rem 0.5rem;
+  font-size: 0.78rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.notemate-print-sheet .markdown-body th {
+  background-color: #eceff4;
+}
+
+.notemate-print-sheet [data-copy-code] {
+  display: none !important;
+}
+
+@page {
+  margin: 14mm;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  .notemate-print-page {
+    background-color: #ffffff !important;
+  }
+
+  .notemate-print-sheet {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+
+  .notemate-print-sheet .markdown-body thead {
+    display: table-header-group;
+  }
+
+  .notemate-print-sheet .markdown-body pre,
+  .notemate-print-sheet .markdown-body blockquote,
+  .notemate-print-sheet .markdown-body tr,
+  .notemate-print-sheet .markdown-body img {
+    break-inside: avoid;
+  }
 }

@@ -322,14 +322,19 @@ export async function sendWebPushToAll(payload: {
       });
 
       if (res.status === 201 || res.status === 200 || res.status === 202) {
+        await res.body?.cancel().catch(() => {});
         sent++;
       } else if (res.status === 404 || res.status === 410) {
+        await res.body?.cancel().catch(() => {});
         expiredEndpoints.push(sub.endpoint);
         removed++;
       } else {
+        const errBody = await res.text().catch(() => "");
+        console.warn(`[Eventmate] Web-Push fehlgeschlagen (HTTP ${res.status}): ${errBody.slice(0, 200)}`);
         failed++;
       }
-    } catch {
+    } catch (err) {
+      console.warn("[Eventmate] Web-Push Netzwerk-/Crypto-Fehler:", err instanceof Error ? err.message : String(err));
       failed++;
     }
   }

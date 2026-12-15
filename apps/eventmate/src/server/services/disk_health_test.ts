@@ -99,15 +99,29 @@ Deno.test("evaluateDiskHealth raises warning with push when bad sectors increase
       temperatureC: 53,
       powerOnHours: 5993,
     },
+    {
+      id: "RS512GSSD310_EC120202A004298",
+      label: "RS512GSSD310 (004298)",
+      smartSupported: true,
+      smartEnabled: true,
+      smartFailing: false,
+      badSectors: 0,
+      numAttributesFailing: 0,
+      numAttributesFailedInThePast: 0,
+      temperatureC: 46,
+      powerOnHours: 9800,
+    },
   ];
 
   const evalResult = evaluateDiskHealth(drives, {
     drives: {
       P3_2TB_9551010560126: { badSectors: 24, updatedAt: "2026-12-07T07:00:00Z" },
+      RS512GSSD310_EC120202A004298: { badSectors: 0, updatedAt: "2026-12-07T07:00:00Z" },
     },
   });
 
   assertEquals(evalResult.alerts.length, 1);
   assertEquals(evalResult.alerts[0].severity, "warning");
   assertEquals(evalResult.alerts[0].push, true);
+  assertEquals(evalResult.dailySummary.title, "Täglicher SMART-Check: Auffälligkeiten bei 1 von 2 Laufwerk(en)");
 });

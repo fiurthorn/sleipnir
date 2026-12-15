@@ -23,10 +23,12 @@ export const deviceMetadataSchema = z.object({
 });
 
 export const historyRangeSchema = z.enum(["1h", "6h", "24h", "7d"]);
+export const climateFieldSchema = z.enum(["temperature", "humidity", "dew_point"]);
 
 export type DeviceCommand = z.infer<typeof deviceCommandSchema>;
 export type DeviceMetadataInput = z.infer<typeof deviceMetadataSchema>;
 export type HistoryRange = z.infer<typeof historyRangeSchema>;
+export type ClimateField = z.infer<typeof climateFieldSchema>;
 
 export const ruleConditionSchema = z.object({
   field: z.string().trim().min(1).max(64),
@@ -82,9 +84,23 @@ export interface HistoryPoint {
   ts: string;
   temperature?: number;
   humidity?: number;
+  pressure?: number;
   occupancy?: boolean;
   illumination?: string;
   state?: string;
+}
+
+export interface ClimateSeriesPoint {
+  ts: string;
+  value: number;
+}
+
+export interface ClimateSeries {
+  ieeeAddr: string;
+  friendlyName: string;
+  room: string;
+  label: string;
+  points: ClimateSeriesPoint[];
 }
 
 export interface DeviceMetadata {

@@ -111,12 +111,12 @@ export const HomePage = () => {
         </section>
 
         {/* Main Navigation Tabs */}
-        <div class="flex items-center justify-between gap-2">
-          <div role="tablist" class="tabs tabs-boxed bg-base-200 p-1 w-fit">
+        <div class="flex items-center justify-between gap-2 max-w-full overflow-x-auto">
+          <div role="tablist" class="tabs tabs-boxed bg-base-200 p-1 w-fit flex-nowrap shrink-0">
             <button
               type="button"
               role="tab"
-              class="tab tab-sm"
+              class="tab tab-sm whitespace-nowrap"
               x-bind:class="tabDevicesClass"
               x-on:click="setTabDevices"
             >
@@ -125,7 +125,16 @@ export const HomePage = () => {
             <button
               type="button"
               role="tab"
-              class="tab tab-sm"
+              class="tab tab-sm whitespace-nowrap"
+              x-bind:class="tabClimateClass"
+              x-on:click="setTabClimate"
+            >
+              Hausklima
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="tab tab-sm whitespace-nowrap"
               x-bind:class="tabRulesClass"
               x-on:click="setTabRules"
               x-text="rulesTabLabel"
@@ -133,13 +142,171 @@ export const HomePage = () => {
             <button
               type="button"
               role="tab"
-              class="tab tab-sm"
+              class="tab tab-sm whitespace-nowrap"
               x-bind:class="tabEventsClass"
               x-on:click="setTabEvents"
               x-text="eventsTabLabel"
             />
           </div>
         </div>
+
+        {/* Tab: Hausklima (Multi-Sensor-Übersichtsdiagramm) */}
+        <section class="flex flex-col gap-3" x-show="isTabClimate" style="display: none;">
+          {/* Hausklimaindex Summary */}
+          <div class="card bg-base-100 border border-base-content/10 shadow-sm p-4 flex flex-col gap-3" x-show="hasClimateIndex">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider opacity-75">Hausklimaindex (Live)</span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="badge badge-xs badge-ghost font-mono" x-text="climateMinSpreadLabel" />
+                <span class="badge badge-sm font-semibold" x-bind:class="climateIndexBadgeClass" x-text="climateIndexStatusLabel" />
+              </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div class="bg-base-200/75 border border-base-content/5 rounded-lg px-3 py-2 flex flex-col gap-0.5">
+                <span class="text-[11px] uppercase tracking-wider opacity-60">Ø Temperatur</span>
+                <span class="text-xl font-bold font-mono tabular-nums text-warning" x-text="climateAvgTempLabel" />
+              </div>
+              <div class="bg-base-200/75 border border-base-content/5 rounded-lg px-3 py-2 flex flex-col gap-0.5">
+                <span class="text-[11px] uppercase tracking-wider opacity-60">Ø Luftfeuchte</span>
+                <span class="text-xl font-bold font-mono tabular-nums text-info" x-text="climateAvgHumLabel" />
+              </div>
+              <div class="bg-base-200/75 border border-base-content/5 rounded-lg px-3 py-2 flex flex-col gap-0.5">
+                <span class="text-[11px] uppercase tracking-wider opacity-60">Ø Taupunkt</span>
+                <span class="text-xl font-bold font-mono tabular-nums text-success" x-text="climateAvgDewPointLabel" />
+              </div>
+            </div>
+            <div class="text-xs opacity-70 font-mono" x-show="climateVentTipLabel" x-text="climateVentTipLabel" />
+          </div>
+
+          <div class="card bg-base-100 border border-base-content/10 shadow-sm p-4 flex flex-col gap-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-semibold uppercase tracking-wider opacity-80" x-text="climateHeadingLabel" />
+                <span class="badge badge-xs badge-primary badge-outline font-mono" x-show="hasClimateHover" x-text="climateHoverTimeLabel" />
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <div class="join">
+                  <button type="button" class="btn btn-xs join-item" x-bind:class="climateFieldBtnClassTemp" x-on:click="setClimateFieldTemp">
+                    Temp
+                  </button>
+                  <button type="button" class="btn btn-xs join-item" x-bind:class="climateFieldBtnClassHum" x-on:click="setClimateFieldHum">
+                    Feuchte
+                  </button>
+                  <button type="button" class="btn btn-xs join-item" x-bind:class="climateFieldBtnClassDew" x-on:click="setClimateFieldDew">
+                    Taupunkt
+                  </button>
+                </div>
+                <div class="join">
+                  <button type="button" class="btn btn-xs join-item" x-bind:class="climateRangeBtnClass1h" x-on:click="setClimateRange1h">
+                    1h
+                  </button>
+                  <button type="button" class="btn btn-xs join-item" x-bind:class="climateRangeBtnClass6h" x-on:click="setClimateRange6h">
+                    6h
+                  </button>
+                  <button type="button" class="btn btn-xs join-item" x-bind:class="climateRangeBtnClass24h" x-on:click="setClimateRange24h">
+                    24h
+                  </button>
+                  <button type="button" class="btn btn-xs join-item" x-bind:class="climateRangeBtnClass7d" x-on:click="setClimateRange7d">
+                    7d
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="w-full bg-base-200/50 rounded-lg p-3 flex flex-col gap-1.5 border border-base-content/5">
+              <span class="text-xs opacity-50 text-center py-20" x-show="hasNoClimateSeries">
+                Noch keine Verlaufsdaten aus InfluxDB vorhanden.
+              </span>
+              <div class="flex h-52 min-w-0 gap-2" x-show="hasClimateSeries">
+                <div class="w-10 shrink-0 flex flex-col justify-between text-right text-[10px] font-mono opacity-55 py-1">
+                  <span x-text="climateAxisMaxLabel" />
+                  <span x-text="climateAxisMidLabel" />
+                  <span x-text="climateAxisMinLabel" />
+                </div>
+                <svg
+                  viewBox="0 0 640 200"
+                  preserveAspectRatio="none"
+                  class="w-full min-w-0 flex-1 h-52 overflow-visible cursor-crosshair touch-pan-y"
+                  x-on:pointerdown="onClimateChartMove"
+                  x-on:pointermove="onClimateChartMove"
+                  x-on:mouseleave="clearClimateChartHover"
+                  x-on:pointercancel="clearClimateChartHover"
+                >
+                  <line x1="0" y1="50" x2="640" y2="50" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
+                  <line x1="0" y1="100" x2="640" y2="100" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
+                  <line x1="0" y1="150" x2="640" y2="150" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
+                  {Array.from(
+                    { length: 12 },
+                    (_, idx) => (
+                      <g key={idx} x-show={`hasClimateSlot(${idx})`} x-bind:opacity={`climateSlotOpacity(${idx})`}>
+                        <path
+                          x-bind:d={`climateSlotPath(${idx})`}
+                          x-bind:stroke={`climateSlotColor(${idx})`}
+                          x-bind:stroke-width={`climateSlotStrokeWidth(${idx})`}
+                          fill="none"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                        />
+                        <circle
+                          x-bind:cx={`climateSlotLastX(${idx})`}
+                          x-bind:cy={`climateSlotLastY(${idx})`}
+                          x-bind:r={`climateSlotRadius(${idx})`}
+                          x-bind:fill={`climateSlotColor(${idx})`}
+                        />
+                      </g>
+                    ),
+                  )}
+                  <line
+                    x-show="hasClimateHover"
+                    x-bind:x1="climateHoverLineX"
+                    x-bind:x2="climateHoverLineX"
+                    y1="0"
+                    y2="200"
+                    stroke="currentColor"
+                    stroke-opacity="0.4"
+                    stroke-dasharray="2 2"
+                  />
+                </svg>
+              </div>
+              <div class="flex justify-between pl-12 text-[10px] font-mono opacity-50 pt-1" x-show="hasVisibleClimateLines">
+                <span x-text="climateXStartLabel" />
+                <span x-text="climateXMidLabel" />
+                <span x-text="climateXEndLabel" />
+              </div>
+            </div>
+
+            {/* Interactive Room Legend */}
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2" x-show="hasClimateSeries">
+              <template x-for="line in climateLines" x-bind:key="line.ieeeAddr">
+                <button
+                  type="button"
+                  class="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-left transition-all hover:border-base-content/30"
+                  x-bind:class="line.itemClass"
+                  x-on:click="toggleClimateSeries(line)"
+                  x-on:mouseenter="hoverClimateSeries(line)"
+                  x-on:mouseleave="clearClimateSeriesHover"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="w-2.5 h-2.5 rounded-full shrink-0" x-bind:style="line.dotStyle" />
+                    <div class="min-w-0 flex flex-col">
+                      <span class="text-xs font-semibold truncate" x-text="line.roomLabel" />
+                      <span class="text-[10px] opacity-55 truncate" x-text="line.subLabel" />
+                    </div>
+                  </div>
+                  <div class="flex flex-col items-end gap-0.5 shrink-0">
+                    <span class="text-xs font-mono font-bold tabular-nums" x-text="line.currentValueLabel" />
+                    <span
+                      class="badge badge-xs font-mono"
+                      x-show="line.hasDewPointInfo"
+                      x-bind:class="line.dewPointBadgeClass"
+                      x-text="line.dewPointLabel"
+                    />
+                  </div>
+                </button>
+              </template>
+            </div>
+          </div>
+        </section>
 
         {/* Tab: Devices (Smart-Home-First) */}
         <section class="flex flex-col gap-3" x-show="isTabDevices">
@@ -151,8 +318,38 @@ export const HomePage = () => {
             Noch keine Zigbee-Geräte gepairt. Klicke oben auf „Anlernen (60s)“, sobald der SLZB-06U verbunden ist.
           </div>
 
+          <div class="flex items-center gap-2" x-show="hasDevices">
+            <label class="input input-sm input-bordered flex items-center gap-2 flex-1 bg-base-100">
+              <span class="opacity-50 text-xs">🔍</span>
+              <input
+                type="text"
+                class="grow text-sm"
+                placeholder="Geräte filtern (Raum, Name, Modell, ID …)"
+                x-model="deviceFilter"
+              />
+              <button
+                type="button"
+                class="btn btn-xs btn-ghost btn-circle"
+                x-show="hasDeviceFilter"
+                x-on:click="clearDeviceFilter"
+                aria-label="Filter zurücksetzen"
+              >
+                ✕
+              </button>
+            </label>
+            <span class="badge badge-sm badge-ghost font-mono shrink-0" x-show="hasDeviceFilter" x-text="deviceFilterCountLabel" />
+          </div>
+
+          <div
+            class="card bg-base-200/60 border border-base-content/10 p-5 text-center text-sm opacity-65"
+            x-show="hasNoFilteredDevices"
+            style="display: none;"
+          >
+            Keine Geräte passend zum Filter gefunden.
+          </div>
+
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5" x-show="hasDevices">
-            <template x-for="device in devices" x-bind:key="device.ieeeAddr">
+            <template x-for="device in filteredDevices" x-bind:key="device.ieeeAddr">
               <article class="card bg-base-100 border border-base-content/10 shadow-sm hover:border-base-content/20 transition-colors p-4 flex flex-col justify-between gap-3.5">
                 {/* Card Header */}
                 <div class="flex items-start justify-between gap-2">
@@ -208,6 +405,25 @@ export const HomePage = () => {
                   >
                     <span class="text-[11px] uppercase tracking-wider opacity-60">Luftfeuchte</span>
                     <span class="text-2xl font-bold font-mono tabular-nums text-info" x-text="formatHumidity(device)" />
+                  </div>
+
+                  <div
+                    class="bg-base-200/75 border border-base-content/5 rounded-lg px-3 py-2.5 flex flex-col gap-1"
+                    x-show="hasDewPoint(device)"
+                  >
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="text-[11px] uppercase tracking-wider opacity-60">Taupunkt</span>
+                      <span class="badge badge-xs font-mono" x-bind:class="dewPointBadgeClass(device)" x-text="dewPointStatusLabel(device)" />
+                    </div>
+                    <span class="text-xl font-bold font-mono tabular-nums text-success" x-text="formatDewPoint(device)" />
+                  </div>
+
+                  <div
+                    class="bg-base-200/75 border border-base-content/5 rounded-lg px-3 py-2.5 flex flex-col gap-0.5"
+                    x-show="hasPressure(device)"
+                  >
+                    <span class="text-[11px] uppercase tracking-wider opacity-60">Luftdruck</span>
+                    <span class="text-2xl font-bold font-mono tabular-nums text-accent" x-text="formatPressure(device)" />
                   </div>
 
                   <div
@@ -307,6 +523,14 @@ export const HomePage = () => {
                     <button type="button" class="btn btn-xs btn-ghost" x-on:click="startEditDevice(device)">
                       Umbenennen
                     </button>
+                    <button
+                      type="button"
+                      class="btn btn-xs"
+                      x-bind:class="copyIdBtnClass(device)"
+                      x-bind:title="device.ieeeAddr"
+                      x-on:click="copyDeviceId(device)"
+                      x-text="copyIdBtnLabel(device)"
+                    />
                   </div>
                 </div>
               </article>
@@ -377,6 +601,7 @@ export const HomePage = () => {
                   <select class="select select-xs select-bordered sm:col-span-4" x-model="cond.field">
                     <option value="temperature">Temperatur (°C)</option>
                     <option value="humidity">Luftfeuchte (%)</option>
+                    <option value="pressure">Luftdruck (hPa)</option>
                     <option value="occupancy">Bewegung (true/false)</option>
                     <option value="illumination">Umgebungslicht (dim/bright)</option>
                     <option value="state">Schaltzustand (ON/OFF)</option>
@@ -785,6 +1010,80 @@ export const HomePage = () => {
                     </svg>
                   </div>
                   <div class="flex justify-between pl-10 text-[10px] font-mono opacity-50 pt-0.5" x-show="hasHumPoints">
+                    <span x-text="chartXStartLabel" />
+                    <span x-text="chartXMidLabel" />
+                    <span x-text="chartXEndLabel" />
+                  </div>
+                </div>
+              </div>
+
+              {/* Pressure / Barometer Chart Card */}
+              <div class="card bg-base-200/80 border border-base-content/10 p-3.5 flex flex-col gap-2.5" x-show="chartShowsPressure">
+                <div class="flex items-baseline justify-between gap-2">
+                  <span class="text-xs font-semibold uppercase tracking-wider opacity-70">Luftdruck (Barometer)</span>
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[11px] uppercase opacity-50">Aktuell</span>
+                    <span class="text-lg font-bold font-mono tabular-nums text-accent" x-text="pressureCurrentLabel" />
+                  </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-1.5">
+                    <span class="badge badge-xs badge-ghost font-mono" x-text="pressureMinLabel" />
+                    <span class="badge badge-xs badge-ghost font-mono" x-text="pressureMaxLabel" />
+                  </div>
+                  <span class="font-mono text-[11px] opacity-55" x-text="chartTimeSpanLabel" />
+                </div>
+                <div class="w-full h-44 bg-base-100 rounded-lg p-2 flex flex-col justify-center border border-base-content/5">
+                  <span class="text-xs opacity-50 text-center" x-show="hasNoPressurePoints">Noch keine Verlaufsdaten</span>
+                  <div class="flex flex-1 min-h-0 min-w-0 gap-1.5" x-show="hasPressurePoints">
+                    <div class="w-9 shrink-0 flex flex-col justify-between text-right text-[10px] font-mono opacity-50 py-1">
+                      <span x-text="pressureAxisMaxLabel" />
+                      <span x-text="pressureAxisMidLabel" />
+                      <span x-text="pressureAxisMinLabel" />
+                    </div>
+                    <svg
+                      viewBox="0 0 320 110"
+                      class="w-full min-w-0 flex-1 h-full overflow-visible cursor-crosshair touch-none"
+                      x-on:pointerdown="onPressureChartMove"
+                      x-on:pointermove="onPressureChartMove"
+                      x-on:mouseleave="clearPressureChartHover"
+                      x-on:pointercancel="clearPressureChartHover"
+                    >
+                      <line x1="0" y1="27.5" x2="320" y2="27.5" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
+                      <line x1="0" y1="55" x2="320" y2="55" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
+                      <line x1="0" y1="82.5" x2="320" y2="82.5" stroke="currentColor" stroke-opacity="0.1" stroke-dasharray="3 3" />
+                      <path x-bind:d="pressureAreaPath" fill="currentColor" class="text-accent/15" />
+                      <path
+                        x-bind:d="pressureLinePath"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2.2"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                        class="text-accent"
+                      />
+                      <circle x-bind:cx="pressureLastX" x-bind:cy="pressureLastY" r="3.5" fill="currentColor" class="text-accent" />
+                      <line
+                        x-show="hasPressureHover"
+                        x-bind:x1="pressureHoverX"
+                        x-bind:x2="pressureHoverX"
+                        y1="0"
+                        y2="110"
+                        stroke="currentColor"
+                        stroke-opacity="0.35"
+                        stroke-dasharray="2 2"
+                      />
+                      <circle
+                        x-show="hasPressureHover"
+                        x-bind:cx="pressureHoverX"
+                        x-bind:cy="pressureHoverY"
+                        r="4.5"
+                        fill="currentColor"
+                        class="text-accent"
+                      />
+                    </svg>
+                  </div>
+                  <div class="flex justify-between pl-10 text-[10px] font-mono opacity-50 pt-0.5" x-show="hasPressurePoints">
                     <span x-text="chartXStartLabel" />
                     <span x-text="chartXMidLabel" />
                     <span x-text="chartXEndLabel" />

@@ -25,7 +25,7 @@ const EMAIL_TAG_STYLES: Record<string, string> = {
   li: `margin: 0 0 6px 0; line-height: 1.55;`,
   blockquote: `margin: 20px 0; padding: 10px 14px; border-left: 3px solid #c85a32; background-color: #f3f5f8; color: #4c566a; font-style: italic;`,
   pre:
-    `margin: 20px 0; padding: 14px 16px; background-color: #2e3440; border-radius: 8px; font-family: ${FONT_MONO}; font-size: 13px; line-height: 1.5; color: #eceff4; white-space: pre-wrap; word-break: break-word; overflow-x: auto;`,
+    `margin: 20px 0; padding: 14px 16px; background-color: #f3f5f8; border: 1px solid #d8dee9; border-radius: 8px; font-family: ${FONT_MONO}; font-size: 13px; line-height: 1.5; color: #1e242b; white-space: pre-wrap; word-break: break-word; overflow-x: auto;`,
   code: `font-family: ${FONT_MONO}; font-size: 13px; background-color: #eceff4; color: #1e242b; padding: 1px 4px; border-radius: 3px;`,
   table: `width: 100%; border-collapse: collapse; margin: 0; font-size: 14px;`,
   th:
@@ -152,7 +152,7 @@ function applyEmailInlineStyles(rawHtml: string): string {
   // Avoid double padding/background on <code> inside <pre>
   return withTableWrapper.replace(
     /<pre([^>]*)><code([^>]*)style="[^"]*"([^>]*)>/gi,
-    `<pre$1><code$2style="font-family: ${FONT_MONO}; font-size: 13px; background-color: transparent; color: #eceff4; padding: 0;"$3>`,
+    `<pre$1><code$2style="font-family: ${FONT_MONO}; font-size: 13px; background-color: transparent; color: #1e242b; padding: 0;"$3>`,
   );
 }
 
@@ -173,7 +173,7 @@ export function wrapInPaperEmailLayout(innerHtml: string, subject?: string): str
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; border-collapse: collapse; background-color: #e5e9f0;">`,
     "<tr>",
     `<td align="left" style="padding: 20px 16px;">`,
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: 800px; border-collapse: collapse; background-color: #ffffff; border: 1px solid #d8dee9; border-bottom: 2px solid #c4ccd8;">`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width: 100%; max-width: 960px; border-collapse: collapse; background-color: #ffffff; border: 1px solid #d8dee9; border-bottom: 2px solid #c4ccd8;">`,
     "<tr>",
     `<td style="padding: 28px 32px; font-family: ${FONT_SANS}; font-size: 15px; line-height: 1.6; color: #1e242b; text-align: left;">`,
     innerHtml,

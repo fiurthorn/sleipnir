@@ -141,6 +141,7 @@ export function evaluateDiskHealth(
   nowIso = new Date().toISOString(),
 ): DiskHealthEvaluation {
   const alerts: DiskHealthAlert[] = [];
+  const affectedDriveIds = new Set<string>();
   const nextDrivesState: Record<string, DiskBaselineEntry> = { ...previousState.drives };
   const summaryLines: string[] = [];
 
@@ -155,6 +156,7 @@ export function evaluateDiskHealth(
     );
 
     if (drive.smartFailing) {
+      affectedDriveIds.add(drive.id);
       alerts.push({
         key: `host-smart-failing-${drive.id}`,
         severity: "critical",
@@ -163,6 +165,7 @@ export function evaluateDiskHealth(
         details: `UDisks2 meldet SmartFailing=true (Bad Sectors: ${drive.badSectors}, Temp: ${tempText}).`,
       });
     } else if (drive.numAttributesFailing > 0) {
+      affectedDriveIds.add(drive.id);
       alerts.push({
         key: `host-smart-attr-${drive.id}`,
         severity: "critical",
@@ -171,6 +174,7 @@ export function evaluateDiskHealth(
         details: `${drive.numAttributesFailing} SMART-Attribut(e) unter Schwellwert (Bad Sectors: ${drive.badSectors}, Temp: ${tempText}).`,
       });
     } else if (prev && drive.badSectors > prev.badSectors) {
+      affectedDriveIds.add(drive.id);
       alerts.push({
         key: `host-smart-bad-sectors-${drive.id}`,
         severity: "warning",
@@ -181,6 +185,7 @@ export function evaluateDiskHealth(
     }
 
     if (drive.temperatureC !== null && drive.temperatureC >= TEMP_WARNING_C) {
+      affectedDriveIds.add(drive.id);
       alerts.push({
         key: `host-smart-temp-${drive.id}`,
         severity: "warning",
@@ -201,7 +206,7 @@ export function evaluateDiskHealth(
     severity: "info" as SleipnirEventSeverity,
     push: false,
     title: hasIssues
-      ? `Täglicher SMART-Check: Auffälligkeiten bei ${drives.length} Laufwerk(en)`
+      ? `Täglicher SMART-Check: Auffälligkeiten bei ${affectedDriveIds.size} von ${drives.length} Laufwerk(en)`
       : `Täglicher SMART-Check OK (${drives.length} Laufwerke)`,
     details: summaryLines.join("\n"),
   };

@@ -6,6 +6,7 @@
  */
 
 import { Buffer } from "node:buffer";
+import { resolveInlineCidImages } from "./cid.ts";
 import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import nodemailer from "nodemailer";
@@ -180,7 +181,8 @@ export class IonosMailAdapter implements MailProviderPort {
         const refs = typeof parsed.references === "string" ? [parsed.references] : Array.isArray(parsed.references) ? parsed.references : undefined;
 
         const textBody = parsed.text ?? "";
-        const htmlBody = typeof parsed.html === "string" ? parsed.html : "";
+        const rawHtmlBody = typeof parsed.html === "string" ? parsed.html : "";
+        const htmlBody = resolveInlineCidImages(rawHtmlBody, parsed.attachments ?? []);
 
         return {
           id: String(uid),

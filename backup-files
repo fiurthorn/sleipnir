@@ -1,4 +1,4 @@
-+ /data/**
++ /apps/*/data/**
 + /shelf/**
 + /.env
 + /providers.json

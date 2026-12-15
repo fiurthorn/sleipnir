@@ -35,6 +35,7 @@ export const MateSwitcher = (props: {
   return (
     <nav
       x-data="mateSwitcher"
+      data-headroom="mobile"
       aria-label="Sleipnir Apps"
       class="w-full shrink-0 bg-base-200/95 border-b border-base-content/10 px-2 sm:px-4 py-1 flex items-center justify-between gap-2 z-30 overflow-x-auto"
     >

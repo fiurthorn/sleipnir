@@ -15,13 +15,16 @@ export const MailView = () => {
       style="display: none;"
     >
       {/* Left Pane: Mailbox Switch, Search & Message List */}
-      <aside class="w-full lg:w-80 xl:w-96 shrink-0 border-b lg:border-b-0 lg:border-r border-base-content/10 bg-base-200/40 flex flex-col max-h-64 lg:max-h-none overflow-hidden">
+      <aside
+        x-bind:class="getMailAsideClass()"
+        class="w-full lg:w-80 xl:w-96 shrink-0 lg:border-r border-base-content/10 bg-base-200/40 flex-col overflow-hidden"
+      >
         <div class="p-3 border-b border-base-content/10 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <div class="join border border-base-content/20 rounded-lg p-0.5 bg-base-200">
               <button
                 type="button"
-                class="join-item btn btn-xs px-2.5"
+                class="join-item btn btn-sm sm:btn-xs px-3 sm:px-2.5"
                 x-bind:class="mailAccount === 'ionos' ? 'btn-primary font-medium' : 'btn-ghost'"
                 x-on:click="switchMailAccount('ionos')"
               >
@@ -29,7 +32,7 @@ export const MailView = () => {
               </button>
               <button
                 type="button"
-                class="join-item btn btn-xs px-2.5"
+                class="join-item btn btn-sm sm:btn-xs px-3 sm:px-2.5"
                 x-bind:class="mailAccount === 'gmail' ? 'btn-primary font-medium' : 'btn-ghost'"
                 x-on:click="switchMailAccount('gmail')"
               >
@@ -38,7 +41,7 @@ export const MailView = () => {
             </div>
             <button
               type="button"
-              class="btn btn-xs btn-primary"
+              class="btn btn-sm sm:btn-xs btn-primary"
               x-on:click="startNewMail"
             >
               + Neue Mail
@@ -78,11 +81,11 @@ export const MailView = () => {
               type="text"
               x-model="mailQuery"
               placeholder="Postfach durchsuchen (leer = neueste)…"
-              class="input input-xs input-bordered flex-1"
+              class="input input-sm sm:input-xs input-bordered flex-1 text-base sm:text-xs"
             />
             <button
               type="submit"
-              class="btn btn-xs btn-outline shrink-0"
+              class="btn btn-sm sm:btn-xs btn-outline shrink-0"
               x-bind:disabled="mailSearchLoading"
             >
               <span x-show="mailSearchLoading" class="loading loading-spinner loading-xs" style="display: none;" />
@@ -92,7 +95,7 @@ export const MailView = () => {
         </div>
 
         {/* Message List */}
-        <div class="flex-1 overflow-y-auto divide-y divide-base-content/10">
+        <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-base-content/10">
           <template x-for="m in mailMessages" x-bind:key="m.account + '-' + m.id">
             <button
               type="button"
@@ -120,22 +123,35 @@ export const MailView = () => {
       </aside>
 
       {/* Right Pane: Mail Reader OR Composer with Live Paper Preview */}
-      <section class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+      <section
+        x-bind:class="getMailSectionClass()"
+        class="flex-1 min-w-0 min-h-0 flex-col overflow-hidden"
+      >
         {/* Selected Mail Reader */}
         <div
           x-show="showMailReader()"
           class="flex-1 min-h-0 flex flex-col overflow-hidden"
           style="display: none;"
         >
-          <div class="p-3 sm:p-4 border-b border-base-content/10 bg-base-200/30 flex flex-wrap items-center justify-between gap-2">
-            <div class="min-w-0 flex-1">
-              <h2 class="text-base font-bold truncate" x-text="mailSelected ? mailSelected.subject : ''" />
-              <p class="text-xs opacity-70 truncate">
-                Von: <span class="font-mono" x-text="mailSelected ? mailSelected.from : ''" />
-              </p>
-              <p class="text-[11px] opacity-60 truncate" x-text="mailSelected ? mailSelected.date : ''" />
+          <div class="p-2.5 sm:p-4 border-b border-base-content/10 bg-base-200/30 flex flex-col gap-2">
+            <div class="flex items-start gap-2 min-w-0">
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost px-2 lg:hidden shrink-0"
+                x-on:click="openMailMobileList"
+                title="Zurück zum Postfach"
+              >
+                ←
+              </button>
+              <div class="min-w-0 flex-1">
+                <h2 class="text-sm sm:text-base font-bold truncate" x-text="mailSelected ? mailSelected.subject : ''" />
+                <p class="text-xs opacity-70 truncate">
+                  Von: <span class="font-mono" x-text="mailSelected ? mailSelected.from : ''" />
+                </p>
+                <p class="text-[11px] opacity-60 truncate" x-text="mailSelected ? mailSelected.date : ''" />
+              </div>
             </div>
-            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <div class="flex flex-wrap items-center gap-1.5">
               <div
                 x-show="getMailHasHtml()"
                 class="join border border-base-content/15 mr-1"
@@ -212,14 +228,15 @@ export const MailView = () => {
             </div>
           </div>
 
-          <div class="flex-1 overflow-y-auto p-4 sm:p-6 bg-[#e5e9f0]">
-            <div class="max-w-[800px] bg-[#ffffff] text-[#1e242b] p-6 sm:p-8 border border-[#d8dee9] border-b-2 border-b-[#c4ccd8]">
+          <div class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 sm:p-6 bg-[#e5e9f0]">
+            <div class="max-w-[960px] bg-[#ffffff] text-[#1e242b] p-4 sm:p-8 border border-[#d8dee9] border-b-2 border-b-[#c4ccd8]">
               <div x-show="isMailReadHtml()" style="display: none;">
                 <iframe
                   id="mail-reader-html-frame"
-                  sandbox=""
+                  sandbox="allow-popups allow-popups-to-escape-sandbox"
                   title="E-Mail HTML-Ansicht"
-                  class="w-full h-[70vh] border-0 bg-[#ffffff]"
+                  class="w-full h-[65dvh] lg:h-[70vh] border-0 bg-[#ffffff]"
+                  style="color-scheme: light;"
                 />
               </div>
               <div
@@ -237,7 +254,36 @@ export const MailView = () => {
           class="flex-1 min-h-0 flex flex-col overflow-hidden"
         >
           {/* Compose Header Fields */}
-          <div class="p-3 border-b border-base-content/10 bg-base-200/20 space-y-2 shrink-0">
+          <div class="p-2 sm:p-3 border-b border-base-content/10 bg-base-200/20 space-y-2 shrink-0">
+            {/* Mobile Compact Bar: Back + Header-Summary-Toggle + Send */}
+            <div class="flex items-center justify-between gap-1.5 lg:hidden">
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost px-2 shrink-0"
+                x-on:click="openMailMobileList"
+                title="Zurück zum Postfach"
+              >
+                ←
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-ghost flex-1 min-w-0 justify-between px-2 font-normal border border-base-content/15"
+                x-on:click="toggleMailHeadersExpanded"
+              >
+                <span class="truncate text-xs" x-text="getMailHeaderSummary()" />
+                <span class="text-[10px] opacity-60 shrink-0" x-text="mailHeadersExpanded ? '▴' : '▾'" />
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-primary shrink-0"
+                x-bind:disabled="mailSending"
+                x-on:click="sendMail"
+              >
+                <span x-show="mailSending" class="loading loading-spinner loading-xs" style="display: none;" />
+                <span x-show="!mailSending">Senden 🚀</span>
+              </button>
+            </div>
+
             <div
               x-show="mailReplyToId"
               class="flex items-center justify-between gap-2 px-2.5 py-1 rounded bg-primary/10 text-xs"
@@ -251,51 +297,60 @@ export const MailView = () => {
               </button>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <input
-                type="text"
-                x-model="mailTo"
-                placeholder="An: empfaenger@example.com"
-                class="input input-xs input-bordered w-full"
-              />
-              <input
-                type="text"
-                x-model="mailCc"
-                placeholder="CC (optional, kommagetrennt)"
-                class="input input-xs input-bordered w-full"
-              />
-            </div>
+            <div x-show="showMailHeaderFields()" class="space-y-2">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  x-model="mailTo"
+                  placeholder="An: empfaenger@example.com"
+                  class="input input-sm sm:input-xs input-bordered w-full text-base sm:text-xs"
+                />
+                <input
+                  type="text"
+                  x-model="mailCc"
+                  placeholder="CC (optional, kommagetrennt)"
+                  class="input input-sm sm:input-xs input-bordered w-full text-base sm:text-xs"
+                />
+              </div>
 
-            <div class="flex flex-wrap items-center gap-2">
               <input
                 type="text"
                 x-model="mailSubject"
                 placeholder="Betreff…"
-                class="input input-xs input-bordered flex-1 min-w-48 font-medium"
+                class="input input-sm sm:input-xs input-bordered w-full font-medium text-base sm:text-xs lg:hidden"
+              />
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+              <input
+                type="text"
+                x-model="mailSubject"
+                placeholder="Betreff…"
+                class="hidden lg:block input input-xs input-bordered flex-1 min-w-44 font-medium text-xs"
               />
 
               <div class="join border border-base-content/20 rounded-lg p-0.5 bg-base-200 shrink-0">
                 <button
                   type="button"
-                  class="join-item btn btn-xs px-2"
-                  x-bind:class="mailViewMode === 'edit' ? 'btn-primary' : 'btn-ghost'"
-                  x-on:click="mailViewMode = 'edit'"
+                  class="join-item btn btn-sm sm:btn-xs px-2.5 sm:px-2"
+                  x-bind:class="mailViewMode === 'edit' && !mailChatOpen ? 'btn-primary' : 'btn-ghost'"
+                  x-on:click="setMailViewMode('edit')"
                 >
                   Edit
                 </button>
                 <button
                   type="button"
-                  class="join-item btn btn-xs px-2"
+                  class="join-item btn btn-sm sm:btn-xs px-2 hidden lg:inline-flex"
                   x-bind:class="mailViewMode === 'split' ? 'btn-primary' : 'btn-ghost'"
-                  x-on:click="mailViewMode = 'split'"
+                  x-on:click="setMailViewMode('split')"
                 >
                   Split
                 </button>
                 <button
                   type="button"
-                  class="join-item btn btn-xs px-2"
-                  x-bind:class="mailViewMode === 'preview' ? 'btn-primary' : 'btn-ghost'"
-                  x-on:click="mailViewMode = 'preview'"
+                  class="join-item btn btn-sm sm:btn-xs px-2.5 sm:px-2"
+                  x-bind:class="mailViewMode === 'preview' && !mailChatOpen ? 'btn-primary' : 'btn-ghost'"
+                  x-on:click="setMailViewMode('preview')"
                 >
                   Preview
                 </button>
@@ -303,7 +358,7 @@ export const MailView = () => {
 
               <button
                 type="button"
-                class="btn btn-xs shrink-0"
+                class="btn btn-sm sm:btn-xs shrink-0"
                 x-bind:class="getMailChatToggleClass()"
                 x-on:click="toggleMailChat"
                 title="KI-Assistent im Editor ein-/ausblenden"
@@ -313,17 +368,17 @@ export const MailView = () => {
 
               <button
                 type="button"
-                class="btn btn-xs btn-outline shrink-0"
+                class="btn btn-sm sm:btn-xs btn-outline shrink-0"
                 x-bind:disabled="mailFormatting || !mailBody.trim()"
                 x-on:click="formatMailDraft"
                 title="Markdown mit Prettier formatieren"
               >
-                ✨ Formatieren
+                ✨ <span class="hidden sm:inline">Formatieren</span>
               </button>
 
               <button
                 type="button"
-                class="btn btn-xs btn-primary shrink-0"
+                class="hidden lg:inline-flex btn btn-xs btn-primary shrink-0"
                 x-bind:disabled="mailSending"
                 x-on:click="sendMail"
               >
@@ -338,12 +393,12 @@ export const MailView = () => {
             {/* Left Column: KI Chat + Resizable Splitter + Markdown Editor */}
             <div
               id="mail-editor-chat-col"
-              x-show="mailViewMode !== 'preview'"
+              x-show="showMailEditorPane() || showMailAiPane()"
               class="flex-1 min-h-0 flex flex-col border-b lg:border-b-0 lg:border-r border-base-content/10 overflow-hidden"
             >
-              {/* KI Compose Chat (oben) */}
+              {/* KI Compose Chat (oben auf Desktop, Vollbild-Tab auf Mobile) */}
               <div
-                x-show="mailChatOpen"
+                x-show="showMailAiPane()"
                 x-bind:style="getMailChatPaneStyle()"
                 class="min-h-0 flex flex-col shrink-0 bg-base-200/30 overflow-hidden"
               >
@@ -356,7 +411,7 @@ export const MailView = () => {
                     <ModelSelect
                       groupsExpr="mailChatModels"
                       xModel="mailChatModelId"
-                      class="select select-xs select-bordered font-mono text-[11px] max-w-56"
+                      class="select select-xs select-bordered font-mono text-[11px] max-w-36 sm:max-w-56"
                       ariaLabel="KI-Modell wählen"
                     />
                     <button
@@ -419,12 +474,12 @@ export const MailView = () => {
                 </form>
               </div>
 
-              {/* Resizable Horizontal Splitter */}
+              {/* Resizable Horizontal Splitter (Desktop only) */}
               <div
-                x-show="mailChatOpen"
+                x-show="showMailAiPane() && showMailEditorPane()"
                 x-on:mousedown="startMailSplitDrag($event)"
                 x-on:touchstart="startMailSplitDrag($event)"
-                class="h-2 bg-base-200 hover:bg-primary/40 border-y border-base-content/15 cursor-row-resize shrink-0 flex items-center justify-center select-none transition-colors"
+                class="hidden lg:flex h-2 bg-base-200 hover:bg-primary/40 border-y border-base-content/15 cursor-row-resize shrink-0 items-center justify-center select-none transition-colors"
                 title="Größe zwischen KI-Chat und Editor verschieben"
               >
                 <span class="w-10 h-0.5 rounded-full bg-base-content/30" />
@@ -432,19 +487,20 @@ export const MailView = () => {
 
               {/* CodeMirror Markdown Editor (unten) */}
               <div
+                x-show="showMailEditorPane()"
                 x-init="initMailEditor($el)"
-                class="flex-1 min-h-0 overflow-hidden bg-base-100"
+                class="flex-1 min-h-[180px] overflow-hidden bg-base-100"
               />
             </div>
 
             {/* Live Paper Preview */}
             <div
-              x-show="mailViewMode === 'split' || mailViewMode === 'preview'"
-              class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 bg-[#e5e9f0]"
+              x-show="showMailPreviewPane()"
+              class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 sm:p-6 bg-[#e5e9f0]"
             >
               <div
                 id="mail-paper-preview"
-                class="mail-paper-preview max-w-[800px] bg-[#ffffff] text-[#1e242b] p-7 sm:p-8 border border-[#d8dee9] border-b-2 border-b-[#c4ccd8]"
+                class="mail-paper-preview max-w-[960px] bg-[#ffffff] text-[#1e242b] p-4 sm:p-8 border border-[#d8dee9] border-b-2 border-b-[#c4ccd8]"
                 x-html="mailRenderedHtml"
               />
             </div>

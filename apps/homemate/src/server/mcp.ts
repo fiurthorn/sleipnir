@@ -8,7 +8,7 @@
 import { VERSION } from "@sleipnir/core";
 import { MCP_ANNOTATIONS, McpServer } from "@sleipnir/core/mcp";
 import { z } from "zod";
-import { deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema, ruleSchema } from "./domain/types.ts";
+import { climateFieldSchema, deviceCommandSchema, deviceMetadataSchema, historyRangeSchema, permitJoinSchema, ruleSchema } from "./domain/types.ts";
 import { getZigbeeService } from "./services/zigbee.ts";
 
 /** Erstellt den Homemate MCP-Server mit Parität zu den REST-Endpunkten. */
@@ -128,6 +128,26 @@ export function createHomemateMcpServer(): McpServer {
       const points = await getZigbeeService().getDeviceHistory(ieeeAddr, selectedRange);
       return {
         content: [{ type: "text", text: JSON.stringify({ ieeeAddr, range: selectedRange, points }, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "homemate_climate_history",
+    {
+      description: "Lädt historische Temperatur- oder Luftfeuchte-Kurven aller Räume/Sensoren aus InfluxDB für das Hausklima-Diagramm.",
+      inputSchema: {
+        range: historyRangeSchema.optional().describe("Zeitraum: 1h, 6h, 24h (Standard) oder 7d"),
+        field: climateFieldSchema.optional().describe("Messfeld: temperature (Standard), humidity oder dew_point"),
+      },
+      annotations: MCP_ANNOTATIONS.readOnly,
+    },
+    async ({ range, field }) => {
+      const selectedRange = range ?? "24h";
+      const selectedField = field ?? "temperature";
+      const series = await getZigbeeService().getClimateHistory(selectedRange, selectedField);
+      return {
+        content: [{ type: "text", text: JSON.stringify({ range: selectedRange, field: selectedField, series }, null, 2) }],
       };
     },
   );

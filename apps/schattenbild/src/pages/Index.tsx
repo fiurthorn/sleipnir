@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import { AlertZone, LOGO, proxyRedirect, themeInit } from "@sleipnir/core";
+import { AlertZone, LoadingOverlay, LOGO, proxyRedirect, themeInit } from "@sleipnir/core";
 import type { Child } from "hono/jsx";
 
 const ASSET_BUSTER = Date.now();
@@ -46,6 +46,7 @@ export const Index = ({
         <div class="flex-1 flex flex-col min-h-0 h-dvh overflow-hidden">
           {content}
         </div>
+        <LoadingOverlay />
         <AlertZone />
       </body>
     </html>

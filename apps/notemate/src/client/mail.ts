@@ -7,11 +7,43 @@
 
 /// <reference lib="dom" />
 
-import { createMarkdownEditor, type MarkdownEditorController } from "@sleipnir/client";
+import { createMarkdownEditor, type MarkdownEditorController, showLoading } from "@sleipnir/client";
 import type { MailAccountStatusItem, MailAiModelGroupItem, MailChatMessageItem, MailDetailItem, MailSummaryItem, NotemateStore } from "./types.ts";
 
 interface MarkedGlobal {
   parse: (text: string, opts?: { gfm?: boolean; async?: boolean }) => string | Promise<string>;
+}
+
+const MAIL_READER_HEAD_INJECTION = '<meta name="color-scheme" content="light only">' +
+  '<base target="_blank">' +
+  "<style>:root{color-scheme:light only !important;}html,body{background-color:#ffffff;color:#1e242b;}</style>";
+
+/**
+ * Normalisiert fremdes E-Mail-HTML für den weißen Papier-Reader-Iframe:
+ * erzwingt Light-Color-Scheme (verhindert schwarzen Iframe-Canvas bei Dark-OS),
+ * deaktiviert Dark-Mode-Media-Queries der Mail, entfernt fehlerhafte viewport-Metas
+ * und setzt `<base target="_blank">` für Links.
+ */
+function prepareMailReaderHtml(rawHtml: string): string {
+  if (!rawHtml || !rawHtml.trim()) {
+    return "";
+  }
+
+  let html = rawHtml
+    .replace(/<meta\b[^>]*\bname\s*=\s*["']?(?:color-scheme|supported-color-schemes|viewport)["']?[^>]*>/gi, "")
+    .replace(/@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)/gi, "@media not all and (prefers-color-scheme: dark)");
+
+  if (/<head\b[^>]*>/i.test(html)) {
+    html = html.replace(/<head\b[^>]*>/i, (match) => `${match}${MAIL_READER_HEAD_INJECTION}`);
+    return html;
+  }
+
+  if (/<html\b[^>]*>/i.test(html)) {
+    html = html.replace(/<html\b[^>]*>/i, (match) => `${match}<head>${MAIL_READER_HEAD_INJECTION}</head>`);
+    return html;
+  }
+
+  return `<!DOCTYPE html><html><head>${MAIL_READER_HEAD_INJECTION}</head><body>${html}</body></html>`;
 }
 
 interface MermaidGlobal {
@@ -85,6 +117,7 @@ function ensureMermaidInitialized(): boolean {
       startOnLoad: false,
       theme: "neutral",
       securityLevel: "strict",
+      suppressErrorRendering: true,
       flowchart: { htmlLabels: false },
     });
     mermaidInitialized = true;
@@ -108,7 +141,7 @@ const PAPER_TAG_STYLES: Record<string, string> = {
   li: `margin: 0 0 6px 0; line-height: 1.55;`,
   blockquote: `margin: 20px 0; padding: 10px 14px; border-left: 3px solid #c85a32; background-color: #f3f5f8; color: #4c566a; font-style: italic;`,
   pre:
-    `margin: 20px 0; padding: 14px 16px; background-color: #2e3440; border-radius: 8px; font-family: ${FONT_MONO}; font-size: 13px; line-height: 1.5; color: #eceff4; white-space: pre-wrap; word-break: break-word; overflow-x: auto;`,
+    `margin: 20px 0; padding: 14px 16px; background-color: #f3f5f8; border: 1px solid #d8dee9; border-radius: 8px; font-family: ${FONT_MONO}; font-size: 13px; line-height: 1.5; color: #1e242b; white-space: pre-wrap; word-break: break-word; overflow-x: auto;`,
   code: `font-family: ${FONT_MONO}; font-size: 13px; background-color: #eceff4; color: #1e242b; padding: 1px 4px; border-radius: 3px;`,
   table: `width: 100%; border-collapse: collapse; margin: 0; font-size: 14px;`,
   th:
@@ -167,7 +200,7 @@ function applyPaperInlineStyles(rawHtml: string): string {
 
   return withTableWrapper.replace(
     /<pre([^>]*)><code([^>]*)style="[^"]*"([^>]*)>/gi,
-    `<pre$1><code$2style="font-family: ${FONT_MONO}; font-size: 13px; background-color: transparent; color: #eceff4; padding: 0;"$3>`,
+    `<pre$1><code$2style="font-family: ${FONT_MONO}; font-size: 13px; background-color: transparent; color: #1e242b; padding: 0;"$3>`,
   );
 }
 
@@ -406,6 +439,7 @@ export function createMailMethods(): Partial<NotemateStore> {
     async openMail(this: NotemateStore, id: string) {
       if (!id) return;
       this.mailReadLoading = true;
+      const done = showLoading();
       try {
         const accessToken = await resolveMailAuthToken(this);
         const res = await fetch("./api/mail/read", {
@@ -427,14 +461,27 @@ export function createMailMethods(): Partial<NotemateStore> {
         this.mailSelected = data.message;
         this.mailReadFormat = data.message.htmlBody ? "html" : "text";
         this.mailShowComposer = false;
+        this.mailMobilePane = "detail";
         const frame = document.getElementById("mail-reader-html-frame") as HTMLIFrameElement | null;
-        if (frame) {
-          frame.srcdoc = data.message.htmlBody || "";
+        if (frame && data.message.htmlBody) {
+          await new Promise<void>((resolve) => {
+            const finish = () => {
+              clearTimeout(fallbackTimer);
+              resolve();
+            };
+            const fallbackTimer = setTimeout(finish, 4_000);
+            frame.addEventListener("load", finish, { once: true });
+            frame.addEventListener("error", finish, { once: true });
+            frame.srcdoc = prepareMailReaderHtml(data.message?.htmlBody ?? "");
+          });
+        } else if (frame) {
+          frame.srcdoc = "";
         }
       } catch (err) {
         this.showToast(err instanceof Error ? err.message : "Mail konnte nicht geladen werden");
       } finally {
         this.mailReadLoading = false;
+        done();
       }
     },
 
@@ -518,6 +565,11 @@ export function createMailMethods(): Partial<NotemateStore> {
       this.mailSubject = "";
       this.mailBody = "";
       this.mailShowComposer = true;
+      this.mailMobilePane = "detail";
+      this.mailHeadersExpanded = true;
+      if (typeof globalThis.innerWidth === "number" && globalThis.innerWidth < 1024) {
+        this.mailChatOpen = false;
+      }
       this.updateMailPreview();
     },
 
@@ -536,7 +588,70 @@ export function createMailMethods(): Partial<NotemateStore> {
         .join("\n");
       this.mailBody = `\n\n${quoted}`;
       this.mailShowComposer = true;
+      this.mailMobilePane = "detail";
+      this.mailHeadersExpanded = false;
+      if (typeof globalThis.innerWidth === "number" && globalThis.innerWidth < 1024) {
+        this.mailChatOpen = false;
+      }
       this.updateMailPreview();
+    },
+
+    openMailMobileList(this: NotemateStore) {
+      this.mailMobilePane = "list";
+    },
+
+    getMailAsideClass(this: NotemateStore): string {
+      return this.mailMobilePane === "list" ? "flex flex-1 min-h-0 lg:flex-initial" : "hidden lg:flex";
+    },
+
+    getMailSectionClass(this: NotemateStore): string {
+      return this.mailMobilePane === "list" ? "hidden lg:flex" : "flex flex-1 min-h-0";
+    },
+
+    showMailEditorPane(this: NotemateStore): boolean {
+      const isMobile = typeof globalThis.innerWidth === "number" && globalThis.innerWidth < 1024;
+      if (isMobile) {
+        return this.mailViewMode !== "preview" && !this.mailChatOpen;
+      }
+      return this.mailViewMode !== "preview";
+    },
+
+    showMailPreviewPane(this: NotemateStore): boolean {
+      const isMobile = typeof globalThis.innerWidth === "number" && globalThis.innerWidth < 1024;
+      if (isMobile) {
+        return this.mailViewMode === "preview" && !this.mailChatOpen;
+      }
+      if (this.mailViewMode === "preview") return true;
+      if (this.mailViewMode === "split") return true;
+      return false;
+    },
+
+    showMailAiPane(this: NotemateStore): boolean {
+      return this.mailChatOpen;
+    },
+
+    showMailHeaderFields(this: NotemateStore): boolean {
+      const isMobile = typeof globalThis.innerWidth === "number" && globalThis.innerWidth < 1024;
+      return !isMobile || this.mailHeadersExpanded;
+    },
+
+    toggleMailHeadersExpanded(this: NotemateStore) {
+      this.mailHeadersExpanded = !this.mailHeadersExpanded;
+    },
+
+    setMailViewMode(this: NotemateStore, mode: "edit" | "split" | "preview") {
+      this.mailViewMode = mode;
+      const isMobile = typeof globalThis.innerWidth === "number" && globalThis.innerWidth < 1024;
+      if (isMobile) {
+        this.mailChatOpen = false;
+      }
+    },
+
+    getMailHeaderSummary(this: NotemateStore): string {
+      const target = this.mailTo.trim();
+      const subj = this.mailSubject.trim();
+      if (target && subj) return `${target} · ${subj}`;
+      return target || subj || "Empfänger & Betreff";
     },
 
     cancelMailReply(this: NotemateStore) {
@@ -632,12 +747,13 @@ export function createMailMethods(): Partial<NotemateStore> {
         const pre = slot.querySelector("pre.mermaid");
         const code = pre?.textContent?.trim();
         if (!code) continue;
+        const renderId = `mail-mermaid-${Date.now()}-${i}`;
         try {
-          const renderId = `mail-mermaid-${Date.now()}-${i}`;
           const { svg } = await win.mermaid.render(renderId, code);
           slot.innerHTML = svg;
           slot.classList.remove("border-dashed", "p-2");
         } catch (err) {
+          document.getElementById(`d${renderId}`)?.remove();
           const msg = err instanceof Error ? err.message : "Mermaid-Syntaxfehler";
           slot.innerHTML = `<div class="text-xs text-error font-mono p-2">Mermaid-Fehler: ${escapeHtml(msg)}</div>`;
         }
@@ -800,6 +916,7 @@ export function createMailMethods(): Partial<NotemateStore> {
         } else if (action === "delete" || action === "archive") {
           this.mailMessages = this.mailMessages.filter((m) => m.id !== targetId);
           this.mailSelected = null;
+          this.mailMobilePane = "list";
           const frame = document.getElementById("mail-reader-html-frame") as HTMLIFrameElement | null;
           if (frame) {
             frame.srcdoc = "";
@@ -829,6 +946,9 @@ export function createMailMethods(): Partial<NotemateStore> {
     getMailChatPaneStyle(this: NotemateStore): string {
       if (!this.mailChatOpen) {
         return "height: 0%;";
+      }
+      if (typeof globalThis.innerWidth === "number" && globalThis.innerWidth < 1024) {
+        return "height: 100%;";
       }
       const editorPct = Math.min(80, Math.max(15, Number(this.mailEditorSplitPercent) || 58));
       const chatPct = 100 - editorPct;

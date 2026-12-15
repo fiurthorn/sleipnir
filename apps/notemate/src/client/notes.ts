@@ -426,6 +426,65 @@ export function createNotesMethods(): ThisType<NotemateStore> {
       prompt("Markdown-Link kopieren:", markdownLink);
     },
 
+    openPrintView() {
+      if (!this.notePath) return;
+      const printWin = globalThis.open("", "_blank");
+      if (!printWin) {
+        this.showToast("Popup-Blocker hat die Druckansicht blockiert.");
+        return;
+      }
+
+      const escapeAttr = (value: string): string =>
+        value
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+
+      const title = this.noteTitle ||
+        this.notePath.split("/").pop()?.replace(/\.md$/i, "") ||
+        "Notiz";
+      const renderedHtml = this.renderMarkdown(this.noteContent, this.recipeCurrentServings);
+      const baseUri = document.baseURI || globalThis.location.href;
+
+      const htmlDoc = [
+        "<!DOCTYPE html>",
+        '<html data-theme="corvus" lang="de">',
+        "<head>",
+        `<base href="${escapeAttr(baseUri)}" />`,
+        '<meta charset="UTF-8" />',
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+        `<title>${escapeAttr(title)} – Druckansicht</title>`,
+        '<link href="./static/styles.css" rel="stylesheet" />',
+        "</head>",
+        '<body class="notemate-print-page antialiased">',
+        '<header class="no-print sticky top-0 z-10 bg-base-100/95 backdrop-blur border-b border-base-300 px-4 py-2.5 flex items-center justify-between gap-3">',
+        `<div class="text-sm font-semibold truncate">${escapeAttr(title)}</div>`,
+        '<div class="flex items-center gap-2">',
+        '<button id="notemate-print-btn" type="button" class="btn btn-primary btn-sm gap-1.5">🖨️ Drucken</button>',
+        '<button id="notemate-close-btn" type="button" class="btn btn-ghost btn-sm">Schließen</button>',
+        "</div>",
+        "</header>",
+        '<main class="notemate-print-sheet">',
+        `<article class="prose prose-base markdown-body max-w-none">${renderedHtml}</article>`,
+        "</main>",
+        "</body>",
+        "</html>",
+      ].join("\n");
+
+      printWin.document.open();
+      printWin.document.write(htmlDoc);
+      printWin.document.close();
+
+      printWin.document.getElementById("notemate-print-btn")?.addEventListener("click", () => {
+        printWin.focus();
+        printWin.print();
+      });
+      printWin.document.getElementById("notemate-close-btn")?.addEventListener("click", () => {
+        printWin.close();
+      });
+    },
+
     async saveCurrentNote() {
       if (!this.notePath) return;
 

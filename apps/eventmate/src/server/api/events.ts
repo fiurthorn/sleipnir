@@ -31,6 +31,7 @@ import {
   sendWebPushToAll,
 } from "../services/push.ts";
 import { collectTelemetrySample, evaluateTelemetryAlerts, getTelemetrySnapshot } from "../services/telemetry.ts";
+import { listManagedServices, managedServiceIdSchema, restartManagedService } from "../services/services.ts";
 
 export const eventsApi = new Hono();
 
@@ -307,4 +308,25 @@ eventsApi.post("/events/:id/kanban", async (c: SleipnirContext) => {
     const message = err instanceof Error ? err.message : "Kanban-Karte konnte nicht erstellt werden";
     return c.json({ error: message }, 400);
   }
+});
+
+/** Systemd-Dienste: Status aller Sleipnir-Mates abrufen. */
+eventsApi.get("/services", async (c: SleipnirContext) => {
+  const services = await listManagedServices();
+  return c.json({ services });
+});
+
+/** Systemd-Dienste: Einen Sleipnir-Mate gezielt neu starten. */
+eventsApi.post("/services/:id/restart", async (c: SleipnirContext) => {
+  const rawId = c.req.param("id")?.trim();
+  const parsed = managedServiceIdSchema.safeParse(rawId);
+  if (!parsed.success) {
+    return c.json({ error: "Unbekannter oder nicht erlaubter Dienst" }, 400);
+  }
+
+  const res = await restartManagedService(parsed.data);
+  if (!res.ok) {
+    return c.json({ error: res.error }, 502);
+  }
+  return c.json(res);
 });

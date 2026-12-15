@@ -10,6 +10,7 @@ export type * from "./src/client/types.ts";
 export * from "./src/assets.ts";
 export * from "./src/assets/icon.ts";
 export * from "./src/components/Alerts.tsx";
+export * from "./src/components/LoadingOverlay.tsx";
 export * from "./src/components/MateSwitcher.tsx";
 export * from "./src/components/Modal.tsx";
 export * from "./src/components/ModelSelect.tsx";

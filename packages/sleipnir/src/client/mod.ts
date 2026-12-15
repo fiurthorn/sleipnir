@@ -6,5 +6,6 @@
  */
 
 export * from "./alpine-helpers.ts";
+export * from "./loading.ts";
 export * from "./markdown-editor.ts";
 export type * from "./types.ts";

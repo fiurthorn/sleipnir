@@ -7,7 +7,7 @@
 
 import { assertEquals } from "@std/assert";
 import { deviceCommandSchema, permitJoinSchema, type TelemetryEvent } from "../domain/types.ts";
-import { formatInfluxLine, parseInfluxHistoryCsv } from "./influx.ts";
+import { formatInfluxLine, parseInfluxClimateCsv, parseInfluxHistoryCsv } from "./influx.ts";
 
 Deno.test("formatInfluxLine formats tags, fields, and timestamp", () => {
   const event: TelemetryEvent = {
@@ -99,5 +99,38 @@ Deno.test("parseInfluxHistoryCsv parses occupancy, illumination, and state rows"
   assertEquals(points, [
     { ts: "2026-12-07T07:00:00Z", occupancy: true, illumination: "dim" },
     { ts: "2026-12-07T07:02:00Z", occupancy: false, illumination: "bright", state: "OFF" },
+  ]);
+});
+
+Deno.test("parseInfluxHistoryCsv parses pressure rows for barometer sensors", () => {
+  const csv = [
+    ",result,table,_time,humidity,pressure,temperature",
+    ",,0,2026-12-13T16:00:00Z,48.2,1013.4,21.5",
+    ",,0,2026-12-13T16:15:00Z,,1012.8,",
+  ].join("\n");
+
+  const points = parseInfluxHistoryCsv(csv);
+  assertEquals(points, [
+    { ts: "2026-12-13T16:00:00Z", temperature: 21.5, humidity: 48.2, pressure: 1013.4 },
+    { ts: "2026-12-13T16:15:00Z", pressure: 1012.8 },
+  ]);
+});
+
+Deno.test("parseInfluxClimateCsv groups temperature series by ieeeAddr", () => {
+  const csv = [
+    ",result,table,_time,_value,_field,ieee",
+    ",,0,2026-12-13T18:00:00Z,21.52,temperature,0xaaa",
+    ",,0,2026-12-13T18:15:00Z,21.64,temperature,0xaaa",
+    ",result,table,_time,_value,_field,ieee",
+    ",,1,2026-12-13T18:00:00Z,7.91,temperature,0xbbb",
+  ].join("\n");
+
+  const map = parseInfluxClimateCsv(csv);
+  assertEquals(map.get("0xaaa"), [
+    { ts: "2026-12-13T18:00:00Z", value: 21.52 },
+    { ts: "2026-12-13T18:15:00Z", value: 21.64 },
+  ]);
+  assertEquals(map.get("0xbbb"), [
+    { ts: "2026-12-13T18:00:00Z", value: 7.91 },
   ]);
 });

@@ -12,7 +12,7 @@ import { ensureDir } from "@std/fs";
 import { basename, dirname, join, normalize, relative, resolve } from "@std/path";
 import { parse as parseYaml, stringify as stringifyYaml } from "@std/yaml";
 import { PDFDocument } from "pdf-lib";
-import { createPdfFromImages } from "./pdf.ts";
+import { createPdfFromImages, extractTextFromPdf } from "./pdf.ts";
 import { documentMetadataSchema } from "./types.ts";
 
 const DOCUMENTS_DIR = Deno.env.get("SCANMATE_DATA_DIR") ||
@@ -30,6 +30,7 @@ export interface PendingScanMeta {
 export interface PendingScan extends PendingScanMeta {
   pages: string[];
   pdfBase64?: string;
+  extractedText?: string;
 }
 
 interface ScanSearchDoc {
@@ -682,6 +683,7 @@ export async function savePendingPdf(
   const id = crypto.randomUUID();
   const createdAt = new Date().toISOString();
   const cleanLabel = (label || "").trim() || `PDF ${createdAt.slice(0, 16).replace("T", " ")}`;
+  const extractedText = await extractTextFromPdf(bytes);
 
   const record: PendingScan = {
     id,
@@ -690,6 +692,7 @@ export async function savePendingPdf(
     pageCount,
     pages: [],
     pdfBase64: cleanB64,
+    ...(extractedText ? { extractedText } : {}),
   };
 
   await Deno.writeTextFile(
@@ -801,6 +804,7 @@ export async function archivePendingScan(
     const pdfBytes = decodeBase64ToBytes(pending.pdfBase64);
     const archived = await saveDocument({
       ...metadata,
+      ocrText: metadata.ocrText || pending.extractedText || "",
       reviewed: metadata.reviewed ?? false,
       pdfBytes,
       pageCount: pending.pageCount,

@@ -255,7 +255,10 @@ export function ScanPage({ basePath: _basePath }: { basePath: string }) {
         {/* ========================================================================= */}
         <main class="flex-1 flex flex-col bg-base-100 overflow-hidden relative">
           {/* Top Navbar */}
-          <header class="navbar bg-base-100 border-b border-base-content/10 px-3 md:px-6 py-2 flex justify-between z-10 min-h-12 gap-2 shrink-0">
+          <header
+            data-headroom="mobile"
+            class="navbar bg-base-100 border-b border-base-content/10 px-3 md:px-6 py-2 flex justify-between z-10 min-h-12 gap-2 shrink-0"
+          >
             <div class="flex items-center gap-1.5 md:gap-2 truncate min-w-0">
               {/* Hamburger Button auf Mobile */}
               <button

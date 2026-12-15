@@ -332,9 +332,12 @@ export const NotesPage = () => {
         </aside>
 
         {/* Main Workspace Area */}
-        <main class="flex-1 flex flex-col bg-base-100 overflow-hidden relative">
+        <main class="flex-1 min-h-0 min-w-0 flex flex-col bg-base-100 overflow-hidden relative">
           {/* Top Navbar: Breadcrumbs & View Controls */}
-          <header class="navbar bg-base-100 border-b border-base-content/10 px-3 md:px-6 py-2 flex justify-between z-10 min-h-12 gap-2">
+          <header
+            data-headroom="mobile"
+            class="navbar bg-base-100 border-b border-base-content/10 px-3 md:px-6 py-2 flex justify-between z-10 min-h-12 gap-2"
+          >
             {/* Breadcrumbs & Title */}
             <div class="flex items-center gap-1.5 md:gap-2 truncate min-w-0">
               <button
@@ -487,6 +490,17 @@ export const NotesPage = () => {
                 title="Markdown-Link für Kanban/Notizen kopieren"
               >
                 🔗<span class="hidden sm:inline text-xs">Link</span>
+              </button>
+
+              {/* Print View in New Tab (Notes only) */}
+              <button
+                type="button"
+                x-show="appMode === 'notes' && notePath"
+                class="btn btn-ghost btn-xs sm:btn-sm px-2 gap-1"
+                x-on:click="openPrintView()"
+                title="Druckansicht im neuen Tab öffnen (Light-Theme)"
+              >
+                🖨️<span class="hidden sm:inline text-xs">Drucken</span>
               </button>
 
               {/* Save Button (Notes Edit/Split only) */}
@@ -677,7 +691,7 @@ export const NotesPage = () => {
               class="flex-1 overflow-y-auto p-4 sm:p-6 md:p-8 bg-base-100 text-base-content"
               x-show="notePath && (viewMode === 'preview' || viewMode === 'split')"
             >
-              <div class="max-w-3xl mx-auto">
+              <div class="max-w-[58rem] mx-auto">
                 {/* Recipe Portion Scaler Banner (Sticky on scroll) */}
                 <template x-if="recipeBaseServings">
                   <div class="sticky top-0 z-20 mb-6 p-3.5 rounded-xl bg-base-200/95 backdrop-blur-md border border-primary/25 flex flex-wrap items-center justify-between gap-3 shadow-md select-none transition-all">

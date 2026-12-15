@@ -5,7 +5,7 @@
  * Architektur & Review: Stefan | Implementation & Synthese: Sam
  */
 
-import type { EventSink, HistoryPoint, HistoryRange, MetricValue, TelemetryEvent } from "../domain/types.ts";
+import type { ClimateField, ClimateSeriesPoint, EventSink, HistoryPoint, HistoryRange, MetricValue, TelemetryEvent } from "../domain/types.ts";
 import type { InfluxConfig } from "./config.ts";
 
 const RANGE_WINDOWS: Record<HistoryRange, string> = {
@@ -29,6 +29,7 @@ export function parseInfluxHistoryCsv(csv: string): HistoryPoint[] {
   let timeIdx = -1;
   let tempIdx = -1;
   let humIdx = -1;
+  let presIdx = -1;
   let occIdx = -1;
   let illumIdx = -1;
   let stateIdx = -1;
@@ -40,6 +41,7 @@ export function parseInfluxHistoryCsv(csv: string): HistoryPoint[] {
       timeIdx = cols.indexOf("_time");
       tempIdx = cols.indexOf("temperature");
       humIdx = cols.indexOf("humidity");
+      presIdx = cols.indexOf("pressure");
       occIdx = cols.indexOf("occupancy");
       illumIdx = cols.indexOf("illumination");
       stateIdx = cols.indexOf("state");
@@ -67,6 +69,12 @@ export function parseInfluxHistoryCsv(csv: string): HistoryPoint[] {
         point.humidity = Math.round(val * 100) / 100;
       }
     }
+    if (presIdx !== -1 && cols[presIdx]) {
+      const val = Number(cols[presIdx]);
+      if (Number.isFinite(val)) {
+        point.pressure = Math.round(val * 100) / 100;
+      }
+    }
     if (occIdx !== -1 && cols[occIdx]) {
       const raw = cols[occIdx].trim().toLowerCase();
       if (raw === "true" || raw === "false") {
@@ -82,6 +90,7 @@ export function parseInfluxHistoryCsv(csv: string): HistoryPoint[] {
     if (
       point.temperature !== undefined ||
       point.humidity !== undefined ||
+      point.pressure !== undefined ||
       point.occupancy !== undefined ||
       point.illumination !== undefined ||
       point.state !== undefined
@@ -90,6 +99,54 @@ export function parseInfluxHistoryCsv(csv: string): HistoryPoint[] {
     }
   }
   return points;
+}
+
+/** Parst nicht-pivotierte InfluxDB-v2-CSV-Antworten gruppiert nach `ieee` in Zeitreihen. */
+export function parseInfluxClimateCsv(csv: string): Map<string, ClimateSeriesPoint[]> {
+  const lines = csv.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith("#"));
+  const result = new Map<string, ClimateSeriesPoint[]>();
+  if (lines.length < 2) {
+    return result;
+  }
+
+  let timeIdx = -1;
+  let ieeeIdx = -1;
+  let valueIdx = -1;
+
+  for (const line of lines) {
+    const cols = line.split(",");
+    if (cols.includes("_time") && cols.includes("_value")) {
+      timeIdx = cols.indexOf("_time");
+      ieeeIdx = cols.indexOf("ieee");
+      valueIdx = cols.indexOf("_value");
+      continue;
+    }
+
+    if (timeIdx === -1 || ieeeIdx === -1 || valueIdx === -1) {
+      continue;
+    }
+
+    const ts = cols[timeIdx]?.trim();
+    const ieee = cols[ieeeIdx]?.trim();
+    const rawVal = cols[valueIdx]?.trim();
+    if (!ts || !ieee || !rawVal) {
+      continue;
+    }
+
+    const num = Number(rawVal);
+    if (!Number.isFinite(num)) {
+      continue;
+    }
+
+    const list = result.get(ieee) ?? [];
+    list.push({ ts, value: Math.round(num * 100) / 100 });
+    result.set(ieee, list);
+  }
+
+  for (const list of result.values()) {
+    list.sort((a, b) => a.ts.localeCompare(b.ts));
+  }
+  return result;
 }
 
 function escapeTagValue(value: string): string {
@@ -216,7 +273,7 @@ export class InfluxDbSink implements EventSink {
     }
   }
 
-  private async runFluxQuery(flux: string): Promise<HistoryPoint[]> {
+  private async fetchFluxCsv(flux: string): Promise<string> {
     const endpoint = `${this.config.url}/api/v2/query?org=${encodeURIComponent(this.config.org)}`;
     const response = await fetch(endpoint, {
       method: "POST",
@@ -233,8 +290,35 @@ export class InfluxDbSink implements EventSink {
       throw new Error(`InfluxDB Query fehlgeschlagen (HTTP ${response.status}): ${text.slice(0, 160)}`);
     }
 
-    const csv = await response.text();
+    return await response.text();
+  }
+
+  private async runFluxQuery(flux: string): Promise<HistoryPoint[]> {
+    const csv = await this.fetchFluxCsv(flux);
     return parseInfluxHistoryCsv(csv);
+  }
+
+  async queryClimateHistory(range: HistoryRange, field: ClimateField = "temperature"): Promise<Map<string, ClimateSeriesPoint[]>> {
+    if (!this.config.enabled) {
+      return new Map();
+    }
+
+    const window = RANGE_WINDOWS[range];
+    const measurement = escapeFluxString(this.config.measurement);
+    const bucket = escapeFluxString(this.config.bucket);
+    const safeField = escapeFluxString(field);
+
+    const flux = [
+      `from(bucket: "${bucket}")`,
+      `  |> range(start: -${range})`,
+      `  |> filter(fn: (r) => r._measurement == "${measurement}" and r._field == "${safeField}")`,
+      `  |> group(columns: ["ieee"])`,
+      `  |> aggregateWindow(every: ${window}, fn: mean, createEmpty: false)`,
+      `  |> sort(columns: ["_time"])`,
+    ].join("\n");
+
+    const csv = await this.fetchFluxCsv(flux);
+    return parseInfluxClimateCsv(csv);
   }
 
   async queryHistory(ieeeAddr: string, range: HistoryRange): Promise<HistoryPoint[]> {
@@ -250,7 +334,7 @@ export class InfluxDbSink implements EventSink {
     const numericFlux = [
       `from(bucket: "${bucket}")`,
       `  |> range(start: -${range})`,
-      `  |> filter(fn: (r) => r._measurement == "${measurement}" and r.ieee == "${ieee}" and (r._field == "temperature" or r._field == "humidity"))`,
+      `  |> filter(fn: (r) => r._measurement == "${measurement}" and r.ieee == "${ieee}" and (r._field == "temperature" or r._field == "humidity" or r._field == "pressure"))`,
       `  |> group(columns: ["_field"])`,
       `  |> aggregateWindow(every: ${window}, fn: mean, createEmpty: false)`,
       `  |> pivot(rowKey: ["_time"], columnKey: ["_field"], valueColumn: "_value")`,

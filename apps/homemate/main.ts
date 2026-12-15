@@ -27,10 +27,21 @@ if (zigbeeConfig.autoConnect) {
   console.log("[Homemate] Auto-Connect deaktiviert (HOMEMATE_ZIGBEE_AUTOCONNECT=false).");
 }
 
-for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  Deno.addSignalListener(signal, () => {
-    void zigbee.stop().finally(() => Deno.exit(0));
+const server = Deno.serve({ port }, app(basePath, developMode).fetch);
+
+let shuttingDown = false;
+function shutdown(): void {
+  if (shuttingDown) {
+    return;
+  }
+  shuttingDown = true;
+  const forceTimer = setTimeout(() => Deno.exit(0), 3_000);
+  void Promise.allSettled([server.shutdown(), zigbee.stop()]).finally(() => {
+    clearTimeout(forceTimer);
+    Deno.exit(0);
   });
 }
 
-Deno.serve({ port }, app(basePath, developMode).fetch);
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  Deno.addSignalListener(signal, shutdown);
+}

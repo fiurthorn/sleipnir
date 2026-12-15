@@ -11,6 +11,7 @@ import { generateText, Output, stepCountIs, tool } from "ai";
 import { extractText, getDocumentProxy } from "unpdf";
 import { z } from "zod";
 import { loadAgentConfig, type ResolvedAgentProvider } from "./config.ts";
+import { getSharedHermesSearchService } from "./hermes-search.ts";
 import { connectMcpPool, invokeMcpTool, parseMcpJsonText } from "./mcp-client.ts";
 
 export interface AgentModelOption {
@@ -642,6 +643,22 @@ export async function runAssistantChat(options: {
       inputSchema: z.object({}),
       execute: () => getCurrentDateTimeSnapshot(),
     }),
+    hermes_search: tool({
+      description:
+        "Durchsucht den persönlichen Hermes-Dateibestand (Hörbücher, Musik, Videos, Bücher, Foto-Alben, Haushaltsdokumente) read-only und liefert direkte Links (inkl. vlc:// bei Audio/Video).",
+      inputSchema: z.object({
+        query: z.string().min(1).describe("Suchbegriff (Titel, Autor, Interpret, Album, Dateiname)"),
+        segment: z
+          .enum(["audiobooks", "music", "video", "literatur", "images", "dokumente"])
+          .optional()
+          .describe("Optionaler Filter auf genau ein Segment"),
+        limit: z.number().int().min(1).max(20).optional().describe("Max. Treffer (Standard: 8)"),
+      }),
+      execute: async ({ query, segment, limit }) => {
+        const hits = await getSharedHermesSearchService().search(query, segment, limit ?? 8);
+        return { count: hits.length, hits };
+      },
+    }),
   };
 
   try {
@@ -649,7 +666,7 @@ export async function runAssistantChat(options: {
       model,
       abortSignal: AbortSignal.timeout(90_000),
       system:
-        "Du bist Agentmate, ein hilfreicher persönlicher Assistent im Sleipnir-System. Du hast über MCP Zugriff auf ScanMate (Belege & Dokumente), NoteMate (Notizen, Rezepte & Kanban), HomeMate (Smart-Home-Geräte & Regeln) und EventMate (System-Events & Telemetrie) sowie auf das Tool get_current_datetime für aktuelles Datum/Uhrzeit. Wenn der Nutzer ein Foto (z. B. ein Rezept oder einen Beleg) anhängt, analysiere es und nutze bei Bedarf direkt die passenden Tools. Antworte präzise auf Deutsch.",
+        "Du bist Agentmate, ein hilfreicher persönlicher Assistent im Sleipnir-System. Du hast über MCP Zugriff auf ScanMate (Belege & Dokumente), NoteMate (Notizen, Rezepte & Kanban), HomeMate (Smart-Home-Geräte & Regeln) und EventMate (System-Events & Telemetrie) sowie auf die lokalen Tools get_current_datetime und hermes_search (Read-Only-Suche über Hörbücher, Musik, Videos, Bücher, Foto-Alben und Haushaltsdokumente auf Hermes inkl. direkter/vlc://-Links). Wenn der Nutzer ein Foto (z. B. ein Rezept oder einen Beleg) anhängt, analysiere es und nutze bei Bedarf direkt die passenden Tools. WICHTIG: Prüfe vor Kanban-Aktionen zuerst mit notemate_kanban_list_boards, welche Boards und Spalten existieren. Behaupte NIEMALS, etwas angelegt, gespeichert, geändert, verschoben oder gelöscht zu haben, wenn das passende Tool nicht tatsächlich erfolgreich ohne Fehler ausgeführt wurde. Schlägt ein Tool fehl, nenne den Fehler offen. Antworte präzise auf Deutsch.",
       tools: { ...pool.tools, ...localTools },
       stopWhen: stepCountIs(10),
       messages: options.messages.map((m) => {
@@ -670,15 +687,49 @@ export async function runAssistantChat(options: {
     });
 
     const toolsUsed = new Set<string>();
+    const toolErrors: string[] = [];
     for (const step of result.steps) {
       for (const call of step.toolCalls) {
         toolsUsed.add(call.toolName);
       }
+      for (const tr of step.toolResults ?? []) {
+        const out = (tr as { output?: unknown }).output;
+        if (!out || typeof out !== "object") continue;
+        const record = out as Record<string, unknown>;
+        if ("error" in record && record.error) {
+          toolErrors.push(`${tr.toolName}: ${String(record.error)}`);
+        } else if (record.isError === true && Array.isArray(record.content)) {
+          const msg = record.content
+            .map((part) => part && typeof part === "object" && "text" in part ? String((part as { text: unknown }).text) : "")
+            .filter(Boolean)
+            .join(" ");
+          toolErrors.push(`${tr.toolName}: ${msg || "MCP-Fehler"}`);
+        }
+      }
     }
 
+    const usedList = Array.from(toolsUsed);
+    const replyText = result.text || "(Keine Textantwort erhalten)";
+    const SAVE_HALLUCINATION_RE =
+      /(?:habe|wurde|wurden|ist|sind)\s+(?:ich\s+)?(?:jetzt\s+|nun\s+|soeben\s+)?(?:entsprechend\s+|alle[sn]?\s+)?(?:gespeichert|aktualisiert|geändert|angepasst|angelegt|erstellt|eingetragen|verschoben|gelöscht|ausgeführt)/i;
+    const hasMutatingTool = usedList.some((name) =>
+      /(?:create|add|update|move|delete|save|write|set|toggle|control|send|archive|ingest|resolve|run|trigger)/i
+        .test(name)
+    );
+    const hallucinationNote = !hasMutatingTool && SAVE_HALLUCINATION_RE.test(replyText)
+      ? "\n\n_(⚠️ Hinweis: In diesem Zug wurde kein schreibendes Tool aufgerufen — es wurde nichts gespeichert oder geändert.)_"
+      : "";
+    const toolErrorNote = toolErrors.length > 0 ? `\n\n_(⚠️ Tool-Fehler: ${toolErrors.slice(0, 3).join("; ")})_` : "";
+
+    console.info(
+      `[Agentmate Chat] model=${options.modelId || "default"} steps=${result.steps.length} tools=${usedList.join(",") || "none"}${
+        toolErrors.length ? ` errors=${toolErrors.join(" | ")}` : ""
+      }`,
+    );
+
     return {
-      reply: result.text || "(Keine Textantwort erhalten)",
-      toolsUsed: Array.from(toolsUsed),
+      reply: `${replyText}${hallucinationNote}${toolErrorNote}`,
+      toolsUsed: usedList,
     };
   } finally {
     await pool.closeAll();

@@ -37,6 +37,7 @@ self.addEventListener("push", (event) => {
       badge: "./static/badge-96.png",
       tag: payload.tag,
       renotify: true,
+      requireInteraction: true,
       data: { url: payload.url || "./" },
     }),
   );

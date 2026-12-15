@@ -198,6 +198,8 @@ function createInitialState(Alpine: NotemateAlpineInstance): Partial<NotemateSto
     mailSending: false,
     mailActionLoading: false,
     mailShowComposer: true,
+    mailMobilePane: "list",
+    mailHeadersExpanded: true,
     mailPastedImages: Alpine.$persist({}).using(sessionStorage).as("notemate_mail_pasted_images_v1") as Record<string, string>,
     mailPasteCounter: Alpine.$persist(0).using(sessionStorage).as("notemate_mail_paste_counter_v1"),
     mailChatOpen: Alpine.$persist(true).using(sessionStorage).as("notemate_mail_chat_open_v1"),

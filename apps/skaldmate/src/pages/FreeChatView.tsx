@@ -130,7 +130,10 @@ export const FreeChatView = () => {
 
       {/* Main Chat Area */}
       <main class="flex-1 min-w-0 min-h-0 flex flex-col bg-base-100 overflow-hidden relative">
-        <header class="navbar bg-base-100 border-b border-base-content/10 px-2.5 sm:px-4 py-1.5 sm:py-2 flex justify-between z-10 min-h-12 gap-2">
+        <header
+          data-headroom="mobile"
+          class="navbar bg-base-100 border-b border-base-content/10 px-2.5 sm:px-4 py-1.5 sm:py-2 flex justify-between z-10 min-h-12 gap-2"
+        >
           <div class="flex items-center gap-1.5 md:gap-3 truncate min-w-0">
             <button
               type="button"

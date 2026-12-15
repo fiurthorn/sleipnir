@@ -7,6 +7,7 @@
 
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { buildRawMimeMessage, prepareOutgoingMail, renderMailPreview } from "./compose.ts";
+import { resolveInlineCidImages } from "./cid.ts";
 import { MailService } from "./service.ts";
 import type { MailDetail, MailProviderPort, PreparedMailPayload } from "./types.ts";
 
@@ -120,4 +121,16 @@ Deno.test("MailService.reply - sets Re: subject, reply headers and threadId from
   assertEquals(capturedPayload?.to, ["kunde@example.com"]);
   assertEquals(capturedPayload?.inReplyTo, "<msg-42@mail.example>");
   assertEquals(capturedPayload?.references, ["<msg-1@mail.example>", "<msg-42@mail.example>"]);
+});
+
+Deno.test("resolveInlineCidImages - replaces cid img sources with data URLs", () => {
+  const pngBytes = new Uint8Array([137, 80, 78, 71]);
+  const html = '<p>Hallo</p><img src="cid:logo-123@schule.de" alt="Logo"><img src=cid:logo-123@schule.de><img src="cid:missing@x">';
+  const resolved = resolveInlineCidImages(html, [
+    { cid: "<LOGO-123@schule.de>", contentType: "image/png; name=logo.png", content: pngBytes, size: pngBytes.byteLength },
+  ]);
+
+  assertStringIncludes(resolved, '<img src="data:image/png;base64,iVBORw==" alt="Logo">');
+  assertStringIncludes(resolved, '<img src="data:image/png;base64,iVBORw==">');
+  assertStringIncludes(resolved, 'src="cid:missing@x"');
 });

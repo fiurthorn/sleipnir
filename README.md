@@ -6,6 +6,9 @@ Das Projekt folgt konsequent dem **Filesystem-as-Single-Source-of-Truth**-Prinzi
 
 Ein zweites Kernprinzip ist die **tief eingewobene MCP-Integration**: Produktivitäts-Apps (`notemate`, `scanmate`, `eventmate`, `homemate`) stellen ihre Domänenlogik nativ über **Streamable-HTTP-MCP (`/mcp`)** bereit. Sowohl externe KI-Clients als auch `agentmate` greifen darüber direkt auf denselben Werkzeugkasten zu – ohne doppelte Business-Logik.
 
+> [!NOTE]
+> Das übergreifende **Personal-Cloud-Gesamtkonzept** (Zusammenspiel von **Sleipnir** & **Hermes**, Auth-Planung, Radicale-Integration, SFTP-Hotfolder und segmentierter `agentmate`-Suche) ist in [`doc/PERSONAL_CLOUD_KONZEPT.md`](doc/PERSONAL_CLOUD_KONZEPT.md) dokumentiert.
+
 > [!IMPORTANT]
 > **Sicherheitshinweis für den Betrieb (Self-Hosting):**
 > Alle Dienste in diesem Stack sind für den Betrieb in einem **privaten Netzwerk (z. B. via Tailscale)** oder hinter einem **Reverse-Proxy mit vorgelagerter Authentifizierung** ausgelegt. Die Apps bringen bewusst **keine eigene Benutzer-Authentifizierung** mit (abgesehen vom optionalen NSFW-Pin-Gate in `notemate`) und sollten **nicht ungeschützt direkt aus dem öffentlichen Internet erreichbar** gemacht werden. API-Keys und Zugangsdaten gehören ausschließlich in lokale `.env`-Dateien (durch `.gitignore` ausgeschlossen).

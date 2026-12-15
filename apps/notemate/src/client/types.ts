@@ -251,6 +251,7 @@ export interface NotemateStore extends NotemateAlpineMagics {
   loadNote(path: string, checkDirty?: boolean): Promise<boolean>;
   markDirty(): void;
   copyNoteLink(): Promise<void>;
+  openPrintView(): void;
   saveCurrentNote(): Promise<void>;
   createNewNote(parentDir?: string, event?: Event | null): Promise<void>;
   createNewFolder(parentDir?: string): Promise<void>;
@@ -361,6 +362,8 @@ export interface NotemateStore extends NotemateAlpineMagics {
   mailSending: boolean;
   mailActionLoading: boolean;
   mailShowComposer: boolean;
+  mailMobilePane: "list" | "detail";
+  mailHeadersExpanded: boolean;
   mailPastedImages: Record<string, string>;
   mailPasteCounter: number;
   mailChatOpen: boolean;
@@ -422,6 +425,16 @@ export interface NotemateStore extends NotemateAlpineMagics {
   sendMailChat(): Promise<void>;
   clearMailChat(): void;
   getMailAccountLabel(): string;
+  openMailMobileList(): void;
+  getMailAsideClass(): string;
+  getMailSectionClass(): string;
+  showMailEditorPane(): boolean;
+  showMailPreviewPane(): boolean;
+  showMailAiPane(): boolean;
+  showMailHeaderFields(): boolean;
+  toggleMailHeadersExpanded(): void;
+  setMailViewMode(mode: "edit" | "split" | "preview"): void;
+  getMailHeaderSummary(): string;
 }
 
 export function mergeDescriptors<T extends object>(target: T, ...sources: object[]): T {
